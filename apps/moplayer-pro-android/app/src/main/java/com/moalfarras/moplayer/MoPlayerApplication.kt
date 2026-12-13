@@ -10,6 +10,7 @@ import coil3.memory.MemoryCache
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.moalfarras.moplayer.data.network.NetworkModule
+import com.moalfarras.moplayer.data.network.WebApiEndpoint
 import com.moalfarras.moplayerpro.BuildConfig
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
@@ -23,6 +24,9 @@ class MoPlayerApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // Before any screen asks for a web origin: restores the last signed endpoint manifest
+        // (one small preferences read) and schedules the daily check for a newer one.
+        WebApiEndpoint.install(this)
         if (BuildConfig.DEBUG) {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()
