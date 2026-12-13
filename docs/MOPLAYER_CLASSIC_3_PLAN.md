@@ -7,7 +7,10 @@ binding engineering rules. This file is the product plan: where 3.0 stands, what
 and how to verify it.
 
 Last updated: 2026-12-13. **Classic 3.1.0 / code 38 is the published sideload release**.
-The previous 3.0.0 / code 34 release remains available in the GitHub release history.
+The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.1.0)
+hosts the signed universal, arm64-v8a and armeabi-v7a APKs. Migration
+`supabase/migrations/20261208071224_moplayer_classic_310_release.sql` records the release
+and its three assets. The previous 3.0.0 / code 34 release remains available for recovery.
 
 **Classic 3.1.6 / code 46 is the local development candidate** on
 `fix/classic-3.0.1-live-perf`. The [Live TV roadmap](MOPLAYER_CLASSIC_LIVE_ROADMAP.md)

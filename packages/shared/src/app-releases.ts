@@ -36,25 +36,25 @@ export type CurrentAppRelease = {
 export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   moplayer: {
     productSlug: "moplayer",
-    releaseId: "release-moplayer-3-0-0",
-    releaseSlug: "moplayer-3.0.0",
-    versionName: "3.0.0",
-    versionCode: 34,
-    publishedAt: "2026-12-06T13:09:54.000Z",
+    releaseId: "release-moplayer-3-1-0",
+    releaseSlug: "moplayer-3.1.0",
+    versionName: "3.1.0",
+    versionCode: 38,
+    publishedAt: "2026-12-08T07:12:24Z",
     minSdk: 24,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Classic 3.0 \"Living Experience\": a living Home sky that follows the real time and your city's weather (sun by the day's sunrise and sunset, moon by its real phase, clouds, rain on the glass with a wiper, snow, fog and lightning), a guided setup after sign-in for language, look, backdrop, clock, layout, player and parental lock with a live preview, one design across every screen that follows your accent and Cinema, Living, Glass or Pure mode, a cleaner player with an Ends at time and track names such as English · 5.1, a larger sign-in brand, settings that preview each section, recent searches, branded posters for titles without artwork, Latin digits in Arabic, remote focus and Favorites fixes, and calm visuals chosen automatically on low-power TVs.",
+      "MoPlayer Classic 3.1.0 improves live playback and remote navigation, updates the Home shelves and Cinema artwork, and shows the current and next programs in the live player.",
     updateNotes:
-      "MoPlayer Classic 3.0: a living Home sky with real weather, guided setup, one design on every screen, a cleaner player and many TV fixes.",
+      "MoPlayer Classic 3.1.0 improves live playback and remote navigation, updates the Home shelves and Cinema artwork, and shows the current and next programs in the live player.",
     compatibilityNotes: "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
     asset: {
-      id: "asset-moplayer-3-0-0-universal",
+      id: "asset-moplayer-3-1-0-universal",
       label: "Recommended TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.0.0/app-sideload-universal-release.apk",
-      fileSizeBytes: 60763812,
-      checksumSha256: "d3a453f5a3a09af6091599c6cfd690116dbe5232bb484260c071680b2ce8ce87",
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.1.0/app-sideload-universal-release.apk",
+      fileSizeBytes: 60879448,
+      checksumSha256: "35242798fcf473b6bfd2453454619f607f640dd6f95a99a5018b6be2dda6fc3d",
     },
   },
   moplayer2: {
