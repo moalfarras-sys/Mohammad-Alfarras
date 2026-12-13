@@ -345,9 +345,13 @@ private fun MoPlayerApp(
                     // the one-time library migration (several seconds on big catalogs), so explain
                     // the wait instead of leaving a bare spinner.
                     var slowStart by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) {
+                    var retryReady by remember { mutableStateOf(false) }
+                    var attempt by remember { mutableStateOf(0) }
+                    LaunchedEffect(attempt) {
                         delay(SLOW_START_HINT_MS)
                         slowStart = true
+                        delay(15_000L)
+                        retryReady = true
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         CircularProgressIndicator(color = accent)
@@ -355,6 +359,16 @@ private fun MoPlayerApp(
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(appStrings.preparingLibrary, color = Color.White, style = MaterialTheme.typography.titleMedium)
                                 Text(appStrings.preparingLibraryHint, color = Color.White.copy(alpha = 0.66f), style = MaterialTheme.typography.bodyMedium)
+                                if (retryReady) {
+                                    val focus = remember { FocusRequester() }
+                                    ShellDialogButton(LocalStrings.current.retry, Modifier.widthIn(max = 220.dp),
+                                        focusRequester = focus, accent = true) {
+                                        retryReady = false
+                                        attempt++
+                                        viewModel.retryLibraryStartup()
+                                    }
+                                    LaunchedEffect(focus) { focus.requestFocus() }
+                                }
                             }
                         }
                     }

@@ -282,7 +282,13 @@ class MainViewModel(
         subscriptionCheckKey,
     ) { snoozed, session, checking -> SubscriptionPrompts(snoozed, session, checking) }
 
-    val uiState: StateFlow<UiState> = combine(
+    private val startupAttempt = MutableStateFlow(0)
+
+    fun retryLibraryStartup() {
+        if (!uiState.value.initialized) startupAttempt.update { it + 1 }
+    }
+
+    private val libraryState: Flow<UiState> = combine(
         internal,
         iptv.activeServer,
         iptv.servers,
@@ -305,7 +311,12 @@ class MainViewModel(
             subscriptionExpired = promptDue,
             initialized = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+    }
+
+    // Re-subscribe to the existing flows without clearing a provider or restarting a migration.
+    val uiState: StateFlow<UiState> = startupAttempt
+        .flatMapLatest { libraryState }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     val weather = MutableStateFlow(WeatherSnapshot())
     val football = MutableStateFlow<List<FootballMatch>>(emptyList())

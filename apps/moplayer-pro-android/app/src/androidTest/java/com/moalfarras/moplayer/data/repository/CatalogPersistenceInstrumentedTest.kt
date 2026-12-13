@@ -117,6 +117,9 @@ class CatalogPersistenceInstrumentedTest {
             assertEquals("MBC 2", db.mediaDao().searchRowsOnce(serverId, "MBC2").first().title)
             assertEquals("MBC 2", db.mediaDao().searchRowsOnce(serverId, "إم بي سي ٢").first().title)
             assertEquals("beIN Sports 1", db.mediaDao().searchRowsOnce(serverId, "بي إن سبورت ١").first().title)
+            assertEquals("MBC 2", db.mediaDao().searchRowsOnce(serverId, "امبيسي٢").first().title)
+            assertEquals("beIN Sports 1", db.mediaDao().searchRowsOnce(serverId, "بين سبورت١").first().title)
+            assertTrue(db.mediaDao().searchRowsOnce(serverId, "٢").any { it.title == "MBC 2" })
             assertEquals("The Journey", db.mediaDao().searchRowsOnce(serverId, "the journey").first().title)
             assertTrue(db.mediaDao().searchRowsOnce(serverId, "unknown-no-such-title").isEmpty())
         } finally { db.close(); context.deleteDatabase(name) }
