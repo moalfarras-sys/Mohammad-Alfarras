@@ -4,6 +4,18 @@ import androidx.room.*
 import com.mo.moplayer.data.local.entity.ChannelEntity
 import kotlinx.coroutines.flow.Flow
 
+private const val LIVE_CHANNEL_FILTER = """
+    FROM channels AS c
+    WHERE c.serverId = :serverId
+      AND (:categoryId IS NULL OR c.categoryId = :categoryId)
+      AND (:query = '' OR instr(lower(c.name), lower(:query)) > 0)
+      AND (:favoritesOnly = 0 OR EXISTS (
+          SELECT 1 FROM favorites AS f
+          WHERE f.contentId = c.channelId AND f.serverId = c.serverId
+            AND f.contentType = 'channel' COLLATE NOCASE
+      ))
+"""
+
 data class ChannelCategoryCount(
     val categoryId: String,
     val itemCount: Int
@@ -23,6 +35,48 @@ interface ChannelDao {
 
     @Query("SELECT * FROM channels WHERE serverId = :serverId AND categoryId = :categoryId ORDER BY customOrder, name LIMIT :limit")
     fun getChannelsByCategoryLimited(serverId: Long, categoryId: String, limit: Int): Flow<List<ChannelEntity>>
+
+    @Query("""
+        WITH anchor AS (
+            SELECT serverId, NULLIF(categoryId, '') AS categoryId, customOrder, name, channelId
+            FROM channels WHERE serverId = :serverId AND channelId = :channelId
+        ),
+        previous AS (
+            SELECT c.* FROM anchor AS a JOIN channels AS c ON c.serverId = a.serverId
+            WHERE (a.categoryId IS NULL OR c.categoryId = a.categoryId)
+              AND c.customOrder <= a.customOrder
+              AND (c.customOrder < a.customOrder OR c.name < a.name
+                   OR (c.name = a.name AND c.channelId < a.channelId))
+            ORDER BY c.customOrder DESC, c.name DESC, c.channelId DESC
+            LIMIT :before
+        ),
+        current_and_next AS (
+            SELECT c.* FROM anchor AS a JOIN channels AS c ON c.serverId = a.serverId
+            WHERE (a.categoryId IS NULL OR c.categoryId = a.categoryId)
+              AND c.customOrder >= a.customOrder
+              AND (c.customOrder > a.customOrder OR c.name > a.name
+                   OR (c.name = a.name AND c.channelId >= a.channelId))
+            ORDER BY c.customOrder, c.name, c.channelId
+            LIMIT :includingCurrent
+        )
+        SELECT * FROM previous
+        UNION ALL
+        SELECT * FROM current_and_next
+        ORDER BY customOrder, name, channelId
+    """)
+    suspend fun getLiveChannelWindow(
+        serverId: Long, channelId: String, before: Int, includingCurrent: Int
+    ): List<ChannelEntity>
+
+    @Query("SELECT c.* " + LIVE_CHANNEL_FILTER + " ORDER BY c.customOrder, c.name, c.channelId LIMIT :limit")
+    fun observeFilteredLiveChannels(
+        serverId: Long, categoryId: String?, query: String, favoritesOnly: Boolean, limit: Int
+    ): Flow<List<ChannelEntity>>
+
+    @Query("SELECT COUNT(*) " + LIVE_CHANNEL_FILTER)
+    suspend fun countFilteredLiveChannels(
+        serverId: Long, categoryId: String?, query: String, favoritesOnly: Boolean
+    ): Int
     
     @Query("SELECT * FROM channels WHERE channelId = :channelId")
     suspend fun getChannelById(channelId: String): ChannelEntity?

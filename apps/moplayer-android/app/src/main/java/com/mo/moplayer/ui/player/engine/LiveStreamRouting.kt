@@ -1,6 +1,7 @@
 package com.mo.moplayer.ui.player.engine
 
 import com.google.gson.JsonParser
+import com.mo.moplayer.data.util.MediaSourceFormat
 
 /**
  * Decides which URL and engine a live stream may use.
@@ -20,7 +21,7 @@ object LiveStreamRouting {
 
     // http(s)://host[:port][/prefix]/live/<user>/<pass>/<streamId>.m3u8[?query]
     private val XTREAM_LIVE_HLS = Regex("""^(https?://[^?#]+/live/[^/?#]+/[^/?#]+/\d+)\.m3u8([?#].*)?$""", RegexOption.IGNORE_CASE)
-    private val HLS_PATH = Regex("""^[a-z][a-z0-9+.-]*://[^?#]*\.m3u8([?#].*)?$""", RegexOption.IGNORE_CASE)
+    private val XTREAM_LIVE_TS = Regex("""^(https?://[^?#]+/live/[^/?#]+/[^/?#]+/\d+)\.ts([?#].*)?$""", RegexOption.IGNORE_CASE)
 
     /** Live output formats the provider allows, from the stored server metadata; null when unknown. */
     fun allowedFormats(serverInfoJson: String?): Set<String>? {
@@ -43,9 +44,18 @@ object LiveStreamRouting {
 
     /** True when LibVLC would have to play live HLS; such streams belong to Media3. */
     fun needsMedia3(url: String, allowedFormats: Set<String>?): Boolean =
-        isHls(forLibVlc(url, allowedFormats))
+        MediaSourceFormat.detect(forLibVlc(url, allowedFormats)).isAdaptive
 
-    fun isHls(url: String): Boolean = HLS_PATH.matches(url.trim())
+    /** Alternate only known Xtream endpoints, preserving signed query parameters. */
+    fun hlsAfterTransportFailure(url: String, allowedFormats: Set<String>?): String? {
+        val trimmed = url.trim()
+        if (allowedFormats != null && "m3u8" !in allowedFormats) return null
+        if (XTREAM_LIVE_HLS.matches(trimmed) && forLibVlc(trimmed, allowedFormats) != trimmed) return trimmed
+        val match = XTREAM_LIVE_TS.matchEntire(trimmed) ?: return null
+        return match.groupValues[1] + ".m3u8" + match.groupValues[2]
+    }
+
+    fun isHls(url: String): Boolean = MediaSourceFormat.detect(url) == MediaSourceFormat.HLS
 
     private fun allowsTransportStream(allowed: Set<String>?): Boolean =
         allowed.isNullOrEmpty() || "ts" in allowed || "mpegts" in allowed

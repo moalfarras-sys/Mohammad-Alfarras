@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,9 +31,6 @@ class LiveTvViewModel @Inject constructor(
     private val networkErrorHandler: NetworkErrorHandler,
     private val xmltvEpgRepository: com.mo.moplayer.data.epg.XmltvEpgRepository
 ) : ViewModel() {
-
-    private val _channels = MutableLiveData<List<ChannelEntity>>()
-    val channels: LiveData<List<ChannelEntity>> = _channels
 
     private val _currentEpg = MutableLiveData<EpgEntity?>()
     val currentEpg: LiveData<EpgEntity?> = _currentEpg
@@ -83,10 +79,7 @@ class LiveTvViewModel @Inject constructor(
     private val _networkError = MutableStateFlow<NetworkErrorHandler.NetworkError?>(null)
     val networkError: StateFlow<NetworkErrorHandler.NetworkError?> = _networkError.asStateFlow()
 
-    private var currentCategoryList = listOf<ChannelEntity>()
     private var currentFilteredList = listOf<ChannelEntity>()
-    private var favoriteIds: Set<String> = emptySet()
-    private var currentSearchQuery: String = ""
     private var loadJob: Job? = null
     private var channelsJob: Job? = null
     private var favoritesJob: Job? = null
@@ -105,6 +98,7 @@ class LiveTvViewModel @Inject constructor(
     companion object {
         private const val EPG_FOCUS_DEBOUNCE_MS = 550L
         private const val EPG_REMOTE_FETCH_COOLDOWN_MS = 30_000L
+        private const val CHANNEL_SEARCH_DEBOUNCE_MS = 180L
         private const val CHANNEL_PAGE_SIZE = 400
     }
 
@@ -124,6 +118,7 @@ class LiveTvViewModel @Inject constructor(
 
     fun loadData() {
         loadJob?.cancel()
+        channelsJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
                 _isLoading.value = true
@@ -162,20 +157,15 @@ class LiveTvViewModel @Inject constructor(
                         Log.e("LiveTvViewModel", "Error loading categories: ${e.message}", e)
                         _networkError.value = networkErrorHandler.categorizeError(e)
                         _categories.value = emptyList()
-                        currentCategoryList = emptyList()
-                        currentFilteredList = emptyList()
-                        _channels.value = emptyList()
-                        _filteredChannels.value = emptyList()
                         _isLoading.value = false
+                        clearChannels()
                     }
                 } else {
                     Log.w("LiveTvViewModel", "No active server found")
+                    serverId = 0
                     _categories.value = emptyList()
-                    currentCategoryList = emptyList()
-                    currentFilteredList = emptyList()
-                    _channels.value = emptyList()
-                    _filteredChannels.value = emptyList()
                     _isLoading.value = false
+                    clearChannels()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -183,11 +173,8 @@ class LiveTvViewModel @Inject constructor(
                 Log.e("LiveTvViewModel", "Unexpected error in loadData: ${e.message}", e)
                 _networkError.value = networkErrorHandler.categorizeError(e)
                 _categories.value = emptyList()
-                currentCategoryList = emptyList()
-                currentFilteredList = emptyList()
-                _channels.value = emptyList()
-                _filteredChannels.value = emptyList()
                 _isLoading.value = false
+                clearChannels()
             }
         }
     }
@@ -196,14 +183,10 @@ class LiveTvViewModel @Inject constructor(
         favoritesJob?.cancel()
         favoritesJob = viewModelScope.launch {
             repository.getAllFavorites(serverId).collect { favorites ->
-                favoriteIds = favorites
+                _favoriteChannelIds.value = favorites
                     .filter { it.contentType.equals("channel", ignoreCase = true) }
                     .map { it.contentId }
                     .toSet()
-                _favoriteChannelIds.value = favoriteIds
-                if (_favoritesOnly.value == true) {
-                    applyChannelFilters(selectFallback = false)
-                }
             }
         }
     }
@@ -342,9 +325,11 @@ class LiveTvViewModel @Inject constructor(
     }
 
     fun searchChannels(query: String) {
-        currentSearchQuery = query
+        val sameFilter = _searchQuery.value.orEmpty().trim() == query.trim()
         _searchQuery.value = query
-        applyChannelFilters(selectFallback = false)
+        if (!sameFilter && serverId != 0L) {
+            observeChannelsForCategory(_selectedCategory.value, showLoading = false, debounceSearch = query.isNotBlank())
+        }
     }
 
     fun toggleFavoritesOnly() {
@@ -354,19 +339,10 @@ class LiveTvViewModel @Inject constructor(
     fun setFavoritesOnly(enabled: Boolean) {
         if (_favoritesOnly.value == enabled) return
         _favoritesOnly.value = enabled
-        applyChannelFilters(selectFallback = false)
+        if (serverId != 0L) observeChannelsForCategory(_selectedCategory.value, showLoading = false)
     }
 
-    private fun applyChannelFilters(selectFallback: Boolean) {
-        val favOnly = _favoritesOnly.value == true
-        val query = currentSearchQuery.trim()
-        var filtered = currentCategoryList
-        if (favOnly) {
-            filtered = filtered.filter { favoriteIds.contains(it.channelId) }
-        }
-        if (query.isNotEmpty()) {
-            filtered = filtered.filter { it.name.contains(query, ignoreCase = true) }
-        }
+    private fun publishChannels(filtered: List<ChannelEntity>, selectFallback: Boolean) {
         currentFilteredList = filtered
         _filteredChannels.value = filtered
 
@@ -407,73 +383,83 @@ class LiveTvViewModel @Inject constructor(
     }
 
     fun loadMoreChannels() {
-        if (channelLoadInFlight || currentCategoryList.size >= channelTotalCount) return
+        if (channelLoadInFlight || channelWindowSize >= channelTotalCount) return
         channelWindowSize = (channelWindowSize + CHANNEL_PAGE_SIZE).coerceAtMost(channelTotalCount)
-        channelLoadInFlight = true
-        observeChannelsForCategory(_selectedCategory.value, resetWindow = false)
+        observeChannelsForCategory(_selectedCategory.value, resetWindow = false, showLoading = false)
     }
 
-    private fun observeChannelsForCategory(categoryId: String?, resetWindow: Boolean = true) {
+    private fun clearChannels() {
+        channelTotalCount = 0
+        channelLoadInFlight = false
+        _categoryChannelTotal.value = 0
+        publishChannels(emptyList(), selectFallback = true)
+    }
+
+    private fun observeChannelsForCategory(
+        categoryId: String?,
+        resetWindow: Boolean = true,
+        showLoading: Boolean = true,
+        debounceSearch: Boolean = false
+    ) {
         if (resetWindow) {
             channelWindowSize = CHANNEL_PAGE_SIZE
             channelTotalCount = 0
-            channelLoadInFlight = false
         }
         channelsJob?.cancel()
+        channelLoadInFlight = true
+        val sourceId = serverId
+        val category = categoryId?.takeIf { it.isNotBlank() }
+        val favoritesOnly = _favoritesOnly.value == true
+        val query = _searchQuery.value.orEmpty().trim()
+        val isFiltering = favoritesOnly || query.isNotBlank()
+        val requestedLimit = channelWindowSize
         channelsJob = viewModelScope.launch {
             try {
-                val paginating = channelLoadInFlight
-                if (!paginating) _isLoading.value = true
-                channelTotalCount = withContext(Dispatchers.IO) {
-                    if (categoryId.isNullOrBlank()) {
-                        repository.getChannelCount(serverId)
-                    } else {
-                        repository.getChannelCountByCategory(serverId, categoryId)
-                    }
-                }
-                _categoryChannelTotal.value = channelTotalCount
-                val requestedLimit = channelWindowSize.coerceAtMost(channelTotalCount.coerceAtLeast(CHANNEL_PAGE_SIZE))
-                val flow = if (categoryId.isNullOrBlank()) {
-                    repository.getAllChannelsLimited(serverId, requestedLimit)
-                } else {
-                    repository.getChannelsByCategoryLimited(serverId, categoryId, requestedLimit)
+                if (showLoading) _isLoading.value = true
+                if (debounceSearch) delay(CHANNEL_SEARCH_DEBOUNCE_MS)
+                val flow = when {
+                    isFiltering -> repository.observeFilteredLiveChannels(sourceId, category, query, favoritesOnly, requestedLimit)
+                    category == null -> repository.getAllChannelsLimited(sourceId, requestedLimit)
+                    else -> repository.getChannelsByCategoryLimited(sourceId, category, requestedLimit)
                 }
 
-                var emittedOnce = false
-                flow.distinctUntilChanged().collectLatest { channels ->
-                    if (emittedOnce && !channelLoadInFlight) {
+                var previousWindow: List<ChannelEntity>? = null
+                flow.collectLatest { channels ->
+                    if (previousWindow != null) {
                         // Coalesce bursts of Room invalidations from background sync without adding
                         // latency to the initial category load or explicit pagination.
                         delay(350L)
                     }
-                    emittedOnce = true
+                    channelTotalCount = when {
+                        channels.size < requestedLimit -> channels.size
+                        isFiltering -> repository.countFilteredLiveChannels(sourceId, category, query, favoritesOnly)
+                        category == null -> repository.getChannelCount(sourceId)
+                        else -> repository.getChannelCountByCategory(sourceId, category)
+                    }
                     // A direct tune may land past the first window. Keep that row reachable
                     // when returning to the guide until ordinary pagination reaches it.
                     val anchor = openingChannel?.takeIf { target ->
-                        target.categoryId == categoryId && channels.none { it.channelId == target.channelId }
+                        !isFiltering && target.serverId == sourceId &&
+                            (category == null || target.categoryId == category) &&
+                            channels.none { it.channelId == target.channelId }
                     }
-                    currentCategoryList = if (anchor == null) channels else listOf(anchor) + channels
-                    _channels.value = currentCategoryList
-                    Log.d(
-                        "LiveTvViewModel",
-                        "Loaded window ${channels.size}/$channelTotalCount for category=${categoryId ?: "all"}"
-                    )
-                    applyChannelFilters(selectFallback = true)
-                    loadInlineEpgForWindow(channels)
                     _isLoading.value = false
                     channelLoadInFlight = false
+                    if (_categoryChannelTotal.value != channelTotalCount) _categoryChannelTotal.value = channelTotalCount
+                    val window = if (anchor == null) channels else listOf(anchor) + channels
+                    if (previousWindow != window) {
+                        previousWindow = window
+                        publishChannels(window, selectFallback = !isFiltering)
+                        loadInlineEpgForWindow(channels)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("LiveTvViewModel", "Error loading category channels: ${e.message}", e)
                 _networkError.value = networkErrorHandler.categorizeError(e)
-                currentCategoryList = emptyList()
-                currentFilteredList = emptyList()
-                _channels.value = emptyList()
-                _filteredChannels.value = emptyList()
                 _isLoading.value = false
-                channelLoadInFlight = false
+                clearChannels()
             }
         }
     }

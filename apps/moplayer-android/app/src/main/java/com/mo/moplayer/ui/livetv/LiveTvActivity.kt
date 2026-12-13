@@ -96,6 +96,9 @@ class LiveTvActivity : BaseTvActivity() {
     private var singleConnectionAccount = false
     /** Live output formats the active provider allows; see LiveStreamRouting. */
     private var liveAllowedFormats: Set<String>? = null
+    private var preferMedia3 = false
+    private var useExternalPlayer = false
+    private var liveSourceIsXtream = false
     /** Set when the overlay opens; cleared once a channel could take the first focus. */
     private var openingFocusPending = false
     private var openingFocusAttempts = 0
@@ -175,18 +178,8 @@ class LiveTvActivity : BaseTvActivity() {
         fullPlayerOpen = false
         val channelId = result.data?.getStringExtra(PlayerActivity.EXTRA_CONTENT_ID)
         val returnedChannel = viewModel.filteredChannels.value?.firstOrNull { it.channelId == channelId }
-        if (returnedChannel != null || channelId == null) {
-            returnedChannel?.let { viewModel.selectChannel(it, immediateEpg = false) }
-            showOverlay(fromBack = true)
-        } else {
-            // Zapping in the full player can leave the loaded window or the group. Load the
-            // channel's group first so the guide opens on the channel that was last watched.
-            directTuneJob?.cancel()
-            directTuneJob = lifecycleScope.launch {
-                viewModel.selectChannelById(channelId)
-                showOverlay(fromBack = true)
-            }
-        }
+        returnedChannel?.let { viewModel.selectChannel(it, immediateEpg = false) }
+        showOverlay(fromBack = true)
     }
 
     // Animations
@@ -245,6 +238,10 @@ class LiveTvActivity : BaseTvActivity() {
         val activeServer = runCatching { repository.getActiveServerSync() }.getOrNull()
         singleConnectionAccount = activeServer?.maxConnections?.let { it in 1..1 } ?: false
         liveAllowedFormats = LiveStreamRouting.allowedFormats(activeServer?.serverInfo)
+        liveSourceIsXtream = activeServer?.serverType.equals("xtream", ignoreCase = true)
+        val playerType = playerPreferences.getPlayerType()
+        preferMedia3 = playerType == PlayerPreferences.PLAYER_INTERNAL_EXOPLAYER
+        useExternalPlayer = !playerPreferences.shouldUseInternalPlayer()
     }
 
     private fun initAnimations() {
@@ -588,7 +585,7 @@ class LiveTvActivity : BaseTvActivity() {
         attachMainViewsIfNeeded()
         player.setEventListener { event ->
             runOnUiThread {
-                if (isDestroying) return@runOnUiThread
+                if (isDestroying || mediaPlayer !== player) return@runOnUiThread
                 val isActivePlayback = activePlaybackToken == activePlayRequestToken
                 if (!isActivePlayback) return@runOnUiThread
                 when (event.type) {
@@ -692,6 +689,17 @@ class LiveTvActivity : BaseTvActivity() {
 
         val failedToken = activePlaybackToken
         if (retryCount == 0) checkAccountAfterFailure(failedToken)
+        // Give a transient transport failure one retry, then try the provider's alternate
+        // live format. The full player owns HLS recovery once the channel has handed over.
+        if (retryCount > 0 && !hasStartedPlayback && !overlayVisible &&
+            isSurfaceReadyForMain && liveSourceIsXtream) {
+            val channel = currentChannel
+            val hls = channel?.let { LiveStreamRouting.hlsAfterTransportFailure(it.streamUrl, liveAllowedFormats) }
+            if (channel != null && hls != null) {
+                openInFullPlayer(channel, url = hls, forceMedia3 = true)
+                return
+            }
+        }
         if (LivePlaybackRetryPolicy.canRetry(retryCount, MAX_RETRIES) && currentChannel != null) {
             retryCount++
             retryScheduled = true
@@ -1152,7 +1160,8 @@ class LiveTvActivity : BaseTvActivity() {
             // Use SafeLinearLayoutManager to handle view hierarchy errors gracefully
             layoutManager = SafeLinearLayoutManager(this@LiveTvActivity)
             adapter = groupAdapter
-            recyclerViewOptimizer.optimizeVerticalList(this)
+            // These rows retain callbacks to this Live TV screen.
+            recyclerViewOptimizer.optimizeVerticalList(this, shareRecycledViews = false)
 
             // Disable animations to prevent conflicts during rapid updates
             itemAnimator = null
@@ -1198,7 +1207,7 @@ class LiveTvActivity : BaseTvActivity() {
             // Use SafeLinearLayoutManager to handle view hierarchy errors gracefully
             layoutManager = SafeLinearLayoutManager(this@LiveTvActivity)
             adapter = channelAdapter
-            recyclerViewOptimizer.optimizeChannelList(this)
+            recyclerViewOptimizer.optimizeChannelList(this, shareRecycledViews = false)
 
             // Disable animations to prevent conflicts during rapid updates
             itemAnimator = null
@@ -1387,10 +1396,7 @@ class LiveTvActivity : BaseTvActivity() {
         }
 
         viewModel.categoryChannelTotal.observe(this) { total ->
-            val loaded = viewModel.filteredChannels.value?.size ?: 0
-            val isFiltering = viewModel.favoritesOnly.value == true || !viewModel.searchQuery.value.isNullOrBlank()
-            val displayCount = if (isFiltering) loaded else maxOf(loaded, total)
-            binding.tvChannelCount.text = getString(R.string.channel_count_format, displayCount)
+            binding.tvChannelCount.text = resources.getQuantityString(R.plurals.live_channel_count, total, total)
         }
 
         viewModel.categoryCounts.observe(this) { counts ->
@@ -1398,13 +1404,10 @@ class LiveTvActivity : BaseTvActivity() {
         }
 
         viewModel.filteredChannels.observe(this) { channels ->
-            // Use safe wrapper to prevent view hierarchy crashes during rapid updates.
-            // Mark the channel that is really playing, not the guide's selection.
-            safelyUpdateAdapter(channels, currentChannel?.channelId)
+            // Use safe wrapper to prevent view hierarchy crashes during rapid updates
+            safelyUpdateAdapter(channels, viewModel.currentChannel.value?.channelId)
 
             val isFiltering = viewModel.favoritesOnly.value == true || !viewModel.searchQuery.value.isNullOrBlank()
-            val displayCount = if (isFiltering) channels.size else maxOf(channels.size, viewModel.categoryChannelTotal.value ?: 0)
-            binding.tvChannelCount.text = getString(R.string.channel_count_format, displayCount)
 
             val showInlineFilterEmpty = viewModel.isLoading.value != true && channels.isEmpty() && isFiltering
             binding.tvChannelsFilterEmpty.visibility = if (showInlineFilterEmpty) View.VISIBLE else View.GONE
@@ -1478,8 +1481,11 @@ class LiveTvActivity : BaseTvActivity() {
 
     private fun playChannel(channel: ChannelEntity) {
         if (isFinishing || isDestroying || isDestroyed || fullPlayerOpen) return
-        if (channelNeedsMedia3(channel)) {
-            openInMedia3Player(channel)
+        val selectedMedia3 = preferMedia3 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            (channel.streamUrl.startsWith("http://", true) || channel.streamUrl.startsWith("https://", true) ||
+                channel.streamUrl.startsWith("rtsp://", true))
+        if (useExternalPlayer || channelNeedsMedia3(channel) || selectedMedia3) {
+            openInFullPlayer(channel)
             return
         }
         try {
@@ -1594,10 +1600,13 @@ class LiveTvActivity : BaseTvActivity() {
 
     /** Live HLS that cannot become MPEG-TS; it plays in the full player on Media3 instead. */
     private fun channelNeedsMedia3(channel: ChannelEntity): Boolean =
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                    LiveStreamRouting.needsMedia3(channel.streamUrl, liveAllowedFormats)
+        LiveStreamRouting.needsMedia3(channel.streamUrl, liveAllowedFormats)
 
-    private fun openInMedia3Player(channel: ChannelEntity) {
+    private fun openInFullPlayer(
+        channel: ChannelEntity,
+        url: String = channel.streamUrl,
+        forceMedia3: Boolean = false
+    ) {
         if (fullPlayerOpen) return
         fullPlayerOpen = true
         // Invalidate native callbacks before handing the stream to the full-screen player.
@@ -1609,7 +1618,8 @@ class LiveTvActivity : BaseTvActivity() {
         stopMainPlayerAsync(releaseLibVlc = false)
         setLoadingOverlayVisible(false)
         fullPlayer.launch(Intent(this, PlayerActivity::class.java).apply {
-            putExtra(PlayerActivity.EXTRA_STREAM_URL, channel.streamUrl)
+            putExtra(PlayerActivity.EXTRA_STREAM_URL, url)
+            putExtra(PlayerActivity.EXTRA_LIVE_HLS_FALLBACK, forceMedia3)
             putExtra(PlayerActivity.EXTRA_TITLE, channel.name)
             putExtra(PlayerActivity.EXTRA_TYPE, "CHANNEL")
             putExtra(PlayerActivity.EXTRA_CONTENT_ID, channel.channelId)
@@ -1800,13 +1810,12 @@ class LiveTvActivity : BaseTvActivity() {
         binding.liveIdleBackdrop.visibility = View.GONE
         binding.channelInfoBar.visibility = View.GONE
 
-        // Show dark overlay with fade
         binding.darkOverlay.visibility = View.VISIBLE
-        binding.darkOverlay.startAnimation(fadeInAnimation)
-
-        // Show full screen overlay with slide animation
         binding.fullScreenOverlay.visibility = View.VISIBLE
-        binding.fullScreenOverlay.startAnimation(slideInAnimation)
+        if (performanceTier != DevicePerformance.Tier.LOW) {
+            binding.darkOverlay.startAnimation(fadeInAnimation)
+            binding.fullScreenOverlay.startAnimation(slideInAnimation)
+        }
 
         // The preview frame is always shown (video when allowed, otherwise the channel logo).
         binding.miniPreviewContainer.visibility = View.VISIBLE
@@ -1833,15 +1842,9 @@ class LiveTvActivity : BaseTvActivity() {
             return
         }
         val targetId = viewModel.currentChannel.value?.channelId
-        val found = channelAdapter.currentList.indexOfFirst { it.channel.channelId == targetId }
-        if (found < 0 && targetId != null && (viewModel.isLoading.value == true ||
-                viewModel.filteredChannels.value?.any { it.channelId == targetId } == true)) {
-            // The list holding the target is not committed yet; the commit callback retries.
-            return
-        }
-        val index = found.coerceAtLeast(0)
+        val index = channelAdapter.currentList.indexOfFirst { it.channel.channelId == targetId }.coerceAtLeast(0)
         binding.rvChannels.scrollToPosition(index)
-        if (focusRecyclerChild(binding.rvChannels, index, R.id.channelContainer)) {
+        if (binding.rvChannels.isInTouchMode || focusRecyclerChild(binding.rvChannels, index, R.id.channelContainer)) {
             openingFocusPending = false
         } else if (++openingFocusAttempts < 24) {
             postOpeningFocus(delayMs = 48)
@@ -1862,9 +1865,13 @@ class LiveTvActivity : BaseTvActivity() {
         // Ensure preview container is hidden immediately
         binding.miniPreviewContainer.visibility = View.GONE
 
-        // Animate out
-        binding.fullScreenOverlay.startAnimation(slideOutAnimation)
-        binding.darkOverlay.startAnimation(fadeOutAnimation)
+        if (performanceTier == DevicePerformance.Tier.LOW) {
+            binding.fullScreenOverlay.visibility = View.GONE
+            binding.darkOverlay.visibility = View.GONE
+        } else {
+            binding.fullScreenOverlay.startAnimation(slideOutAnimation)
+            binding.darkOverlay.startAnimation(fadeOutAnimation)
+        }
         if (!hasStartedPlayback && binding.loadingOverlay.visibility != View.VISIBLE) {
             binding.liveIdleBackdrop.visibility = View.VISIBLE
         }
@@ -2227,8 +2234,6 @@ class LiveTvActivity : BaseTvActivity() {
         attachMainViewsIfNeeded()
         startClockUpdate()
         if (openingFocusPending) postOpeningFocus()
-        // onPause dropped the auto-hide timer (Settings, Guide, full player).
-        if (overlayVisible) resetOverlayTimeout()
         if (resumeChannelOnForeground) {
             resumeChannelOnForeground = false
             currentChannel?.let { playChannel(it) }
@@ -2357,7 +2362,6 @@ class LiveTvActivity : BaseTvActivity() {
     private fun clearOrCloseChannelSearch() {
         if (!binding.etChannelSearch.text.isNullOrEmpty()) {
             binding.etChannelSearch.setText("")
-            viewModel.searchChannels("")
         } else {
             binding.searchBarContainer.visibility = View.GONE
             hideSoftKeyboard()
@@ -2416,11 +2420,6 @@ class LiveTvActivity : BaseTvActivity() {
                 density = resources.displayMetrics.density
             )
             binding.tvArchiveBadge.setTextColor(accent)
-        }
-        binding.tvChannelStatusHint.text = if (hasArchive) {
-            getString(R.string.live_tv_catchup_supported, archiveDays)
-        } else {
-            getString(R.string.live_tv_stream_ready)
         }
         updateQuickActionsFocusIds(hasArchive)
     }

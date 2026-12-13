@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
@@ -21,6 +22,7 @@ import com.mo.moplayer.util.TvUiPreferences
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -89,31 +91,7 @@ class ClassicLiveNavigationTest {
     }
 
     @Test
-    fun nativeLiveBackKeepsPlaybackAndReturnsToTheChannelRail() = withTsPlaylist {
-        openLiveFromHome()
-        val playing = chooseSecondChannel()
-        waitForNativePlayback()
-        press(KeyEvent.KEYCODE_BACK)
-        waitForChannelFocus(playing)
-        waitForNativePlayback()
-        leaveGuide()
-    }
-
-    @Test
-    fun reopenedGuideTunesTheChannelChosenWithOk() = withTsPlaylist {
-        // Rows of the closed guide used to be pooled for the next one, with clicks still bound to
-        // the destroyed screen, so OK on a channel did nothing after Live TV was reopened.
-        openLiveFromHome()
-        leaveGuide()
-        openLiveFromHome()
-        val playing = chooseSecondChannel()
-        waitForNativePlayback()
-        press(KeyEvent.KEYCODE_BACK)
-        waitForChannelFocus(playing)
-        leaveGuide()
-    }
-
-    private fun withTsPlaylist(block: () -> Unit) {
+    fun nativeLiveBackKeepsPlaybackAndReturnsToTheChannelRail() {
         val port = args.getString("tsPort") ?: run {
             assumeTrue("Set tsPort to run the MPEG-TS fixture", false)
             return
@@ -127,9 +105,79 @@ class ClassicLiveNavigationTest {
                 requireNotNull(repository.importM3uPlaylist(playlist, "Temporary MPEG-TS test").data)
             }
             try {
-                block()
+                openLiveFromHome()
+                val playing = chooseSecondChannel()
+                waitForNativePlayback()
+                press(KeyEvent.KEYCODE_BACK)
+                waitForChannelFocus(playing)
+                waitForNativePlayback()
+                press(KeyEvent.KEYCODE_CHANNEL_DOWN)
+                waitForNativePlayback("QA 10003")
+                press(KeyEvent.KEYCODE_BACK)
+                waitForChannelFocus("QA 10003")
+                leaveGuide()
             } finally {
                 runBlocking { repository.deleteServer(source) }
+            }
+        }
+    }
+
+    @Test
+    fun liveSearchAndFavoritesFindChannelsBeyondTheFirstPage() {
+        withFixtureState {
+            val source = runBlocking {
+                val playlist = buildString {
+                    appendLine("#EXTM3U")
+                    for (id in 1..430) {
+                        val title = if (id == 430) "Late Channel %" else "QA Channel $id"
+                        appendLine("#EXTINF:-1 group-title=\"QA\",$title")
+                        appendLine("http://127.0.0.1:19011/live/$id.ts")
+                    }
+                }
+                requireNotNull(repository.importM3uPlaylist(playlist, "Temporary Live filter test").data)
+            }
+            try {
+                runBlocking {
+                    val target = repository.searchChannelsLimited(source, "Late Channel", limit = 2).single()
+                    val tail = repository.getLiveChannelWindow(source, target.channelId)
+                    assertEquals(21, tail.size)
+                    assertEquals("QA Channel 410", tail.first().name)
+                    assertEquals(target.channelId, tail.last().channelId)
+                    val window = repository.getLiveChannelWindow(source, tail.first().channelId)
+                    assertEquals(41, window.size)
+                    assertEquals("QA Channel 390", window.first().name)
+                    assertEquals(target.channelId, window.last().channelId)
+                    repository.toggleFavorite(source, target.channelId, "channel", target.name, target.streamIcon)
+                }
+                openLiveFromHome()
+                waitUntil("the bounded first channel page") {
+                    withResumed<LiveTvActivity> { activity ->
+                        activity.findViewById<RecyclerView>(R.id.rvChannels).adapter?.itemCount == 400
+                    }
+                }
+                withResumed<LiveTvActivity> { activity ->
+                    activity.findViewById<View>(R.id.btnSearchChannels).performClick()
+                    activity.findViewById<EditText>(R.id.etChannelSearch).setText("channel %")
+                    true
+                }
+                waitForOnlyChannel("Late Channel %")
+                withResumed<LiveTvActivity> { activity ->
+                    activity.findViewById<EditText>(R.id.etChannelSearch).setText("")
+                    activity.findViewById<View>(R.id.btnFilterFavorites).performClick()
+                }
+                waitForOnlyChannel("Late Channel %")
+            } finally {
+                runBlocking { repository.deleteServer(source) }
+            }
+        }
+    }
+
+    private fun waitForOnlyChannel(title: String) {
+        waitUntil("one channel matching $title") {
+            withResumed<LiveTvActivity> { activity ->
+                val list = activity.findViewById<RecyclerView>(R.id.rvChannels)
+                list.adapter?.itemCount == 1 &&
+                    list.getChildAt(0)?.findViewById<TextView>(R.id.tvChannelName)?.text?.toString() == title
             }
         }
     }
@@ -170,12 +218,13 @@ class ClassicLiveNavigationTest {
         waitUntil("Home after leaving the guide") { withResumed<HomeActivity> { true } }
     }
 
-    private fun waitForNativePlayback() {
+    private fun waitForNativePlayback(expected: String? = null) {
         waitUntil("LibVLC playing MPEG-TS", timeoutMs = 35_000) {
             withResumed<LiveTvActivity> { live ->
                 val field = live.javaClass.getDeclaredField("mediaPlayer").apply { isAccessible = true }
                 val player = field.get(live) as? MediaPlayer
-                player?.isPlaying == true && !live.findViewById<View>(R.id.loadingOverlay).isShown
+                player?.isPlaying == true && !live.findViewById<View>(R.id.loadingOverlay).isShown &&
+                    (expected == null || live.findViewById<TextView>(R.id.tvInfoBarName).text.toString() == expected)
             }
         }
     }

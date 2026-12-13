@@ -47,6 +47,7 @@ import okhttp3.ResponseBody
 import retrofit2.Response
 import java.io.IOException
 import java.io.InputStream
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.*
 import javax.inject.Inject
@@ -82,6 +83,7 @@ class IptvRepository @Inject constructor(
         private const val EPG_BULK_BATCH_SIZE = 30
         private const val EPG_BULK_CONCURRENCY = 3
 
+        private val SEARCH_WORD = Regex("""[\p{L}\p{M}\p{N}]+""")
         private val RE_ESCAPED_CRLF = Regex("""\\+r\\+n""")
         private val RE_ESCAPED_NL = Regex("""\\+[rn]""")
         private val RE_ESCAPED_DQUOTE = Regex("""\\+"""")
@@ -323,11 +325,17 @@ class IptvRepository @Inject constructor(
             Resource.Success(server.copy(isActive = true))
         }
 
-    suspend fun syncActiveServer(syncMode: SyncMode): Resource<ServerSyncStateEntity> =
+    suspend fun syncActiveServer(
+        syncMode: SyncMode,
+        expectedServerId: Long? = null
+    ): Resource<ServerSyncStateEntity> =
         withContext(Dispatchers.IO) {
             syncMutex.withLock {
                 val server = getActiveServerSync()
                     ?: return@withContext Resource.Error("No active server selected")
+                if (expectedServerId != null && server.id != expectedServerId) {
+                    return@withContext Resource.Error("Active server changed")
+                }
 
                 val startedAt = System.currentTimeMillis()
                 upsertSyncState(server.id, status = "RUNNING", error = null, durationMs = 0L)
@@ -375,6 +383,8 @@ class IptvRepository @Inject constructor(
                     )
                     compactSearchIndexIfNeeded(server.id, state)
                     Resource.Success(state)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     val duration = System.currentTimeMillis() - startedAt
                     val state = upsertSyncState(
@@ -445,19 +455,27 @@ class IptvRepository @Inject constructor(
         if (serverIds.isEmpty()) return@withContext emptyList()
 
         val ftsQuery = buildFtsQuery(cleanQuery)
+        val contentTypes = buildList {
+            if (filters.includeLive) add("channel")
+            if (filters.includeMovies) add("movie")
+            if (filters.includeSeries) add("series")
+            if (filters.includeEpisodes) add("episode")
+        }
         val indexedResults = mutableListOf<UnifiedSearchHit>()
 
-        for (serverId in serverIds) {
+        if (contentTypes.isNotEmpty()) for (serverId in serverIds) {
             ensureSearchIndexPopulated(serverId)
-            val fromFts = runCatching {
-                contentSearchDao.searchFtsByServer(serverId, ftsQuery, limit)
-            }.getOrElse {
-                contentSearchDao.searchLikeByServer(serverId, cleanQuery, limit)
+            val rows = if (ftsQuery.isEmpty()) {
+                emptyList()
+            } else {
+                contentSearchDao.searchFtsByServer(serverId, ftsQuery, limit, contentTypes, cleanQuery)
             }
-
-            indexedResults += fromFts.mapNotNull { row ->
+            // Keep mid-word matches when the prefix query leaves space in the result list.
+            val matches = if (rows.size < limit) {
+                rows + contentSearchDao.searchLikeByServer(serverId, cleanQuery, limit, contentTypes)
+            } else rows
+            indexedResults += matches.mapNotNull { row ->
                 val type = row.contentType.toUnifiedTypeOrNull() ?: return@mapNotNull null
-                if (!filters.accepts(type)) return@mapNotNull null
                 UnifiedSearchHit(
                     serverId = row.serverId,
                     contentType = type,
@@ -605,6 +623,18 @@ class IptvRepository @Inject constructor(
     fun getChannelsByCategoryLimited(serverId: Long, categoryId: String, limit: Int): Flow<List<ChannelEntity>> =
         channelDao.getChannelsByCategoryLimited(serverId, categoryId, limit)
 
+    suspend fun getLiveChannelWindow(serverId: Long, channelId: String): List<ChannelEntity> =
+        channelDao.getLiveChannelWindow(serverId, channelId, before = 20, includingCurrent = 21)
+
+    fun observeFilteredLiveChannels(
+        serverId: Long, categoryId: String?, query: String, favoritesOnly: Boolean, limit: Int
+    ): Flow<List<ChannelEntity>> =
+        channelDao.observeFilteredLiveChannels(serverId, categoryId, query, favoritesOnly, limit)
+
+    suspend fun countFilteredLiveChannels(
+        serverId: Long, categoryId: String?, query: String, favoritesOnly: Boolean
+    ): Int = channelDao.countFilteredLiveChannels(serverId, categoryId, query, favoritesOnly)
+
     fun getRecentlyAddedChannels(serverId: Long, limit: Int = 30): Flow<List<ChannelEntity>> =
         channelDao.getRecentlyAddedChannels(serverId, limit)
     
@@ -681,7 +711,7 @@ class IptvRepository @Inject constructor(
             "rtmp" -> ""
             else -> ".m3u8"
         }
-        val livePrefix = "$baseUrl/live/$username/$password/"
+        val livePrefix = "$baseUrl/live/${encodeCredential(username)}/${encodeCredential(password)}/"
 
         suspend fun flush() {
             if (buffer.isEmpty()) return
@@ -849,7 +879,7 @@ class IptvRepository @Inject constructor(
         var inserted = 0
         val baseUrl = server.serverUrl.trimEnd('/')
         val (username, password) = resolveCredentials(server)
-        val moviePrefix = "$baseUrl/movie/$username/$password/"
+        val moviePrefix = "$baseUrl/movie/${encodeCredential(username)}/${encodeCredential(password)}/"
 
         suspend fun flush() {
             if (buffer.isEmpty()) return
@@ -1603,14 +1633,14 @@ class IptvRepository @Inject constructor(
         val baseUrl = server.serverUrl.trimEnd('/')
         val (username, password) = credentialManager.getCredentials(server.id) ?: ("" to "")
         // Format: /timeshift/{username}/{password}/{duration}/{start}/{stream_id}.ts
-        return "$baseUrl/timeshift/$username/$password/$durationMinutes/$startTimestamp/$streamId.ts"
+        return "$baseUrl/timeshift/${encodeCredential(username)}/${encodeCredential(password)}/$durationMinutes/$startTimestamp/$streamId.ts"
     }
     
     fun buildArchiveM3u8Url(server: ServerEntity, streamId: Int, startTimestamp: Long, durationMinutes: Int): String {
         val baseUrl = server.serverUrl.trimEnd('/')
         val (username, password) = credentialManager.getCredentials(server.id) ?: ("" to "")
         // Alternative format with m3u8
-        return "$baseUrl/streaming/timeshift.php?username=$username&password=$password&stream=$streamId&start=$startTimestamp&duration=$durationMinutes"
+        return "$baseUrl/streaming/timeshift.php?username=${encodeCredential(username)}&password=${encodeCredential(password)}&stream=$streamId&start=$startTimestamp&duration=$durationMinutes"
     }
     
     // M3U Import
@@ -2171,16 +2201,12 @@ class IptvRepository @Inject constructor(
         }
     }
 
-    private fun buildFtsQuery(query: String): String {
-        return query
-            .trim()
-            .split(Regex("\\s+"))
-            .filter { it.isNotBlank() }
-            .joinToString(" AND ") { token ->
-                token.replace("\"", "").replace("'", "") + "*"
-            }
-            .ifBlank { query }
-    }
+    private fun buildFtsQuery(query: String): String =
+        SEARCH_WORD.findAll(query.lowercase(Locale.ROOT))
+            .map { it.value }
+            .distinct()
+            .take(12)
+            .joinToString(" ") { "${it}*" }
 
     private fun scoreSearchHit(hit: UnifiedSearchHit, query: String): Int {
         val q = query.lowercase(Locale.ROOT)
@@ -2205,17 +2231,6 @@ class IptvRepository @Inject constructor(
         }
     }
 
-    private fun UnifiedSearchFilters.accepts(type: UnifiedContentType): Boolean {
-        return when (type) {
-            UnifiedContentType.CHANNEL -> includeLive
-            UnifiedContentType.MOVIE -> includeMovies
-            UnifiedContentType.SERIES -> includeSeries
-            UnifiedContentType.EPISODE -> includeEpisodes
-            UnifiedContentType.FAVORITE -> includeFavorites
-            UnifiedContentType.HISTORY -> includeHistory
-        }
-    }
-    
     // Helper functions
     private fun buildApiUrl(serverUrl: String): String {
         val cleanUrl = serverUrl.trimEnd('/')
@@ -2226,6 +2241,9 @@ class IptvRepository @Inject constructor(
         }
     }
     
+    private fun encodeCredential(value: String): String =
+        URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
+
     fun buildStreamUrl(
         server: ServerEntity,
         streamId: Int,
@@ -2233,7 +2251,9 @@ class IptvRepository @Inject constructor(
         extension: String? = null
     ): String {
         val baseUrl = server.serverUrl.trimEnd('/')
-        val (username, password) = credentialManager.getCredentials(server.id) ?: ("" to "")
+        val (rawUsername, rawPassword) = resolveCredentials(server)
+        val username = encodeCredential(rawUsername)
+        val password = encodeCredential(rawPassword)
         return when (type) {
             "live" -> buildLiveStreamUrl(baseUrl, username, password, streamId, server)
             "movie" -> "$baseUrl/movie/$username/$password/$streamId.${extension ?: "mp4"}"
@@ -2263,13 +2283,14 @@ class IptvRepository @Inject constructor(
         val preferred = ProviderSourceUrlParser.normalizeOutputFormat(
             metadata?.stringOrNull("preferred_output_format")
         )
-        if (preferred != null) return preferred
-
         val allowed = metadata?.getAsJsonArray("allowed_output_formats")
             ?.mapNotNull { element ->
                 ProviderSourceUrlParser.normalizeOutputFormat(element.takeIf { it.isJsonPrimitive }?.asString)
             }
             .orEmpty()
+        if (preferred in setOf("m3u8", "mpegts", "rtmp") && (allowed.isEmpty() || preferred in allowed)) {
+            return requireNotNull(preferred)
+        }
         return when {
             "m3u8" in allowed -> "m3u8"
             "mpegts" in allowed || "ts" in allowed -> "mpegts"
@@ -2335,7 +2356,7 @@ class IptvRepository @Inject constructor(
         val cachedByStreamId = cachedEpisodes.associateBy { it.streamId }
         val baseUrl = server.serverUrl.trimEnd('/')
         val (username, password) = resolveCredentials(server)
-        val seriesPrefix = "$baseUrl/series/$username/$password/"
+        val seriesPrefix = "$baseUrl/series/${encodeCredential(username)}/${encodeCredential(password)}/"
 
         return episodeGroups.entries
             .sortedBy { it.key.toIntOrNull() ?: Int.MAX_VALUE }

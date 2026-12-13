@@ -424,8 +424,8 @@ export function HomePage({ model }: { model: SiteViewModel }) {
                   </Link>
                   <Link href="/tv" prefetch={false} className="v3h-code">
                     <Tv size={16} aria-hidden />
-                    <span>{c.products.downloader}</span>
-                    <strong dir="ltr">{appTvInstall.moplayer.downloaderCode}</strong>
+                    <span>{appTvInstall.moplayer.downloaderCode ? c.products.downloader : isAr ? "تثبيت على التلفزيون" : "Install on TV"}</span>
+                    {appTvInstall.moplayer.downloaderCode && <strong dir="ltr">{appTvInstall.moplayer.downloaderCode}</strong>}
                   </Link>
                 </div>
               </div>

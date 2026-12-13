@@ -22,11 +22,9 @@ object LiquidFocusDelegate {
     }
 
     fun animateButtonFocus(target: View, hasFocus: Boolean) {
-        val lowEnd = DevicePerformance.isLow(target.context)
-        val scale = if (hasFocus) {
-            if (lowEnd) 1.025f else LiquidGlassTokens.BUTTON_FOCUS_SCALE
-        } else 1f
-        val duration = if (lowEnd) 90L else if (hasFocus) {
+        if (DevicePerformance.isLow(target.context)) return
+        val scale = if (hasFocus) LiquidGlassTokens.BUTTON_FOCUS_SCALE else 1f
+        val duration = if (hasFocus) {
             LiquidGlassTokens.FOCUS_IN_DURATION_MS
         } else {
             LiquidGlassTokens.FOCUS_OUT_DURATION_MS
@@ -42,12 +40,10 @@ object LiquidFocusDelegate {
     }
 
     fun animateDockFocus(target: View, hasFocus: Boolean) {
-        val lowEnd = DevicePerformance.isLow(target.context)
-        val scale = if (hasFocus) {
-            if (lowEnd) 1.025f else LiquidGlassTokens.DOCK_FOCUS_SCALE
-        } else 1f
-        val ty = if (hasFocus && !lowEnd) -3f else 0f
-        val duration = if (lowEnd) 90L else if (hasFocus) {
+        if (DevicePerformance.isLow(target.context)) return
+        val scale = if (hasFocus) LiquidGlassTokens.DOCK_FOCUS_SCALE else 1f
+        val ty = if (hasFocus) -3f else 0f
+        val duration = if (hasFocus) {
             LiquidGlassTokens.FOCUS_IN_DURATION_MS
         } else {
             LiquidGlassTokens.FOCUS_OUT_DURATION_MS
@@ -73,12 +69,15 @@ object LiquidFocusDelegate {
         translationYFocused: Float = LiquidGlassTokens.TRANSLATION_Y_FOCUSED,
         focusedScale: Float = LiquidGlassTokens.FOCUS_SCALE
     ) {
-        val lowEnd = DevicePerformance.isLow(target.context)
-        val scale = if (hasFocus) {
-            if (lowEnd) minOf(1.025f, focusedScale) else focusedScale
-        } else 1f
-        val ty = if (hasFocus && !lowEnd) translationYFocused else 0f
-        val duration = if (lowEnd) 90L else if (hasFocus) {
+        if (DevicePerformance.isLow(target.context)) {
+            focusGlow?.alpha = 0f
+            focusRing?.alpha = if (hasFocus) 1f else 0f
+            ViewCompat.setElevation(target, 0f)
+            return
+        }
+        val scale = if (hasFocus) focusedScale else 1f
+        val ty = if (hasFocus) translationYFocused else 0f
+        val duration = if (hasFocus) {
             LiquidGlassTokens.FOCUS_IN_DURATION_MS
         } else {
             LiquidGlassTokens.FOCUS_OUT_DURATION_MS
@@ -88,7 +87,7 @@ object LiquidFocusDelegate {
         // A single ViewPropertyAnimator replaces three ObjectAnimators and prevents
         // queued focus animations during rapid D-pad navigation.
         target.animate().cancel()
-        if (hasFocus && !lowEnd && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())) {
+        if (hasFocus && (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())) {
             val (ry, rx) = FocusMotion.entryTilt(6f)
             if (ry != 0f || rx != 0f) {
                 target.cameraDistance = 9_000f * target.resources.displayMetrics.density
@@ -106,22 +105,13 @@ object LiquidFocusDelegate {
             .setInterpolator(interpolator)
             .start()
 
-        val resolvedElevation = if (lowEnd) {
-            0f
-        } else if (hasFocus) {
-            focusedElevation
-        } else {
-            restingElevation
-        }
-        ViewCompat.setElevation(target, resolvedElevation)
+        ViewCompat.setElevation(target, if (hasFocus) focusedElevation else restingElevation)
 
-        val glowDuration = if (lowEnd) 80L else if (hasFocus) 160L else 200L
+        val glowDuration = if (hasFocus) 160L else 200L
         focusGlow?.animate()?.cancel()
         focusGlow?.animate()
             ?.alpha(
-                if (hasFocus) {
-                    if (lowEnd) 0.55f else LiquidGlassTokens.GLOW_ALPHA_FOCUSED
-                } else LiquidGlassTokens.GLOW_ALPHA_REST
+                if (hasFocus) LiquidGlassTokens.GLOW_ALPHA_FOCUSED else LiquidGlassTokens.GLOW_ALPHA_REST
             )
             ?.setDuration(glowDuration)
             ?.start()

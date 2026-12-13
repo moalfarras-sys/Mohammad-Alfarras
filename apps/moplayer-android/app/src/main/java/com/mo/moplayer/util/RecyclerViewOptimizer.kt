@@ -1,10 +1,6 @@
 package com.mo.moplayer.util
 
 import android.content.Context
-import android.content.ContextWrapper
-import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.mo.moplayer.ui.common.design.ListPerformanceConfig
@@ -14,11 +10,7 @@ import javax.inject.Singleton
 
 /**
  * RecyclerView optimization helper for smooth scrolling and reduced memory usage.
- * Shares ViewPools across the RecyclerViews of one screen to reduce view creation.
- *
- * Pools never outlive their screen. A pooled ViewHolder keeps the callbacks of the adapter that
- * created it and its Activity context, so a reopened screen that reused rows of a closed one sent
- * clicks to the destroyed screen (OK on a channel did nothing after reopening Live TV) and leaked it.
+ * Shares ViewPools across RecyclerViews to reduce view creation.
  */
 @Singleton
 class RecyclerViewOptimizer @Inject constructor(
@@ -31,65 +23,30 @@ class RecyclerViewOptimizer @Inject constructor(
         DevicePerformance.Tier.HIGH -> high
     }
     
-    /** Main thread only: lists are set up and screens destroyed on the main thread. */
-    private val poolsByScreen = HashMap<LifecycleOwner, ScreenPools>()
-
-    private inner class ScreenPools {
-        // Shared ViewPool for content cards
-        val contentCardPool = RecyclerView.RecycledViewPool().apply {
-            setMaxRecycledViews(VIEW_TYPE_CONTENT_CARD, tierValue(8, 16, 24))
-            setMaxRecycledViews(VIEW_TYPE_HOME_COMPACT_CARD, tierValue(8, 12, 18))
-            setMaxRecycledViews(VIEW_TYPE_CONTENT_CARD_SMALL, tierValue(8, 16, 25))
-            setMaxRecycledViews(VIEW_TYPE_CHANNEL, tierValue(10, 20, 32))
-            setMaxRecycledViews(VIEW_TYPE_EPISODE, tierValue(5, 8, 10))
-            setMaxRecycledViews(VIEW_TYPE_MOVIE, tierValue(6, 12, 20))
-            setMaxRecycledViews(VIEW_TYPE_SERIES, tierValue(6, 12, 20))
-            setMaxRecycledViews(VIEW_TYPE_MOVIE_WIDE, tierValue(4, 6, 8))
-            setMaxRecycledViews(VIEW_TYPE_SERIES_WIDE, tierValue(4, 6, 8))
-            setMaxRecycledViews(VIEW_TYPE_EPISODE_TV, tierValue(5, 8, 10))
-            setMaxRecycledViews(VIEW_TYPE_SEASON, tierValue(5, 8, 10))
-            setMaxRecycledViews(VIEW_TYPE_SEASON_TV, tierValue(5, 8, 10))
-        }
-
-        // Shared ViewPool for rows (category lists: Movies/Series)
-        val rowPool = RecyclerView.RecycledViewPool().apply {
-            setMaxRecycledViews(VIEW_TYPE_ROW, 5)
-        }
-
-        // Dedicated ViewPool for home content rows (ContentRowAdapter only)
-        val contentRowPool = RecyclerView.RecycledViewPool().apply {
-            setMaxRecycledViews(VIEW_TYPE_ROW, 5)
-        }
-
-        fun clear() {
-            contentCardPool.clear()
-            rowPool.clear()
-            contentRowPool.clear()
-        }
+    // Shared ViewPool for content cards
+    private val contentCardPool = RecyclerView.RecycledViewPool().apply {
+        setMaxRecycledViews(VIEW_TYPE_CONTENT_CARD, tierValue(8, 16, 24))
+        setMaxRecycledViews(VIEW_TYPE_HOME_COMPACT_CARD, tierValue(8, 12, 18))
+        setMaxRecycledViews(VIEW_TYPE_CONTENT_CARD_SMALL, tierValue(8, 16, 25))
+        setMaxRecycledViews(VIEW_TYPE_CHANNEL, tierValue(10, 20, 32))
+        setMaxRecycledViews(VIEW_TYPE_EPISODE, tierValue(5, 8, 10))
+        setMaxRecycledViews(VIEW_TYPE_MOVIE, tierValue(6, 12, 20))
+        setMaxRecycledViews(VIEW_TYPE_SERIES, tierValue(6, 12, 20))
+        setMaxRecycledViews(VIEW_TYPE_MOVIE_WIDE, tierValue(4, 6, 8))
+        setMaxRecycledViews(VIEW_TYPE_SERIES_WIDE, tierValue(4, 6, 8))
+        setMaxRecycledViews(VIEW_TYPE_EPISODE_TV, tierValue(5, 8, 10))
+        setMaxRecycledViews(VIEW_TYPE_SEASON, tierValue(5, 8, 10))
+        setMaxRecycledViews(VIEW_TYPE_SEASON_TV, tierValue(5, 8, 10))
     }
-
-    /** Pools of the screen showing [recyclerView]; null keeps the list's own private pool. */
-    private fun poolsFor(recyclerView: RecyclerView): ScreenPools? {
-        val screen = recyclerView.context.lifecycleOwner() ?: return null
-        val lifecycle = screen.lifecycle
-        if (lifecycle.currentState == Lifecycle.State.DESTROYED) return null
-        return poolsByScreen.getOrPut(screen) {
-            lifecycle.addObserver(object : DefaultLifecycleObserver {
-                override fun onDestroy(owner: LifecycleOwner) {
-                    poolsByScreen.remove(owner)?.clear()
-                }
-            })
-            ScreenPools()
-        }
+    
+    // Shared ViewPool for rows (category lists: Movies/Series)
+    private val rowPool = RecyclerView.RecycledViewPool().apply {
+        setMaxRecycledViews(VIEW_TYPE_ROW, 5)
     }
-
-    private fun Context.lifecycleOwner(): LifecycleOwner? {
-        var current: Context? = this
-        while (current != null) {
-            if (current is LifecycleOwner) return current
-            current = (current as? ContextWrapper)?.baseContext
-        }
-        return null
+    
+    // Dedicated ViewPool for home content rows (ContentRowAdapter only)
+    private val contentRowPool = RecyclerView.RecycledViewPool().apply {
+        setMaxRecycledViews(VIEW_TYPE_ROW, 5)
     }
     
     /**
@@ -102,7 +59,7 @@ class RecyclerViewOptimizer @Inject constructor(
         val config = ListPerformanceConfig.HomeRails
         recyclerView.apply {
             // Share view pool
-            poolsFor(this)?.let { setRecycledViewPool(it.contentCardPool) }
+            setRecycledViewPool(contentCardPool)
             
             // Optimize layout
             setHasFixedSize(true)
@@ -127,10 +84,11 @@ class RecyclerViewOptimizer @Inject constructor(
      */
     fun optimizeVerticalList(
         recyclerView: RecyclerView,
-        prefetchCount: Int = 3
+        prefetchCount: Int = 3,
+        shareRecycledViews: Boolean = true
     ) {
         recyclerView.apply {
-            poolsFor(this)?.let { setRecycledViewPool(it.rowPool) }
+            if (shareRecycledViews) setRecycledViewPool(rowPool)
             setHasFixedSize(true)
             setItemViewCacheSize(tierValue(3, 4, 5))
             (layoutManager as? LinearLayoutManager)?.apply {
@@ -149,7 +107,7 @@ class RecyclerViewOptimizer @Inject constructor(
         prefetchCount: Int = 3
     ) {
         recyclerView.apply {
-            poolsFor(this)?.let { setRecycledViewPool(it.contentRowPool) }
+            setRecycledViewPool(contentRowPool)
             setHasFixedSize(true)
             setItemViewCacheSize(tierValue(3, 4, 5))
             (layoutManager as? LinearLayoutManager)?.apply {
@@ -163,11 +121,12 @@ class RecyclerViewOptimizer @Inject constructor(
      * Optimize for channel grid/list
      */
     fun optimizeChannelList(
-        recyclerView: RecyclerView
+        recyclerView: RecyclerView,
+        shareRecycledViews: Boolean = true
     ) {
         val config = ListPerformanceConfig.LiveChannels
         recyclerView.apply {
-            poolsFor(this)?.let { setRecycledViewPool(it.contentCardPool) }
+            if (shareRecycledViews) setRecycledViewPool(contentCardPool)
             setHasFixedSize(true)
             setItemViewCacheSize(tierValue(6, 12, 20))
             (layoutManager as? LinearLayoutManager)?.apply {
@@ -214,7 +173,9 @@ class RecyclerViewOptimizer @Inject constructor(
      * Clear pools on low memory
      */
     fun clearPools() {
-        poolsByScreen.values.forEach { it.clear() }
+        contentCardPool.clear()
+        rowPool.clear()
+        contentRowPool.clear()
     }
     
     private fun Context.isTvDevice(): Boolean {

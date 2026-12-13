@@ -17,6 +17,7 @@ import com.mo.moplayer.ui.common.BaseTvActivity
 import com.mo.moplayer.ui.common.ContentMenuDetails
 import com.mo.moplayer.ui.common.ContentMenuHelper
 import com.mo.moplayer.ui.common.design.ClassicAppearance
+import com.mo.moplayer.ui.livetv.LiveTvActivity
 import com.mo.moplayer.ui.player.PlayerActivity
 import com.mo.moplayer.ui.series.SeriesDetailActivity
 import com.mo.moplayer.util.FocusStyleHelper
@@ -195,7 +196,12 @@ class FavoritesActivity : BaseTvActivity() {
 
     private fun handleFavoriteClick(favorite: FavoriteEntity) {
         when (favorite.contentType.lowercase()) {
-            "movie", "channel" -> {
+            "channel", "live" -> {
+                startActivity(Intent(this, LiveTvActivity::class.java).apply {
+                    putExtra(LiveTvActivity.EXTRA_CHANNEL_ID, favorite.contentId)
+                })
+            }
+            "movie" -> {
                 lifecycleScope.launch {
                     val playable = repository.resolvePlayableByFavorite(favorite.id)
                     if (playable == null) {

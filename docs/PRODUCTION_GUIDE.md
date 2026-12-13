@@ -124,14 +124,17 @@ cd apps/moplayer-android
 .\gradlew.bat assembleSideloadRelease -PincludeX86Abis=false
 ```
 
-Copy the production download into `apps/web/public/downloads/moplayer`:
-
-- `app-sideload-universal-release.apk`
+Classic 3.1.0 / code 38 is hosted on
+[GitHub Releases](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.1.0).
+The release carries the universal APK and the two ARM-specific APKs. Before
+applying `20261208071224_moplayer_classic_310_release.sql`, download and
+verify the three public assets. Apply the migration after
+`20261206120000_moplayer_classic_300_release.sql`. Check the live release,
+runtime config and download routes after applying it. The shared website
+fallback uses the same universal APK.
 
 Use `-PincludeX86Abis=true` only for emulator/debug QA builds. Production Classic
-downloads should stay ARM-only unless a release entry explicitly needs x86.
-ABI split APKs are release-script outputs only. Do not commit them unless a
-release entry explicitly needs separate ABI downloads.
+downloads use ARM binaries.
 
 Pro:
 

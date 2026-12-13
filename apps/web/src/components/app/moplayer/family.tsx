@@ -175,12 +175,12 @@ export function DualTvInstall({ classic, pro, locale }: { classic: ReleaseFacts;
   const steps = isAr
     ? [
         "ثبّت تطبيق Downloader من AFTVnews من متجر التلفزيون (مجاني).",
-        "اكتب رمز التطبيق واضغط Go لفتح صفحته، ثم اختر تنزيل APK للنسخة التي تريدها. أو اكتب الرابط القصير لبدء التنزيل مباشرةً.",
+        "اكتب الرابط القصير للنسخة التي تريدها واضغط Go لبدء التنزيل مباشرةً.",
         "اضغط تثبيت، ثم افتح التطبيق وفعّله عبر QR من هاتفك.",
       ]
     : [
         "Install Downloader by AFTVnews from your TV's app store (free).",
-        "Type the app code and press Go to open its page, then choose Download APK for your edition. Or type the short link to start the download directly.",
+        "Type the short link for your edition and press Go to start the download.",
         "Press Install, open the app and activate it with QR from your phone.",
       ];
   const items = [
@@ -220,11 +220,15 @@ export function DualTvInstall({ classic, pro, locale }: { classic: ReleaseFacts;
               {items.map((item) => (
                 <div key={item.name} className={cx("rounded-3xl border bg-black/40 p-6 text-center", item.ring)}>
                   <p className="text-sm font-extrabold text-white">{item.name}</p>
-                  <p className={cx(styles.factLabel, "mt-4")}>{isAr ? "رمز Downloader" : "Downloader code"}</p>
-                  <p className={cx(styles.bigCode, "mt-2 !text-[clamp(2rem,4.4vw,3rem)]")} dir="ltr">
-                    {item.facts.downloaderCode}
-                  </p>
-                  <p className={cx(styles.factLabel, "mt-5")}>{isAr ? "أو الرابط" : "Or the link"}</p>
+                  {item.facts.downloaderCode && (
+                    <>
+                      <p className={cx(styles.factLabel, "mt-4")}>{isAr ? "رمز Downloader" : "Downloader code"}</p>
+                      <p className={cx(styles.bigCode, "mt-2 !text-[clamp(2rem,4.4vw,3rem)]")} dir="ltr">
+                        {item.facts.downloaderCode}
+                      </p>
+                    </>
+                  )}
+                  <p className={cx(styles.factLabel, "mt-5")}>{isAr ? "الرابط القصير" : "Short link"}</p>
                   <p className={cx(styles.code, "mt-1 text-lg font-extrabold", item.tone)} dir="ltr">
                     {item.facts.shortUrl}
                   </p>

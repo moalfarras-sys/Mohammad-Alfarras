@@ -42,6 +42,7 @@ import com.mo.moplayer.databinding.ActivityPlayerBinding
 import com.mo.moplayer.service.PlaybackService
 import com.mo.moplayer.ui.common.BaseTvActivity
 import com.mo.moplayer.ui.common.design.ClassicAppearance
+import com.mo.moplayer.ui.player.engine.ExoPlayerEngine
 import com.mo.moplayer.ui.player.engine.LiveStreamRouting
 import com.mo.moplayer.ui.player.engine.PlayerEngine
 import com.mo.moplayer.ui.player.engine.PlayerEngineManager
@@ -54,6 +55,7 @@ import com.mo.moplayer.util.VlcTeardownExecutor
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -77,6 +79,7 @@ class PlayerActivity : BaseTvActivity() {
         const val EXTRA_POSTER_URL = "poster_url"
         const val EXTRA_RESUME_POSITION = "resume_position"
         const val EXTRA_START_FROM_BEGINNING = "start_from_beginning"
+        const val EXTRA_LIVE_HLS_FALLBACK = "live_hls_fallback"
         // For series episodes
         const val EXTRA_SERIES_ID = "series_id"
         const val EXTRA_SERIES_NAME = "series_name"
@@ -231,10 +234,11 @@ class PlayerActivity : BaseTvActivity() {
     // PIP (Picture-in-Picture) support
     private var isInPipMode = false
     private var optionSheetVisible = false
+    private var optionSheetAnchorId = View.NO_ID
+    private var settingsParentIndex: Int? = null
     private var channelDrawerVisible = false
     private var channelList: List<ChannelEntity> = emptyList()
     private var currentChannelIndex = -1
-    private var currentServerId: Long = 0L
 
     // Modern dual-engine playback manager (ExoPlayer + VLC fallback)
     private var engineManager: PlayerEngineManager? = null
@@ -244,7 +248,7 @@ class PlayerActivity : BaseTvActivity() {
     private var controlGeneration = SystemClock.elapsedRealtimeNanos()
     private var playbackRequested = true
     private var pausedForLifecycle = false
-    private var liveSupportGeneration = 0L
+    private var liveSupportJob: Job? = null
     private var airingProgram: EpgEntity? = null
     private var upcomingProgram: EpgEntity? = null
     private lateinit var performanceTier: DevicePerformance.Tier
@@ -339,8 +343,8 @@ class PlayerActivity : BaseTvActivity() {
             }
 
             val playerType = playerPreferences.getPlayerType()
-            useExoPlayerPrimary = playerType == com.mo.moplayer.util.PlayerPreferences.PLAYER_INTERNAL_EXOPLAYER &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            useExoPlayerPrimary = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                (playerType == com.mo.moplayer.util.PlayerPreferences.PLAYER_INTERNAL_EXOPLAYER || isForcedLiveHls())
 
             loadPlayerSettings()
             if (isLiveStream) {
@@ -572,7 +576,7 @@ class PlayerActivity : BaseTvActivity() {
         pausedForLifecycle = false
 
         engineManager = PlayerEngineManager(this, isLiveStream).also { manager ->
-            manager.liveAllowedFormats = liveAllowedFormats
+            manager.liveAllowedFormats = if (isForcedLiveHls()) setOf("m3u8") else liveAllowedFormats
             // Media3-only live HLS must not even create LibVLC (native init on the main thread).
             manager.setPrimaryEngine(useExoPlayerPrimary || liveNeedsMedia3())
             manager.attachViews(binding.exoPlayerView, binding.vlcVideoLayout)
@@ -810,7 +814,7 @@ class PlayerActivity : BaseTvActivity() {
         }
         player.setEventListener { event ->
             runOnUiThread {
-                if (isDestroying || isFinishing || isDestroyed) return@runOnUiThread
+                if (isDestroying || isFinishing || isDestroyed || mediaPlayer !== player) return@runOnUiThread
                 when (event.type) {
                     MediaPlayer.Event.Playing -> {
                         if (BuildConfig.DEBUG) android.util.Log.d("ClassicPlayback", "VLC playing requested=$playbackRequested lifecycle=$pausedForLifecycle")
@@ -892,9 +896,7 @@ class PlayerActivity : BaseTvActivity() {
         binding.btnGuide.setOnClickListener { toggleChannelDrawer() }
         binding.btnAudio.setOnClickListener { showAudioTrackSheet() }
         binding.btnSubtitles.setOnClickListener { showSubtitleSheet() }
-        binding.btnAspectRatio.setOnClickListener { showAspectRatioSheet() }
-        binding.btnSpeed.setOnClickListener { showSpeedSheet() }
-        binding.btnExternalPlayer.setOnClickListener { showExternalPlayerDialog() }
+        binding.btnPlayerOptions.setOnClickListener { showPlaybackSettings() }
         binding.btnEngineBadge.setOnClickListener { showEngineSwitchSheet() }
         binding.btnSleepTimer.setOnClickListener { showSleepTimerSheet() }
         binding.btnLockScreen.setOnClickListener { setScreenLocked(true) }
@@ -989,9 +991,7 @@ class PlayerActivity : BaseTvActivity() {
             binding.btnGuide,
             binding.btnAudio,
             binding.btnSubtitles,
-            binding.btnAspectRatio,
-            binding.btnSpeed,
-            binding.btnExternalPlayer,
+            binding.btnPlayerOptions,
             binding.seekBar
         ).forEach { view ->
             view.setOnFocusChangeListener { _, hasFocus ->
@@ -1027,17 +1027,6 @@ class PlayerActivity : BaseTvActivity() {
 
     private fun applyPlayerTheme(accentColor: Int, appearance: ClassicAppearance) {
         val panelCorner22 = 22f
-        val dock = FocusStyleHelper.createPanelSurface(this, accentColor, appearance)
-        if (appearance.decorative) {
-            val highlight = androidx.core.graphics.ColorUtils.blendARGB(appearance.surface, accentColor, 0.18f)
-            dock.orientation = android.graphics.drawable.GradientDrawable.Orientation.TL_BR
-            dock.colors = intArrayOf(
-                androidx.core.graphics.ColorUtils.setAlphaComponent(highlight, 214),
-                appearance.panelBackground,
-                androidx.core.graphics.ColorUtils.setAlphaComponent(appearance.background, 230)
-            )
-        }
-        setBackgroundPreservingPadding(binding.bottomControlsBar, dock)
         setBackgroundPreservingPadding(
             binding.errorOverlay,
             FocusStyleHelper.createPanelSurface(this, accentColor, appearance, cornerRadiusDp = panelCorner22)
@@ -1078,9 +1067,7 @@ class PlayerActivity : BaseTvActivity() {
             binding.btnGuide,
             binding.btnSubtitles,
             binding.btnAudio,
-            binding.btnSpeed,
-            binding.btnAspectRatio,
-            binding.btnExternalPlayer
+            binding.btnPlayerOptions
         )
         iconButtons.forEach { btn ->
             val l = btn.paddingLeft
@@ -1264,11 +1251,12 @@ class PlayerActivity : BaseTvActivity() {
     private fun livePlaybackUrl(url: String, attempt: Int): String =
         LiveStreamRouting.forLibVlc(url, liveAllowedFormats)
 
-    /** Live HLS that cannot become MPEG-TS plays on Media3 (Android 8+, where Media3 is used). */
-    private fun liveNeedsMedia3(): Boolean =
-        isLiveStream && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            LiveStreamRouting.needsMedia3(streamUrl, liveAllowedFormats)
+    /** Keep live HLS away from the native adaptive demuxer after TS startup fails. */
+    private fun isForcedLiveHls(): Boolean =
+        isLiveStream && intent.getBooleanExtra(EXTRA_LIVE_HLS_FALLBACK, false) && LiveStreamRouting.isHls(streamUrl)
 
+    private fun liveNeedsMedia3(): Boolean =
+        isLiveStream && (isForcedLiveHls() || LiveStreamRouting.needsMedia3(streamUrl, liveAllowedFormats))
 
     private fun showStreamDiagnostics() {
         val network = getString(if (isNetworkAvailable()) R.string.stream_network_connected else R.string.stream_network_offline)
@@ -1282,6 +1270,9 @@ class PlayerActivity : BaseTvActivity() {
             add(getString(R.string.stream_diagnostic_network, network))
             add(getString(R.string.stream_diagnostic_engine, engine))
             add(getString(R.string.stream_diagnostic_source, stream))
+            if (videoWidth > 0 && videoHeight > 0) {
+                add(getString(R.string.player_quality_now, videoDimensionsLabel(videoWidth, videoHeight)))
+            }
             if (isLiveStream) add(getString(R.string.stream_diagnostic_retries, liveRetryCount))
             if (engine == "LibVLC") add(getString(R.string.stream_diagnostic_buffer, vlcBufferMs))
         }.joinToString("\n")
@@ -1528,13 +1519,12 @@ class PlayerActivity : BaseTvActivity() {
                 Toast.makeText(this, getString(R.string.player_audio_track_format, getString(R.string.player_track_default)), Toast.LENGTH_SHORT).show()
                 return
             }
-            showOptionSheet(getString(R.string.player_audio_tracks), tracks.mapIndexed { index, track ->
+            showOptionSheet(getString(R.string.player_audio_tracks), tracks.map { track ->
                 OptionItem(
                     label = track.label,
-                    selected = index == currentAudioTrack
+                    selected = track.selected
                 ) {
-                    currentAudioTrack = index
-                    manager.setAudioTrack(index)
+                    manager.setAudioTrack(track.index)
                     hideOptionSheet()
                     resetControlsTimeout()
                 }
@@ -1558,48 +1548,25 @@ class PlayerActivity : BaseTvActivity() {
         })
     }
 
-    private var currentAudioTrack = 0
-    private fun cycleAudioTrack() {
-        engineManager?.let { manager ->
-            val tracks = manager.audioTracks
-            if (tracks.isNotEmpty()) {
-                currentAudioTrack = (currentAudioTrack + 1) % tracks.size
-                manager.setAudioTrack(currentAudioTrack)
-                Toast.makeText(this, getString(R.string.player_audio_track_format, tracks[currentAudioTrack].label), Toast.LENGTH_SHORT).show()
-            }
-            resetControlsTimeout()
-            return
-        }
-        val tracks = mediaPlayer?.audioTracks ?: return
-        if (tracks.isNotEmpty()) {
-            currentAudioTrack = (currentAudioTrack + 1) % tracks.size
-            mediaPlayer?.audioTrack = tracks[currentAudioTrack].id
-            Toast.makeText(this, getString(R.string.player_audio_track_format, tracks[currentAudioTrack].name), Toast.LENGTH_SHORT).show()
-        }
-        resetControlsTimeout()
-    }
-
     private fun showSubtitleSheet() {
         engineManager?.let { manager ->
             val tracks = manager.subtitleTracks
             val subtitleItems = mutableListOf(
                 OptionItem(
                     label = getString(R.string.player_subtitles_off),
-                    selected = currentSubtitleTrack < 0
+                    selected = tracks.none { it.selected }
                 ) {
-                    currentSubtitleTrack = -1
                     manager.setSubtitleTrack(-1)
                     hideOptionSheet()
                     resetControlsTimeout()
                 }
             )
-            subtitleItems += tracks.mapIndexed { index, track ->
+            subtitleItems += tracks.map { track ->
                 OptionItem(
                     label = track.label,
-                    selected = currentSubtitleTrack == index
+                    selected = track.selected
                 ) {
-                    currentSubtitleTrack = index
-                    manager.setSubtitleTrack(index)
+                    manager.setSubtitleTrack(track.index)
                     hideOptionSheet()
                     resetControlsTimeout()
                 }
@@ -1631,38 +1598,6 @@ class PlayerActivity : BaseTvActivity() {
         showOptionSheet(getString(R.string.player_subtitles), subtitleItems)
     }
 
-    private var currentSubtitleTrack = -1
-    private fun cycleSubtitleTrack() {
-        engineManager?.let { manager ->
-            val tracks = manager.subtitleTracks
-            if (tracks.isNotEmpty()) {
-                currentSubtitleTrack = (currentSubtitleTrack + 1) % (tracks.size + 1)
-                if (currentSubtitleTrack == tracks.size) {
-                    currentSubtitleTrack = -1
-                    manager.setSubtitleTrack(-1)
-                    Toast.makeText(this, getString(R.string.player_subtitles_off), Toast.LENGTH_SHORT).show()
-                } else {
-                    manager.setSubtitleTrack(currentSubtitleTrack)
-                    Toast.makeText(this, getString(R.string.player_subtitles_track_format, tracks[currentSubtitleTrack].label), Toast.LENGTH_SHORT).show()
-                }
-            }
-            resetControlsTimeout()
-            return
-        }
-        val tracks = mediaPlayer?.spuTracks ?: return
-        if (tracks.isNotEmpty()) {
-            currentSubtitleTrack = (currentSubtitleTrack + 1) % (tracks.size + 1)
-            if (currentSubtitleTrack == tracks.size) {
-                mediaPlayer?.spuTrack = -1
-                Toast.makeText(this, getString(R.string.player_subtitles_off), Toast.LENGTH_SHORT).show()
-            } else {
-                mediaPlayer?.spuTrack = tracks[currentSubtitleTrack].id
-                Toast.makeText(this, getString(R.string.player_subtitles_track_format, tracks[currentSubtitleTrack].name), Toast.LENGTH_SHORT).show()
-            }
-        }
-        resetControlsTimeout()
-    }
-
     private var aspectRatioIndex = 0
     private val vlcScaleTypes = arrayOf(
         MediaPlayer.ScaleType.SURFACE_BEST_FIT,
@@ -1686,9 +1621,9 @@ class PlayerActivity : BaseTvActivity() {
             getString(R.string.player_video_scale_crop),
             getString(R.string.player_video_scale_ratio_4_3),
             getString(R.string.player_video_scale_original)
-        )
+        ).let { if (isCurrentlyUsingVlc()) it else it.take(3) }
         showOptionSheet(
-            getString(R.string.quality),
+            getString(R.string.player_picture_size),
             labels.mapIndexed { index, label ->
                 OptionItem(label = label, selected = index == aspectRatioIndex) {
                     aspectRatioIndex = index
@@ -1739,16 +1674,54 @@ class PlayerActivity : BaseTvActivity() {
         val engineLabel = getString(
             if (isCurrentlyUsingVlc()) R.string.player_engine_vlc_short else R.string.player_engine_media3_short
         )
-        val resLabel = when {
-            videoHeight >= 2160 || videoWidth >= 3840 -> "4K"
-            videoHeight >= 1440 -> "1440p"
-            videoHeight >= 1080 -> "1080p"
-            videoHeight >= 720 -> "720p"
-            videoHeight >= 480 -> "480p"
-            videoHeight > 0 -> "${videoHeight}p"
-            else -> null
+        val resLabel = resolutionLabel(videoWidth, videoHeight)
+        binding.btnEngineBadge.text = listOfNotNull(engineLabel, resLabel).joinToString(" · ")
+        binding.btnEngineBadge.contentDescription = getString(
+            R.string.player_engine_badge_description, binding.btnEngineBadge.text
+        )
+    }
+
+    private fun resolutionLabel(width: Int, height: Int): String? = when {
+        width >= 7680 && height >= 4320 -> "8K"
+        width >= 3840 && height >= 2160 -> "4K"
+        height > 0 -> "${height}p"
+        else -> null
+    }
+
+    private fun videoDimensionsLabel(width: Int, height: Int): String =
+        "\u2066$width × $height\u2069"
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun showVideoQualitySheet() {
+        val engine = engineManager?.engine as? ExoPlayerEngine
+        val resolutions = engine?.availableVideoResolutions.orEmpty()
+        val current = resolutionLabel(videoWidth, videoHeight)
+        val summary = buildList {
+            current?.let { add(getString(R.string.player_quality_now, videoDimensionsLabel(videoWidth, videoHeight))) }
+            if (resolutions.size < 2) {
+                add(getString(if (current == null) R.string.player_quality_unavailable else R.string.player_quality_source))
+            }
+        }.joinToString("\n")
+        val options = if (engine != null && resolutions.size > 1) {
+            buildList {
+                add(OptionItem(getString(R.string.player_quality_auto), engine.videoQualityLimit == null) {
+                    engine.applyVideoQualityLimit(null)
+                    hideOptionSheet()
+                })
+                resolutions.forEach { resolution ->
+                    val label = getString(
+                        R.string.player_quality_up_to, videoDimensionsLabel(resolution.width, resolution.height)
+                    )
+                    add(OptionItem(label, engine.videoQualityLimit == resolution) {
+                        engine.applyVideoQualityLimit(resolution)
+                        hideOptionSheet()
+                    })
+                }
+            }
+        } else {
+            listOf(OptionItem(getString(R.string.ok), false) { hideOptionSheet() })
         }
-        binding.btnEngineBadge.text = if (resLabel != null) "$engineLabel • $resLabel" else engineLabel
+        showOptionSheet(getString(R.string.quality), options, summary = summary)
     }
 
     private fun showEngineSwitchSheet() {
@@ -1778,6 +1751,7 @@ class PlayerActivity : BaseTvActivity() {
         val preservedPosition = if (isLiveStream) 0L else currentPlaybackPositionMs().coerceAtLeast(0L)
         resumePosition = preservedPosition
         useExoPlayerPrimary = useExo
+        if (useExo && aspectRatioIndex >= 3) aspectRatioIndex = 0
         videoWidth = 0
         videoHeight = 0
         hasStartedPlayback = false
@@ -2036,16 +2010,50 @@ class PlayerActivity : BaseTvActivity() {
 
     private fun showExternalPlayerDialog() {
         binding.externalPlayerDialog.visibility = View.VISIBLE
+        setPlayerChromeFocusBlocked(true)
         binding.btnMxPlayer.requestFocus()
     }
 
     private fun hideExternalPlayerDialog() {
         binding.externalPlayerDialog.visibility = View.GONE
+        setPlayerChromeFocusBlocked(false)
+        binding.btnPlayerOptions.takeIf { it.isShown }?.requestFocus()
     }
 
-    private fun showOptionSheet(title: String, items: List<OptionItem>) {
+    private fun showPlaybackSettings(focusedIndex: Int? = null) {
+        val items = listOf(
+            R.string.quality to ::showVideoQualitySheet,
+            R.string.player_picture_size to ::showAspectRatioSheet,
+            R.string.player_speed to ::showSpeedSheet,
+            R.string.player_engine_switch to ::showEngineSwitchSheet
+        ).mapIndexed { index, (label, open) ->
+            OptionItem(getString(label), false) {
+                settingsParentIndex = index
+                open()
+            }
+        } + listOf(
+            OptionItem(getString(R.string.stream_diagnostics), false) { showStreamDiagnostics() },
+            OptionItem(getString(R.string.player_external), false) {
+                hideOptionSheet()
+                showExternalPlayerDialog()
+            }
+        )
+        showOptionSheet(getString(R.string.player_playback_settings), items, focusedIndex = focusedIndex)
+    }
+
+    private fun setPlayerChromeFocusBlocked(blocked: Boolean) {
+        val mode = if (blocked) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_AFTER_DESCENDANTS
+        binding.topControlsBar.descendantFocusability = mode
+        binding.bottomControlsBar.descendantFocusability = mode
+    }
+
+    private fun showOptionSheet(title: String, items: List<OptionItem>, summary: String = "", focusedIndex: Int? = null) {
+        if (!optionSheetVisible) optionSheetAnchorId = currentFocus?.id ?: View.NO_ID
         optionSheetVisible = true
+        handler.removeCallbacks(hideControlsRunnable)
         binding.tvOptionSheetTitle.text = title
+        binding.tvOptionSheetSummary.text = summary
+        binding.tvOptionSheetSummary.isVisible = summary.isNotEmpty()
         binding.optionSheetContent.removeAllViews()
         val rowInk = getColor(R.color.cinematic_text_primary)
         val accent = themeManager.currentAccentColor.value
@@ -2066,6 +2074,7 @@ class PlayerActivity : BaseTvActivity() {
                 isSelected = item.selected
                 stateListAnimator = null
                 text = if (item.selected) "✓  ${item.label}" else item.label
+                minHeight = (48 * dp).toInt()
                 gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
                 setPadding((16 * dp).toInt(), (11 * dp).toInt(), (16 * dp).toInt(), (11 * dp).toInt())
                 isAllCaps = false
@@ -2073,17 +2082,26 @@ class PlayerActivity : BaseTvActivity() {
                 setOnClickListener { item.onClick.invoke() }
             }
             binding.optionSheetContent.addView(button)
-            if (item.selected && initialFocusView == null) {
+            if (index == focusedIndex || (focusedIndex == null && item.selected && initialFocusView == null)) {
                 initialFocusView = button
             }
         }
         binding.optionSheet.visibility = View.VISIBLE
+        setPlayerChromeFocusBlocked(true)
         (initialFocusView ?: binding.optionSheetContent.getChildAt(0))?.requestFocus()
     }
 
     private fun hideOptionSheet() {
+        settingsParentIndex?.let { index ->
+            settingsParentIndex = null
+            showPlaybackSettings(focusedIndex = index)
+            return
+        }
         optionSheetVisible = false
         binding.optionSheet.visibility = View.GONE
+        setPlayerChromeFocusBlocked(false)
+        if (optionSheetAnchorId != View.NO_ID) lastFocusedViewId = optionSheetAnchorId
+        optionSheetAnchorId = View.NO_ID
         showControls()
     }
 
@@ -2187,35 +2205,49 @@ class PlayerActivity : BaseTvActivity() {
         binding.seekBar.isVisible = !isLiveStream
         binding.tvPosition.isVisible = !isLiveStream
         binding.tvDuration.isVisible = !isLiveStream
-        binding.btnEngineBadge.nextFocusDownId = if (isLiveStream) R.id.btnPlayPause else R.id.seekBar
-        binding.btnSleepTimer.nextFocusDownId = if (isLiveStream) R.id.btnPlayPause else R.id.seekBar
-        binding.btnLockScreen.nextFocusDownId = if (isLiveStream) R.id.btnPlayPause else R.id.seekBar
+        val transportEntry = if (isLiveStream) R.id.btnPlayPause else R.id.seekBar
+        val header = listOf(binding.btnBack, binding.btnEngineBadge, binding.btnSleepTimer, binding.btnLockScreen)
+        val physicalHeader = if (resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL) header.reversed() else header
+        physicalHeader.forEachIndexed { index, view ->
+            view.nextFocusLeftId = physicalHeader.getOrNull(index - 1)?.id ?: view.id
+            view.nextFocusRightId = physicalHeader.getOrNull(index + 1)?.id ?: view.id
+            view.nextFocusDownId = transportEntry
+        }
+        val dock = listOf(
+            binding.btnAudio, binding.btnSubtitles,
+            if (isLiveStream) binding.btnPreviousChannel else binding.btnRewind,
+            binding.btnPlayPause,
+            if (isLiveStream) binding.btnNextChannel else binding.btnForward,
+        ) + listOfNotNull(binding.btnGuide.takeIf { isLiveStream }, binding.btnPlayerOptions)
+        dock.forEachIndexed { index, view ->
+            view.nextFocusLeftId = dock.getOrNull(index - 1)?.id ?: view.id
+            view.nextFocusRightId = dock.getOrNull(index + 1)?.id ?: view.id
+            view.nextFocusUpId = if (isLiveStream) R.id.btnEngineBadge else R.id.seekBar
+        }
+        binding.seekBar.nextFocusUpId = R.id.btnEngineBadge
         updateEngineBadgeText()
     }
 
     private fun loadLiveSupportData() {
-        val request = ++liveSupportGeneration
+        liveSupportJob?.cancel()
         val requestedContentId = contentId
         bindLiveProgram(null, null)
-        activityScope.launch {
+        liveSupportJob = activityScope.launch {
             val activeServer = repository.getActiveServerSync() ?: return@launch
-            val current = repository.getChannelById(requestedContentId)
-            val loadedChannels = if (!current?.categoryId.isNullOrBlank()) {
-                repository.getChannelsByCategory(activeServer.id, current!!.categoryId).first()
-            } else {
-                repository.getAllChannelsLimited(activeServer.id, 300).first()
+            val loadedChannels = repository.getLiveChannelWindow(activeServer.id, requestedContentId).ifEmpty {
+                repository.getAllChannelsLimited(activeServer.id, 41).first()
             }
+            if (contentId != requestedContentId || isDestroying) return@launch
             val loadedIndex = loadedChannels.indexOfFirst { it.channelId == requestedContentId }
-            val currentChannel = loadedChannels.getOrNull(loadedIndex) ?: current
-            val streamId = currentChannel?.streamId
-            val currentProgram = streamId?.let { repository.getCurrentProgram(it, activeServer.id) }
-            val nextProgram = streamId?.let { repository.getNextProgram(it, activeServer.id) }
-            if (request != liveSupportGeneration || contentId != requestedContentId || isDestroying) return@launch
-            currentServerId = activeServer.id
             channelList = loadedChannels
             currentChannelIndex = loadedIndex
+            if (channelDrawerVisible) populateChannelDrawer()
+
+            val streamId = loadedChannels.getOrNull(loadedIndex)?.streamId
+            val currentProgram = streamId?.let { repository.getCurrentProgram(it, activeServer.id) }
+            val nextProgram = streamId?.let { repository.getNextProgram(it, activeServer.id) }
+            if (contentId != requestedContentId || isDestroying) return@launch
             bindLiveProgram(currentProgram, nextProgram)
-            populateChannelDrawer()
         }
     }
 
@@ -2246,27 +2278,36 @@ class PlayerActivity : BaseTvActivity() {
     }
 
     private fun populateChannelDrawer() {
-        binding.channelListContainer.removeAllViews()
+        val rows = binding.channelListContainer
+        val focusedChannelId = currentFocus?.takeIf { it.parent === rows }?.tag
+        rows.removeAllViews()
         if (channelList.isEmpty()) {
-            binding.channelListContainer.addView(createChannelRow(title = getString(R.string.player_no_channels_available), selected = false, onClick = {}))
+            rows.addView(createChannelRow(title = getString(R.string.player_no_channels_available), selected = false, onClick = {}))
+            rows.getChildAt(0).requestFocus()
             return
         }
 
         val anchor = currentChannelIndex.takeIf { it >= 0 } ?: 0
-        val visibleChannels = channelList.drop((anchor - 5).coerceAtLeast(0)).take(14)
-        visibleChannels.forEach { channel ->
-            val isSelected = channel.channelId == contentId
-            binding.channelListContainer.addView(
+        val start = (anchor - 5).coerceAtLeast(0)
+        val end = (start + 14).coerceAtMost(channelList.size)
+        var selectedRow: View? = null
+        channelList.subList(start, end).forEach { channel ->
+            val selected = channel.channelId == contentId
+            val row =
                 createChannelRow(
                     title = channel.name,
-                    selected = isSelected,
+                    selected = selected,
                     onClick = {
                         switchToChannel(channel)
                         hideChannelDrawer()
                     }
                 )
-            )
+            row.tag = channel.channelId
+            if (selected) selectedRow = row
+            rows.addView(row)
         }
+        val restoredRow = focusedChannelId?.let { rows.findViewWithTag<View>(it) }
+        (restoredRow ?: selectedRow ?: rows.getChildAt(0))?.requestFocus()
     }
 
     private fun createChannelRow(title: String, selected: Boolean, onClick: () -> Unit): View {
@@ -2298,7 +2339,6 @@ class PlayerActivity : BaseTvActivity() {
         channelDrawerVisible = true
         binding.channelDrawer.visibility = View.VISIBLE
         populateChannelDrawer()
-        (binding.channelListContainer.getChildAt(0) ?: return).requestFocus()
     }
 
     private fun hideChannelDrawer() {
@@ -2325,8 +2365,11 @@ class PlayerActivity : BaseTvActivity() {
         setResult(RESULT_OK, Intent().putExtra(EXTRA_CONTENT_ID, contentId))
         streamUrl = channel.streamUrl
         title = channel.name
+        videoWidth = 0
+        videoHeight = 0
         binding.tvTitle.text = title
         binding.tvSubtitle.text = getString(R.string.nav_live)
+        updateEngineBadgeText()
         currentChannelIndex = channelList.indexOfFirst { it.channelId == channel.channelId }
         restartCurrentStream(startPositionMs = 0)
         loadLiveSupportData()
@@ -2767,7 +2810,22 @@ class PlayerActivity : BaseTvActivity() {
                 return true
             }
             KeyEvent.KEYCODE_MENU -> {
+                if (binding.errorOverlay.isVisible) return super.onKeyDown(keyCode, event)
+                if (isLiveStream) {
+                    toggleChannelDrawer()
+                } else {
+                    showControls()
+                    binding.btnPlayerOptions.requestFocus()
+                    showPlaybackSettings()
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_GUIDE -> if (isLiveStream) {
                 toggleChannelDrawer()
+                return true
+            }
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (isLiveStream) {
+                playAdjacentChannel(if (keyCode == KeyEvent.KEYCODE_CHANNEL_UP) 1 else -1)
                 return true
             }
             KeyEvent.KEYCODE_MEDIA_NEXT -> {
@@ -2850,8 +2908,11 @@ class PlayerActivity : BaseTvActivity() {
                 startProgressUpdate()
             }
         }
-        if (engineManager == null && mediaPlayer != null && binding.vlcVideoLayout.visibility == View.VISIBLE) {
-            runCatching { mediaPlayer?.attachViews(binding.vlcVideoLayout, null, false, false) }
+        val legacyPlayer = mediaPlayer
+        if (engineManager == null && legacyPlayer != null && !legacyPlayer.vlcVout.areViewsAttached() &&
+            binding.vlcVideoLayout.isVisible
+        ) {
+            runCatching { legacyPlayer.attachViews(binding.vlcVideoLayout, null, false, false) }
         }
     }
 

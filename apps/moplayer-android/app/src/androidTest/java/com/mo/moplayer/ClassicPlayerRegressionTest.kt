@@ -262,7 +262,12 @@ class ClassicPlayerRegressionTest {
         awaitPlaying(player)
         instrumentation.setInTouchMode(false)
         scenario.onActivity { activity ->
-            activity.findViewById<android.view.View>(R.id.btnExternalPlayer).performClick()
+            activity.findViewById<android.view.View>(R.id.btnPlayerOptions).performClick()
+            val options = activity.findViewById<android.view.ViewGroup>(R.id.optionSheetContent)
+            (0 until options.childCount).map { options.getChildAt(it) }
+                .filterIsInstance<android.widget.Button>()
+                .single { it.text == activity.getString(R.string.player_external) }
+                .performClick()
             assertEquals(android.view.View.VISIBLE, activity.findViewById<android.view.View>(R.id.externalPlayerDialog).visibility)
         }
         // The system dispatcher also exercises the Android 16 predictive-back bridge.

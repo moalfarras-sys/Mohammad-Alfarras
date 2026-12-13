@@ -1,14 +1,22 @@
 package com.mo.moplayer
 
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mo.moplayer.ui.movies.MoviesActivity
+import com.mo.moplayer.ui.series.SeriesActivity
 import com.mo.moplayer.util.DisplayScale
+import com.mo.moplayer.util.TvUiPreferences
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,6 +24,116 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ClassicLibraryLayoutTest {
+    @Test fun downStaysInMovieAndSeriesGridsAcrossScrollAndAtTheLastRow() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val repository = (context.applicationContext as MoPlayerApp).iptvRepository
+        val preferences = TvUiPreferences(context)
+        val previousSource = runBlocking { repository.getActiveServerSync()?.id }
+        val previousStyle = runBlocking { preferences.layoutStyle.first() }
+        val previousLanguage = DisplayScale.language(context)
+        val playlist = buildString {
+            appendLine("#EXTM3U")
+            for (index in 1..97) {
+                appendLine("#EXTINF:-1 group-title=\"Cinema\",Grid Movie $index")
+                appendLine("http://127.0.0.1:18820/movie/$index.mp4")
+                appendLine("#EXTINF:-1 group-title=\"Drama\",Grid Drama $index S01E01")
+                appendLine("http://127.0.0.1:18820/series/$index.mp4")
+            }
+        }
+        val source = requireNotNull(runBlocking { repository.importM3uPlaylist(playlist, "Classic grid QA").data })
+        try {
+            instrumentation.setInTouchMode(false)
+            runBlocking { preferences.setLayoutStyle(TvUiPreferences.LayoutStyle.GRID) }
+            for (locale in listOf("ar", "en")) {
+                DisplayScale.setLanguage(context, locale)
+                verifyGridDown(MoviesActivity::class.java)
+                verifyGridDown(SeriesActivity::class.java)
+            }
+        } finally {
+            DisplayScale.setLanguage(context, previousLanguage)
+            runBlocking {
+                preferences.setLayoutStyle(previousStyle)
+                repository.deleteServer(source)
+                previousSource?.let { repository.setActiveServer(it) }
+            }
+        }
+    }
+
+    private fun <T : Activity> verifyGridDown(activityClass: Class<T>) {
+        ActivityScenario.launch(activityClass).use { scenario ->
+            var columns = 0
+            val itemCount = 97
+            waitForGrid {
+                scenario.onActivity { activity ->
+                    val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                    val layout = grid.layoutManager as? GridLayoutManager ?: return@onActivity
+                    if ((grid.adapter?.itemCount ?: 0) < layout.spanCount) return@onActivity
+                    val lastCard = grid.findViewHolderForAdapterPosition(layout.spanCount - 1)?.itemView
+                    if (lastCard?.requestFocus() == true) {
+                        columns = layout.spanCount
+                    }
+                }
+                columns > 0
+            }
+
+            var expected = columns - 1
+            repeat((itemCount - 1) / columns + 2) { row ->
+                if (expected / columns < (itemCount - 1) / columns) {
+                    expected = (expected + columns).coerceAtMost(itemCount - 1)
+                }
+                waitForGrid {
+                    var loaded = false
+                    scenario.onActivity { activity ->
+                        val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                        loaded = (grid.adapter?.itemCount ?: 0) > expected
+                    }
+                    loaded
+                }
+                ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN, waitForIdle = false)
+                waitForGrid {
+                    var focused = RecyclerView.NO_POSITION
+                    scenario.onActivity { activity ->
+                        val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                        val current = activity.currentFocus?.let(grid::findContainingItemView)
+                        focused = current?.let(grid::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
+                    }
+                    focused == expected
+                }
+                if (row == 1) {
+                    // Paging can move Android focus to the header when a card is temporarily detached.
+                    scenario.onActivity { activity ->
+                        assertTrue(activity.findViewById<View>(R.id.btnBack).requestFocus())
+                    }
+                    waitForGrid {
+                        var restored = false
+                        scenario.onActivity { activity ->
+                            val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                            val card = grid.findViewHolderForAdapterPosition(expected)?.itemView
+                            restored = card?.hasFocus() == true
+                        }
+                        restored
+                    }
+                }
+            }
+            assertEquals(itemCount - 1, expected)
+            ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_RIGHT, waitForIdle = false)
+            scenario.onActivity { activity ->
+                val rail = activity.findViewById<RecyclerView>(R.id.rvCategories)
+                assertTrue(rail.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS)
+            }
+        }
+    }
+
+    private fun waitForGrid(condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        do {
+            if (condition()) return
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        fail("The library grid did not retain the expected poster focus")
+    }
+
     @Test fun movieAndSeriesCategoryHolderKeepsItsEntireFocusOutlineVisible() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

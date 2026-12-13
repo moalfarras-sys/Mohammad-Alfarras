@@ -233,10 +233,14 @@ export function TvCodeChip({ facts, locale }: { facts: ReleaseFacts; locale: Lan
     >
       <Tv className="h-4 w-4 shrink-0 text-[var(--accent)]" aria-hidden />
       <span>{t2(locale, "On a TV? Type in Downloader:", "على التلفزيون؟ اكتب في Downloader:")}</span>
-      <span className={cx(styles.code, "text-base font-extrabold text-white")} dir="ltr">
-        {facts.downloaderCode}
-      </span>
-      <span className="text-white/40">{t2(locale, "or", "أو")}</span>
+      {facts.downloaderCode && (
+        <>
+          <span className={cx(styles.code, "text-base font-extrabold text-white")} dir="ltr">
+            {facts.downloaderCode}
+          </span>
+          <span className="text-white/40">{t2(locale, "or", "أو")}</span>
+        </>
+      )}
       <span className={cx(styles.code, "font-bold text-[var(--accent)]")} dir="ltr">
         {facts.shortUrl}
       </span>
@@ -267,11 +271,15 @@ export function InstallOnTv({
       ),
     },
     {
-      title: t2(locale, "Type the code", "اكتب الرمز"),
-      body: t2(
+      title: facts.downloaderCode ? t2(locale, "Type the code", "اكتب الرمز") : t2(locale, "Type the short link", "اكتب الرابط القصير"),
+      body: facts.downloaderCode ? t2(
         locale,
         `Type the code below in Downloader and press Go to open the official page, then choose Download APK for ${productName}. To start the download directly, type the short link instead. If Android asks, allow Downloader to install unknown apps.`,
         `اكتب الرمز أدناه في Downloader واضغط Go لفتح الصفحة الرسمية، ثم اختر تنزيل APK الخاص بـ ${productName}. لبدء التنزيل مباشرةً، اكتب الرابط القصير بدلًا من الرمز. إن طلب أندرويد، اسمح لـ Downloader بتثبيت التطبيقات غير المعروفة.`,
+      ) : t2(
+        locale,
+        "Type the short link below in Downloader and press Go to download the APK. If Android asks, allow Downloader to install apps.",
+        "اكتب الرابط القصير أدناه في Downloader واضغط Go لتنزيل ملف APK. إذا طلب أندرويد إذناً، اسمح لـ Downloader بتثبيت التطبيقات.",
       ),
     },
     {
@@ -310,12 +318,16 @@ export function InstallOnTv({
 
           <div className="grid gap-4">
             <div className="rounded-3xl border border-white/10 bg-black/40 p-6 text-center md:p-8">
-              <p className={styles.factLabel}>{t2(locale, "Downloader code", "رمز Downloader")}</p>
-              <p className={cx(styles.bigCode, "mt-3")} dir="ltr">
-                {facts.downloaderCode}
-              </p>
-              <div className="mx-auto my-6 h-px w-24 bg-white/10" />
-              <p className={styles.factLabel}>{t2(locale, "Or type this short link", "أو اكتب هذا الرابط القصير")}</p>
+              {facts.downloaderCode && (
+                <>
+                  <p className={styles.factLabel}>{t2(locale, "Downloader code", "رمز Downloader")}</p>
+                  <p className={cx(styles.bigCode, "mt-3")} dir="ltr">
+                    {facts.downloaderCode}
+                  </p>
+                  <div className="mx-auto my-6 h-px w-24 bg-white/10" />
+                </>
+              )}
+              <p className={styles.factLabel}>{t2(locale, "Short link", "الرابط القصير")}</p>
               <p className={cx(styles.code, "mt-2 whitespace-nowrap text-[clamp(1.1rem,5.4vw,1.9rem)] font-extrabold text-[var(--accent)]")} dir="ltr">
                 {facts.shortUrl}
               </p>

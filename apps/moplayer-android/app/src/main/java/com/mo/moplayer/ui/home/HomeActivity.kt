@@ -368,7 +368,7 @@ class HomeActivity : BaseTvActivity() {
 
         lifecycleScope.launch {
             combine(tvUiPreferences.posterSize, tvUiPreferences.animationsEnabled, themeManager.appearance) { posterSize, animationsEnabled, appearance ->
-                posterSize to (animationsEnabled && appearance.decorative)
+                posterSize to (animationsEnabled && appearance.decorative && !DevicePerformance.isLow(this@HomeActivity))
             }.collect { (posterSize, animationsEnabled) ->
                 homeMotionEnabled = animationsEnabled
                 contentAdapter.updateUiPreferences(posterSize, animationsEnabled)

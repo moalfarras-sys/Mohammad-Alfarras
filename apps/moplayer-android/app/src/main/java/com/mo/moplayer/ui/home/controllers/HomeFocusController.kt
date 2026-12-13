@@ -162,7 +162,12 @@ class HomeFocusController(
                 isViewInParent(newFocus, binding.topBar)
             val untouchedStart = !userHasNavigated
             if ((leftContent || untouchedStart) && landedInHeader && !isHomeRowsEmpty()) {
-                binding.rvContent.post { requestPrimaryContentFocus() }
+                val focusRequestAt = lastKeyAtMs
+                binding.rvContent.post {
+                    if (lastKeyAtMs == focusRequestAt && activity.currentFocus === newFocus) {
+                        requestPrimaryContentFocus()
+                    }
+                }
             }
         }
     }

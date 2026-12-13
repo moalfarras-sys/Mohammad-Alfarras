@@ -10,16 +10,19 @@ import com.mo.moplayer.R
 import com.mo.moplayer.data.remote.dto.AuthResponse
 import com.mo.moplayer.data.repository.IptvRepository
 import com.mo.moplayer.data.util.ProviderSourceUrlParser
+import com.mo.moplayer.data.util.MediaSourceFormat
 import androidx.annotation.StringRes
 import com.mo.moplayer.util.DisplayScale
 import com.mo.moplayer.util.Resource
 import com.mo.moplayer.worker.ServerSyncWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedInputStream
 import javax.inject.Inject
 
 @HiltViewModel
@@ -96,7 +99,7 @@ class LoginViewModel @Inject constructor(
                     )
 
                     // Sync content in background (prevents heavy login-time work / OOM on low-RAM TVs)
-                    ServerSyncWorker.syncNow(application)
+                    ServerSyncWorker.syncNow(application, serverId = serverId)
                     
                     _isLoading.value = false
                     _loginState.value = LoginState.Success(serverId, authResponse)
@@ -110,22 +113,6 @@ class LoginViewModel @Inject constructor(
                 }
             }
         }
-    }
-    
-    private suspend fun loadServerData() {
-        val server = repository.getActiveServerSync() ?: return
-        
-        _loadingMessage.postValue(str(R.string.login_loading_categories))
-        repository.fetchAndSaveCategories(server)
-        
-        _loadingMessage.postValue(str(R.string.login_loading_channels))
-        repository.fetchAndSaveChannels(server)
-        
-        _loadingMessage.postValue(str(R.string.login_loading_movies))
-        repository.fetchAndSaveMovies(server)
-        
-        _loadingMessage.postValue(str(R.string.login_loading_series))
-        repository.fetchAndSaveSeries(server)
     }
     
     /**
@@ -201,39 +188,6 @@ class LoginViewModel @Inject constructor(
         }
     }
     
-    /**
-     * Read content from Uri
-     */
-    private suspend fun readFileContent(uri: Uri): String? = withContext(Dispatchers.IO) {
-        try {
-            val inputStream = application.contentResolver.openInputStream(uri)
-            if (inputStream == null) {
-                android.util.Log.e("LoginViewModel", "Failed to open input stream for URI: $uri")
-                return@withContext null
-            }
-            
-            inputStream.use { stream ->
-                stream.bufferedReader().use { reader ->
-                    val content = reader.readText()
-                    if (content.isBlank()) {
-                        android.util.Log.w("LoginViewModel", "File content is empty")
-                        return@withContext null
-                    }
-                    content
-                }
-            }
-        } catch (e: SecurityException) {
-            android.util.Log.e("LoginViewModel", "Security exception reading file: ${e.message}", e)
-            null
-        } catch (e: java.io.FileNotFoundException) {
-            android.util.Log.e("LoginViewModel", "File not found: ${e.message}", e)
-            null
-        } catch (e: Exception) {
-            android.util.Log.e("LoginViewModel", "Error reading file: ${e.message}", e)
-            null
-        }
-    }
-    
     private fun handleM3uImportResult(result: Resource<Long>) {
         when (result) {
             is Resource.Success -> {
@@ -250,47 +204,68 @@ class LoginViewModel @Inject constructor(
 
     private suspend fun importM3uFromNetwork(url: String, name: String, epgUrl: String?) = withContext(Dispatchers.IO) {
         try {
-            val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "MoPlayer/1.0")
-            .build()
-            
-            okHttpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful && response.body != null) {
-                    _loadingMessage.postValue(str(R.string.login_parsing_playlist))
-                    val result = repository.importM3uPlaylist(
-                        inputStream = response.body!!.byteStream(),
-                        serverName = name,
-                        playlistUrl = url,
-                        epgUrl = epgUrl
-                    ) { imported ->
-                        _loadingMessage.postValue(
-                            str(R.string.login_parsing_playlist_progress, imported)
-                        )
+            val format = MediaSourceFormat.detect(url)
+            val result = if (format != MediaSourceFormat.UNKNOWN && format != MediaSourceFormat.HLS) {
+                importSingleMediaSource(url, name, epgUrl)
+            } else {
+                val request = Request.Builder().url(url).header("User-Agent", "MoPlayer/1.0").build()
+                okHttpClient.newCall(request).execute().use { response ->
+                    val body = response.body
+                    if (!response.isSuccessful || body == null) {
+                        _isLoading.postValue(false)
+                        _loginState.postValue(LoginState.Error(str(R.string.login_error_download_playlist_failed)))
+                        return@withContext
                     }
-                    when (result) {
-                        is Resource.Success -> {
-                            xmltvEpgRepository.refreshInBackground(result.data!!, force = true)
-                            _isLoading.postValue(false)
-                            _loginState.postValue(LoginState.M3uImported(result.data))
+                    val mime = body.contentType()
+                    if (mime != null && !mime.subtype.contains("mpegurl", ignoreCase = true) &&
+                        (mime.type == "video" || mime.type == "audio")
+                    ) {
+                        importSingleMediaSource(url, name, epgUrl)
+                    } else {
+                        BufferedInputStream(body.byteStream()).use { input ->
+                            if (MediaSourceFormat.isHlsManifest(readPlaylistPrefix(input))) {
+                                importSingleMediaSource(MediaSourceFormat.markHlsUrl(url), name, epgUrl)
+                            } else {
+                                _loadingMessage.postValue(str(R.string.login_parsing_playlist))
+                                repository.importM3uPlaylist(input, name, url, epgUrl) { imported ->
+                                    _loadingMessage.postValue(str(R.string.login_parsing_playlist_progress, imported))
+                                }
+                            }
                         }
-                        is Resource.Error -> {
-                            _isLoading.postValue(false)
-                            _loginState.postValue(LoginState.Error(localizeRepositoryError(result.message, R.string.login_error_import_m3u_failed)))
-                        }
-                        is Resource.Loading -> { }
                     }
-                } else {
-                    _isLoading.postValue(false)
-                    _loginState.postValue(LoginState.Error(str(R.string.login_error_download_playlist_failed)))
                 }
             }
+            if (result is Resource.Success) {
+                result.data?.let { xmltvEpgRepository.refreshInBackground(it, force = true) }
+            }
+            withContext(Dispatchers.Main) { handleM3uImportResult(result) }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _isLoading.postValue(false)
             _loginState.postValue(LoginState.Error(str(R.string.login_error_detail, e.message ?: "")))
         }
     }
-    
+
+    private fun readPlaylistPrefix(input: BufferedInputStream): String {
+        val buffer = ByteArray(8_192)
+        input.mark(buffer.size)
+        var size = 0
+        while (size < buffer.size) {
+            val count = input.read(buffer, size, buffer.size - size)
+            if (count < 0) break
+            size += count
+        }
+        input.reset()
+        return String(buffer, 0, size, Charsets.UTF_8)
+    }
+
+    private suspend fun importSingleMediaSource(url: String, name: String, epgUrl: String?): Resource<Long> {
+        val title = name.replace('\n', ' ').replace('\r', ' ').trim()
+        val playlist = "#EXTM3U\n#EXTINF:-1,$title\n$url\n"
+        return repository.importM3uPlaylist(playlist.byteInputStream(), name, epgUrl = epgUrl)
+    }
+
     /**
      * Parse Xtream URL and login
      */
@@ -325,7 +300,7 @@ class LoginViewModel @Inject constructor(
                         preferredOutputFormat = credentials.preferredOutputFormat
                     )
 
-                    ServerSyncWorker.syncNow(application)
+                    ServerSyncWorker.syncNow(application, serverId = serverId)
                     
                     _isLoading.value = false
                     _loginState.value = LoginState.Success(serverId, authResponse)

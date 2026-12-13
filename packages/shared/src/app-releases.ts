@@ -36,25 +36,27 @@ export type CurrentAppRelease = {
 export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   moplayer: {
     productSlug: "moplayer",
-    releaseId: "release-moplayer-3-0-0",
-    releaseSlug: "moplayer-3.0.0",
-    versionName: "3.0.0",
-    versionCode: 34,
-    publishedAt: "2026-12-06T13:09:54.000Z",
+    releaseId: "release-moplayer-3-1-0",
+    releaseSlug: "moplayer-3.1.0",
+    versionName: "3.1.0",
+    versionCode: 38,
+    publishedAt: "2026-12-08T07:12:24Z",
     minSdk: 24,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Classic 3.0 \"Living Experience\": a living Home sky that follows the real time and your city's weather (sun by the day's sunrise and sunset, moon by its real phase, clouds, rain on the glass with a wiper, snow, fog and lightning), a guided setup after sign-in for language, look, backdrop, clock, layout, player and parental lock with a live preview, one design across every screen that follows your accent and Cinema, Living, Glass or Pure mode, a cleaner player with an Ends at time and track names such as English · 5.1, a larger sign-in brand, settings that preview each section, recent searches, branded posters for titles without artwork, Latin digits in Arabic, remote focus and Favorites fixes, and calm visuals chosen automatically on low-power TVs.",
+      "MoPlayer Classic 3.1.0 improves live playback and remote navigation, updates the Home shelves and Cinema artwork, and shows the current and next programs in the live player.",
     updateNotes:
-      "MoPlayer Classic 3.0: a living Home sky with real weather, guided setup, one design on every screen, a cleaner player and many TV fixes.",
-    compatibilityNotes: "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
+      "MoPlayer Classic 3.1.0 improves live playback and remote navigation, updates the Home shelves and Cinema artwork, and shows the current and next programs in the live player.",
+    compatibilityNotes:
+      "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
     asset: {
-      id: "asset-moplayer-3-0-0-universal",
+      id: "asset-moplayer-3-1-0-universal",
       label: "Recommended TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.0.0/app-sideload-universal-release.apk",
-      fileSizeBytes: 60763812,
-      checksumSha256: "d3a453f5a3a09af6091599c6cfd690116dbe5232bb484260c071680b2ce8ce87",
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.1.0/app-sideload-universal-release.apk",
+      fileSizeBytes: 60879448,
+      checksumSha256:
+        "35242798fcf473b6bfd2453454619f607f640dd6f95a99a5018b6be2dda6fc3d",
     },
   },
   moplayer2: {
@@ -70,14 +72,16 @@ export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
       "MoPlayer Pro 2.7.5: cleaner Home without recent/new live shelves, larger posters and gentle motion, smarter Arabic/English channel search, latest-episode resume, reliable series access, recurring library freshness checks and update notices outside playback.",
     updateNotes:
       "MoPlayer Pro 2.7.5: cleaner Home without recent/new live shelves, larger posters and gentle motion, smarter Arabic/English channel search, latest-episode resume, reliable series access, recurring library freshness checks and update notices outside playback.",
-    compatibilityNotes: "Recommended universal MoPlayer Pro APK for Android 6.0+ and Android TV devices with ARM 32-bit or 64-bit processors.",
+    compatibilityNotes:
+      "Recommended universal MoPlayer Pro APK for Android 6.0+ and Android TV devices with ARM 32-bit or 64-bit processors.",
     asset: {
       id: "asset-moplayer2-v2-7-5-universal",
       label: "MoPlayer Pro Universal Android TV APK",
       abi: "universal",
       url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.5/app-universal-release.apk",
       fileSizeBytes: 56203839,
-      checksumSha256: "21353385f397483c0b0afb0d1219ac4ddd7f00d20f16dfcc1d50e96e2af2ffff",
+      checksumSha256:
+        "21353385f397483c0b0afb0d1219ac4ddd7f00d20f16dfcc1d50e96e2af2ffff",
     },
   },
 };
@@ -90,14 +94,17 @@ export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
  * Downloader codes (go.aftvnews.com) are numeric, permanent and cannot be
  * edited after creation. When the owner registers new codes that point at the
  * short links, change ONLY `downloaderCode` here; every product page, the /tv
- * page and the install sections read it from this record.
+ * page and the install sections read it from this record. An empty code hides
+ * the code and pages show the short link instead (Downloader accepts links).
  *
- * Current codes (2026-10): 2418397 opens /en/apps/moplayer, 4608937 opens
- * /en/apps/moplayer2.
+ * The 2026-10 codes (2418397, 4608937) open pages on moalfarras.space, which
+ * expired on 2026-11-16; they are listed in `retiredDownloaderCodes` and must
+ * not be shown again. Register new codes that point at
+ * https://moalfarras.de/mp and https://moalfarras.de/mp2.
  */
 export type AppTvInstall = {
   productSlug: ManagedAppSlug;
-  /** Numeric Downloader (AFTVnews) code. */
+  /** Numeric Downloader (AFTVnews) code; empty while no working code exists. */
   downloaderCode: string;
   /** Short path served by the public site, e.g. "/mp". Always lowercase. */
   shortPath: string;
@@ -113,17 +120,34 @@ export const tvInstallPagePath = "/tv";
 export const appTvInstall: Record<ManagedAppSlug, AppTvInstall> = {
   moplayer: {
     productSlug: "moplayer",
-    downloaderCode: "2418397",
+    downloaderCode: "",
     shortPath: "/mp",
     shortUrl: `${tvInstallHost}/mp`,
   },
   moplayer2: {
     productSlug: "moplayer2",
-    downloaderCode: "4608937",
+    downloaderCode: "",
     shortPath: "/mp2",
     shortUrl: `${tvInstallHost}/mp2`,
   },
 };
+
+/** Downloader codes that open the expired moalfarras.space; never show them again. */
+export const retiredDownloaderCodes: ReadonlySet<string> = new Set([
+  "2418397",
+  "4608937",
+]);
+
+/**
+ * The Downloader code to publish, or "" when the value is missing, malformed or retired. Saved
+ * admin settings may still hold an old code, so every reader passes it through here.
+ */
+export function activeDownloaderCode(code: unknown): string {
+  const value = String(code ?? "").trim();
+  return /^\d{4,10}$/.test(value) && !retiredDownloaderCodes.has(value)
+    ? value
+    : "";
+}
 
 const androidVersionByApi: Record<number, string> = {
   21: "5.0",
@@ -152,5 +176,7 @@ export function androidVersionForApi(apiLevel: number): string | null {
 /** Human-readable minimum requirement, e.g. "Android 7.0+ (API 24)". */
 export function androidRequirementLabel(minSdk: number): string {
   const version = androidVersionForApi(minSdk);
-  return version ? `Android ${version}+ (API ${minSdk})` : `Android API ${minSdk}+`;
+  return version
+    ? `Android ${version}+ (API ${minSdk})`
+    : `Android API ${minSdk}+`;
 }

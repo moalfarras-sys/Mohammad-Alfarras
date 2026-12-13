@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
+import { activeDownloaderCode, appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
 
 const state = vi.hoisted(() => ({
   ecosystemError: null as Error | null,
@@ -62,13 +62,21 @@ beforeEach(() => {
 });
 
 describe("TV short download links", () => {
-  it("keeps the short paths and codes in the shared install record", () => {
+  it("keeps stable short links while no active Downloader code is configured", () => {
     expect(appTvInstall.moplayer.shortPath).toBe("/mp");
     expect(appTvInstall.moplayer2.shortPath).toBe("/mp2");
     expect(appTvInstall.moplayer.shortUrl).toBe("moalfarras.de/mp");
     expect(appTvInstall.moplayer2.shortUrl).toBe("moalfarras.de/mp2");
-    expect(appTvInstall.moplayer.downloaderCode).toMatch(/^\d+$/);
-    expect(appTvInstall.moplayer2.downloaderCode).toMatch(/^\d+$/);
+    expect(appTvInstall.moplayer.downloaderCode).toBe("");
+    expect(appTvInstall.moplayer2.downloaderCode).toBe("");
+  });
+
+  it("accepts new numeric codes and filters legacy or malformed settings", () => {
+    expect(activeDownloaderCode(" 9876543 ")).toBe("9876543");
+    expect(activeDownloaderCode("2418397")).toBe("");
+    expect(activeDownloaderCode("4608937")).toBe("");
+    expect(activeDownloaderCode("moalfarras.de/mp")).toBe("");
+    expect(activeDownloaderCode(undefined)).toBe("");
   });
 
   it("/mp redirects (307, no-store) to the latest MoPlayer Classic universal APK", async () => {

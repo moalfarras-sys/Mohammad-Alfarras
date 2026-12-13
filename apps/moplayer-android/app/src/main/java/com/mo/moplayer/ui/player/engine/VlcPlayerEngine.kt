@@ -236,10 +236,20 @@ class VlcPlayerEngine(
     }
 
     override val audioTracks: List<PlayerEngine.TrackInfo>
-        get() = _audioTracks
+        get() {
+            val player = mediaPlayer ?: return emptyList()
+            val selectedId = player.audioTrack
+            val selectedIndex = player.audioTracks?.indexOfFirst { it.id == selectedId }
+            return _audioTracks.map { it.copy(selected = it.index == selectedIndex) }
+        }
 
     override val subtitleTracks: List<PlayerEngine.TrackInfo>
-        get() = _subtitleTracks
+        get() {
+            val player = mediaPlayer ?: return emptyList()
+            val selectedId = player.spuTrack
+            val selectedIndex = player.spuTracks?.indexOfFirst { it.id == selectedId }
+            return _subtitleTracks.map { it.copy(selected = it.index == selectedIndex) }
+        }
 
     override fun addCallback(callback: PlayerEngine.Callback) {
         callbacks.add(callback)
