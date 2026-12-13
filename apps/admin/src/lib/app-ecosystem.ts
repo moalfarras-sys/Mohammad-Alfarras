@@ -4,7 +4,7 @@ import { hasDatabaseUrl, queryRows, upsertRow } from "@/lib/server-db";
 import { createSupabaseAdminClient, createSupabaseDataClient, hasSupabasePublicEnv } from "@/lib/supabase/client";
 import { isMailerConfigured } from "@/lib/mailer";
 import { getManagedApp, managedApps, resolveManagedAppSlug, type ManagedAppSlug } from "@moalfarras/shared/app-products";
-import { currentAppReleases } from "@moalfarras/shared/app-releases";
+import { activeDownloaderCode, currentAppReleases } from "@moalfarras/shared/app-releases";
 import type {
   AdminHealthStatus,
   AppEcosystemData,
@@ -319,7 +319,7 @@ export const fallbackRuntimeConfig: AppRuntimeConfig = {
   minimumVersionCode: 18,
   latestVersionName: classicRelease.versionName,
   latestVersionCode: classicRelease.versionCode,
-  downloaderCode: "2418397",
+  downloaderCode: "",
   message: "",
   accentColor: "#00e5ff",
   logoUrl: "/images/moplayer-brand-logo-final.png",
@@ -438,7 +438,7 @@ const fallbackRuntimeConfigBySlug: Record<string, AppRuntimeConfig> = {
     minimumVersionCode: 50,
     latestVersionName: proRelease.versionName,
     latestVersionCode: proRelease.versionCode,
-    downloaderCode: "4608937",
+    downloaderCode: "",
     appName: "MoPlayer Pro",
     packageName: "com.moalfarras.moplayerpro",
     logoUrl: "/images/moplayer-pro-hero.webp",
@@ -650,6 +650,7 @@ function normalizeRuntimeConfig(input: Partial<AppRuntimeConfig> | null | undefi
   const merged: AppRuntimeConfig = {
     ...fallback,
     ...savedConfig,
+    downloaderCode: activeDownloaderCode(savedConfig.downloaderCode ?? fallback.downloaderCode),
     widgets: {
       ...fallback.widgets,
       ...(savedConfig.widgets ?? {}),

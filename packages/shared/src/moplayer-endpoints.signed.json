@@ -1,0 +1,7 @@
+{
+  "format": "moalfarras-endpoints",
+  "version": 1,
+  "keyId": "5241e2bb42abbdc0",
+  "payload": "eyJzY2hlbWEiOjEsInNlcmlhbCI6MjAyNjEyMTMwMSwiaXNzdWVkQXQiOiIyMDI2LTEyLTEzVDEzOjM1OjU1WiIsInByb2R1Y3RzIjpbIm1vcGxheWVyIiwibW9wbGF5ZXIyIl0sIm9yaWdpbnMiOlsiaHR0cHM6Ly9tb2FsZmFycmFzLmRlIiwiaHR0cHM6Ly9tb2hhbW1hZC1hbGZhcnJhcy52ZXJjZWwuYXBwIl0sInJldGlyZWRPcmlnaW5zIjpbImh0dHBzOi8vbW9hbGZhcnJhcy5zcGFjZSIsImh0dHBzOi8vd3d3Lm1vYWxmYXJyYXMuc3BhY2UiXSwibm90ZSI6Im1vYWxmYXJyYXMuZGUgaXMgdGhlIHB1YmxpYyBzaXRlLiBtb2FsZmFycmFzLnNwYWNlIGV4cGlyZWQgb24gMjAyNi0xMS0xNiBhbmQgbXVzdCBub3QgYmUgY29udGFjdGVkLiJ9",
+  "signature": "MEUCIGVvWgHiOWmAZjk-dEQd8Jo2bDI3u2QaTv6bmlONGsrPAiEA7VjjRJKTTlTKySY1iOR9sHn3IY-eY9ntMzHtiKMT2kw"
+}

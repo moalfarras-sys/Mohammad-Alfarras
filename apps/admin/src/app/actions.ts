@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireAdminRole, signInAdmin, signOutAdmin } from "@/lib/admin-auth";
+import { activeDownloaderCode } from "@moalfarras/shared/app-releases";
 import { resolveManagedAppSlug, type ManagedAppSlug } from "@moalfarras/shared/app-products";
 import { createSupabaseAdminClient } from "@/lib/supabase/client";
 import {
@@ -531,7 +532,7 @@ export async function saveRuntimeConfigAction(formData: FormData) {
       minimumVersionCode: Number(formData.get("minimumVersionCode") ?? 2),
       latestVersionName: String(formData.get("latestVersionName") ?? "2.0.0"),
       latestVersionCode,
-      downloaderCode: String(formData.get("downloaderCode") ?? "").trim() || undefined,
+      downloaderCode: activeDownloaderCode(formData.get("downloaderCode")),
       appName: String(formData.get("appName") ?? "").trim() || undefined,
       packageName: String(formData.get("packageName") ?? "").trim() || undefined,
       message: String(formData.get("message") ?? ""),
