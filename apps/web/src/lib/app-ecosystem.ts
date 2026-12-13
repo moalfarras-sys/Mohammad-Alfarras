@@ -3,7 +3,7 @@ import { selectReleaseAsset } from "@/lib/release-asset-selection";
 import { hasDatabaseUrl, queryRows } from "@/lib/server-db";
 import { createSupabaseAdminClient, createSupabaseDataClient, hasSupabasePublicEnv } from "@/lib/supabase/client";
 import { managedApps, resolveManagedAppSlug, type ManagedAppSlug } from "@moalfarras/shared/app-products";
-import { appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
+import { activeDownloaderCode, appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
 import type {
   AppEcosystemData,
   AppFaq,
@@ -301,7 +301,7 @@ function fallbackDownloaderCode(productSlug: string) {
 
 function runtimeConfigSummary(value: unknown, productSlug: string): AppEcosystemData["runtimeConfig"] {
   const record = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-  const downloaderCode = String(record.downloaderCode ?? fallbackDownloaderCode(productSlug)).trim();
+  const downloaderCode = activeDownloaderCode(record.downloaderCode ?? fallbackDownloaderCode(productSlug));
   const iosRecord = record.ios && typeof record.ios === "object" ? (record.ios as Record<string, unknown>) : null;
   const fallbackIos =
     resolveManagedAppSlug(productSlug) === "moplayer2"

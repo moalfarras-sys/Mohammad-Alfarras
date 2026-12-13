@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "products": ["moplayer", "moplayer2"],
+  "origins": ["https://moalfarras.de", "https://mohammad-alfarras.vercel.app"],
+  "retiredOrigins": [
+    "https://moalfarras.space",
+    "https://www.moalfarras.space"
+  ],
+  "note": "moalfarras.de is the public site. moalfarras.space expired on 2026-11-16 and must not be contacted."
+}

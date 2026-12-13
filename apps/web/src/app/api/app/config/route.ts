@@ -5,7 +5,7 @@ import { readAppEcosystem } from "@/lib/app-ecosystem";
 import { releaseAssetDownloadUrl, selectReleaseAsset } from "@/lib/release-asset-selection";
 import { createSupabaseDataClient, hasSupabasePublicEnv } from "@/lib/supabase/client";
 import { resolveManagedAppSlug } from "@moalfarras/shared/app-products";
-import { appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
+import { activeDownloaderCode, appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
 
 const classicRelease = currentAppReleases.moplayer;
 const proRelease = currentAppReleases.moplayer2;
@@ -230,6 +230,7 @@ export async function GET(request: Request) {
         }
       : {}),
   };
+  config.downloaderCode = activeDownloaderCode(config.downloaderCode);
   // Saved app settings can still point to the previous public website.
   config.supportUrl = migratePublicLink(config.supportUrl);
   config.privacyUrl = migratePublicLink(config.privacyUrl);

@@ -2,7 +2,7 @@ import { readAppEcosystem } from "@/lib/app-ecosystem";
 import { selectReleaseAsset } from "@/lib/release-asset-selection";
 import type { AppEcosystemData } from "@/types/app-ecosystem";
 import type { ManagedAppSlug } from "@moalfarras/shared/app-products";
-import { androidVersionForApi, appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
+import { activeDownloaderCode, androidVersionForApi, appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
 
 export type Lang = "en" | "ar";
 
@@ -58,7 +58,7 @@ export function releaseFactsFrom(product: ManagedAppSlug, ecosystem: AppEcosyste
     unavailableMessage: runtime?.message?.trim() ?? "",
     downloadHref: install.shortPath,
     shortUrl: install.shortUrl,
-    downloaderCode: install.downloaderCode,
+    downloaderCode: activeDownloaderCode(runtime?.downloaderCode ?? install.downloaderCode),
     activateHref: (locale) => `/${locale}/activate?product=${product}`,
   };
 }
