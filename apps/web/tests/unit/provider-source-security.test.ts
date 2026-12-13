@@ -15,6 +15,7 @@ import {
 } from "@/lib/provider-source-security";
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -195,29 +196,39 @@ describe("provider source receipts", () => {
 });
 
 describe("testProviderSource", () => {
-  it("retries Xtream over HTTP when HTTPS fails", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("tls failed"))
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ user_info: { auth: 1, status: "Active", exp_date: "0" } }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      );
+  const provider = {
+    type: "xtream" as const, name: "Panel", serverUrl: "https://iptv.example.com:8080",
+    username: "user", password: "secret",
+  };
+
+  it("never resends Xtream credentials over HTTP after TLS failure", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(new Error("TLS failed"));
     vi.stubGlobal("fetch", fetchMock);
+    expect((await testProviderSource(provider)).ok).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0].protocol).toBe("https:");
+    expect(fetchMock.mock.calls[0]?.[1].redirect).toBe("error");
+  });
 
-    const result = await testProviderSource({
-      type: "xtream",
-      name: "Legacy",
-      serverUrl: "https://iptv.example.com:8080",
-      username: "user",
-      password: "secret",
-    });
+  it.each([1, "1", true, "true", "yes"])("accepts active Xtream auth %s", async (auth) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ user_info: { auth, status: "Active" } })));
+    expect((await testProviderSource(provider)).ok).toBe(true);
+  });
 
-    expect(result.ok).toBe(true);
-    expect(result.normalizedSource).toMatchObject({ serverUrl: "http://iptv.example.com:8080" });
-    expect(String(fetchMock.mock.calls[1]?.[0])).toBe("http://iptv.example.com:8080/player_api.php?username=user&password=secret");
+  it.each(["Expired", "Banned", "Disabled"])("blocks %s even with auth=1", async (status) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ user_info: { auth: 1, status } })));
+    const result = await testProviderSource(provider);
+    expect(result.ok).toBe(false);
+    expect(providerSourceTestAllowsHandoff(result)).toBe(false);
+  });
+
+  it.each([403, 503])("does not downgrade after HTTP %s", async (status) => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("", { status }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = await testProviderSource(provider);
+    expect(result.ok).toBe(false);
+    expect(providerSourceTestAllowsHandoff(result)).toBe(status === 503);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("returns a specific DNS failure and allows QR handoff for device-side validation", async () => {

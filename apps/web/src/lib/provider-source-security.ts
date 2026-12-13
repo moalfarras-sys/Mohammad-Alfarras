@@ -394,11 +394,6 @@ function xtreamApiUrl(serverUrl: string, username: string, password: string) {
   return url;
 }
 
-function insecureFallbackSource(payload: ProviderSourcePayload): ProviderSourcePayload | null {
-  if (payload.type !== "xtream" || !payload.serverUrl.startsWith("https://")) return null;
-  return { ...payload, serverUrl: payload.serverUrl.replace(/^https:\/\//i, "http://") };
-}
-
 async function readLimitedText(response: Response, maxBytes = MAX_TEST_BYTES) {
   if (!response.body) {
     return response.text();
@@ -437,7 +432,7 @@ function xtreamFetchFailure(error: unknown): ProviderSourceTestResult {
     return { ok: false, code: "network_error", message: "The website could not reach this Xtream server. Check the server URL or try sending it to the device for local validation." };
   }
   if (/certificate|SSL|TLS/i.test(message)) {
-    return { ok: false, code: "network_error", message: "SSL/TLS failed for this server. Try the http:// address if your provider supports it." };
+    return { ok: false, code: "network_error", message: "SSL/TLS failed for this server. Check the provider certificate and address." };
   }
   return { ok: false, code: "network_error", message: "Could not test Xtream connection from the website." };
 }
@@ -448,61 +443,60 @@ export function providerSourceTestAllowsHandoff(result: ProviderSourceTestResult
 
 export async function testProviderSource(payload: ProviderSourcePayload): Promise<ProviderSourceTestResult> {
   if (payload.type === "xtream") {
-    const candidates = [payload, insecureFallbackSource(payload)].filter(Boolean) as ProviderSourcePayload[];
-    for (const candidate of candidates) {
-      if (candidate.type !== "xtream") continue;
-      const timeout = withTimeout(12_000);
-      try {
-        const response = await fetch(xtreamApiUrl(candidate.serverUrl, candidate.username, candidate.password), {
-          signal: timeout.controller.signal,
-          headers: { accept: "application/json", "user-agent": "MoPlayer-Website-Activation/1.0" },
-          cache: "no-store",
-        });
-        const text = await response.text();
-        if (!response.ok) {
-          if (candidate === candidates[candidates.length - 1]) {
-            return {
-              ok: false,
-              code: response.status === 401 || response.status === 403 ? "forbidden" : "http_error",
-              message: response.status === 401 || response.status === 403
-                ? "Xtream server rejected the request. Check username and password."
-                : `Server responded with HTTP ${response.status}.`,
-            };
-          }
-          continue;
-        }
-        let json: { user_info?: { auth?: number; status?: string; exp_date?: string; message?: string } };
-        try {
-          json = JSON.parse(text) as typeof json;
-        } catch {
-          return { ok: false, code: "invalid_response", message: "Server replied, but it was not a valid Xtream player_api response." };
-        }
-        const userInfo = json.user_info;
-        if (userInfo?.auth !== 1) {
-          return { ok: false, code: "auth_failed", message: userInfo?.message || "Xtream credentials were not accepted." };
-        }
-        if (String(userInfo.status ?? "").toLowerCase() === "expired") {
-          return { ok: false, code: "expired", message: "Xtream account appears to be expired." };
-        }
+    const timeout = withTimeout(12_000);
+    try {
+      // The URL contains credentials. Never retry HTTPS over cleartext or follow a redirect.
+      const response = await fetch(xtreamApiUrl(payload.serverUrl, payload.username, payload.password), {
+        signal: timeout.controller.signal,
+        headers: { accept: "application/json", "user-agent": "MoPlayer-Website-Activation/1.0" },
+        cache: "no-store",
+        redirect: "error",
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        const rejected = response.status === 401 || response.status === 403;
         return {
-          ok: true,
-          code: "ok",
-          message: "Xtream connection works.",
-          normalizedSource: candidate,
-          details: {
-            status: userInfo.status ?? "active",
-            expDate: userInfo.exp_date ?? null,
-          },
+          ok: false,
+          code: rejected ? "forbidden" : "http_error",
+          message: rejected
+            ? "Xtream server rejected the request. Check username and password."
+            : `Server responded with HTTP ${response.status}.`,
         };
-      } catch (error) {
-        if (candidate === candidates[candidates.length - 1]) {
-          return xtreamFetchFailure(error);
-        }
-      } finally {
-        timeout.done();
       }
+      const text = await readLimitedText(response);
+      let json: { user_info?: { auth?: unknown; status?: string; exp_date?: string } };
+      try {
+        json = JSON.parse(text) as typeof json;
+      } catch {
+        return { ok: false, code: "invalid_response", message: "Invalid Xtream player_api response." };
+      }
+      const userInfo = json?.user_info;
+      const status = String(userInfo?.status ?? "").trim().toLowerCase();
+      if (status === "expired") {
+        return { ok: false, code: "expired", message: "Xtream account appears to be expired." };
+      }
+      if (["disabled", "banned", "blocked", "suspended"].includes(status)) {
+        return { ok: false, code: "forbidden", message: "Xtream account is unavailable. Contact your provider." };
+      }
+      if (!userInfo || userInfo.auth == null) {
+        return { ok: false, code: "invalid_response", message: "Missing Xtream account information." };
+      }
+      const auth = userInfo.auth;
+      if (!(auth === true || auth === 1 || (typeof auth === "string" && ["1", "true", "yes"].includes(auth.trim().toLowerCase())))) {
+        return { ok: false, code: "auth_failed", message: "Xtream credentials were not accepted." };
+      }
+      return {
+        ok: true,
+        code: "ok",
+        message: "Xtream connection works.",
+        normalizedSource: payload,
+        details: { status: userInfo.status ?? "active", expDate: userInfo.exp_date ?? null },
+      };
+    } catch (error) {
+      return xtreamFetchFailure(error);
+    } finally {
+      timeout.done();
     }
-    return { ok: false, code: "network_error", message: "Could not test Xtream connection from the website." };
   }
 
   // For M3U type: check if this is actually an Xtream get.php URL and try the API first
@@ -525,12 +519,13 @@ export async function testProviderSource(payload: ProviderSourcePayload): Promis
         details: xtreamResult.details,
       };
     }
-    // Xtream API failed — fall through to test the M3U URL directly
+    if (!providerSourceTestAllowsHandoff(xtreamResult)) return xtreamResult;
   }
 
   const timeout = withTimeout(15_000);
   try {
     const response = await fetch(payload.playlistUrl, {
+      redirect: "error",
       signal: timeout.controller.signal,
       headers: {
         accept: "application/vnd.apple.mpegurl,audio/mpegurl,text/plain,*/*",
@@ -541,7 +536,7 @@ export async function testProviderSource(payload: ProviderSourcePayload): Promis
     });
 
     if (response.status === 401 || response.status === 403) {
-      return { ok: false, message: "الرابط مرفوض من السيرفر (خطأ في الصلاحيات). تأكد من اسم المستخدم وكلمة المرور. / Server rejected the request (authorization error). Check username and password." };
+      return { ok: false, code: "forbidden", message: "الرابط مرفوض من السيرفر (خطأ في الصلاحيات). تأكد من اسم المستخدم وكلمة المرور. / Server rejected the request (authorization error). Check username and password." };
     }
     if (!response.ok) {
       return { ok: false, message: `الرابط أرجع خطأ HTTP ${response.status}. تأكد من صحة العنوان. / Playlist responded with HTTP ${response.status}.` };
@@ -599,7 +594,7 @@ export async function testProviderSource(payload: ProviderSourcePayload): Promis
       return { ok: false, message: "تعذّر الاتصال بالسيرفر. تأكد من صحة العنوان. / Could not connect to the server. Check the address." };
     }
     if (msg.includes("certificate") || msg.includes("SSL") || msg.includes("TLS")) {
-      return { ok: false, message: "مشكلة في شهادة SSL للسيرفر. جرّب http:// بدلاً من https://. / SSL certificate error. Try http:// instead of https://." };
+      return { ok: false, message: "مشكلة في شهادة SSL للسيرفر. تحقق من عنوان السيرفر. / SSL certificate error. Check the provider address." };
     }
     return { ok: false, message: "تعذّر اختبار رابط M3U. تأكد من العنوان واتصال الإنترنت. / Could not test M3U playlist. Check the address and your connection." };
   } finally {
