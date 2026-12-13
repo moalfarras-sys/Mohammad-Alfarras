@@ -7,7 +7,7 @@ This guide is the operating manual for `moalfarras.de`, `admin.moalfarras.de`, M
 | Product | Public name | Internal slug | Android project | Download folder |
 | --- | --- | --- | --- | --- |
 | Classic | MoPlayer | `moplayer` | `apps/moplayer-android` | `apps/web/public/downloads/moplayer` |
-| Pro | MoPlayer Pro | `moplayer2` | `apps/moplayer-pro-android` | `apps/web/public/downloads/moplayer2` |
+| Pro | MoPlayer Pro | `moplayer2` | `apps/moplayer-pro-android` | GitHub Releases via `/mp2` |
 
 Never rename the `moplayer2` slug. Only user-facing copy should say `MoPlayer Pro`.
 
@@ -136,20 +136,24 @@ fallback uses the same universal APK.
 Use `-PincludeX86Abis=true` only for emulator/debug QA builds. Production Classic
 downloads use ARM binaries.
 
-Pro:
+### MoPlayer Pro
 
 ```powershell
 cd apps/moplayer-pro-android
-.\gradlew.bat assembleRelease
+.\gradlew.bat assembleSideloadRelease -PincludeX86Abis=false
 ```
 
-Copy `app-release.apk` into:
+For 2.7.6 (code 76), compare the signing certificate against 2.7.5 and
+verify an in-place upgrade. Publish the universal and two ARM APKs under
+`moplayer-pro-v2.7.6` on GitHub Releases. Download all three public files
+and compare their SHA-256 digests and sizes with the signed local outputs.
 
-```text
-apps/web/public/downloads/moplayer2/app-release.apk
-```
-
-Update Supabase release asset `file_size_bytes` and `checksum_sha256` after every APK rebuild.
+Apply `20261213160000_moplayer_pro_276_release.sql` in one transaction
+after `20261208071224_moplayer_classic_310_release.sql`. Keep the universal
+asset in `packages/shared/src/app-releases.ts` synchronized with GitHub.
+Verify `/api/app/config?product=moplayer2` and download from `/mp2` on
+`https://moalfarras.de`. The downloaded bytes must match the runtime checksum.
+Preserve the previous signed files for rollback.
 
 ## MoOS publication
 
