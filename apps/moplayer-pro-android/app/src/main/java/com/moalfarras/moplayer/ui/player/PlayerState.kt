@@ -152,6 +152,7 @@ internal class PlaybackAttemptState(
     var liveReadyWithoutVideoAt by mutableLongStateOf(0L)
     var liveFirstFrameRendered by mutableStateOf(false)
     var liveOpeningGuard by mutableStateOf(false)
+    var detectAccessUnits by mutableStateOf(false)
     var media3SurfaceAttempt by mutableIntStateOf(0)
     var liveConsecutiveFailures by mutableIntStateOf(0)
 

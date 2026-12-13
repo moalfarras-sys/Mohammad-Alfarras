@@ -61,16 +61,23 @@ object SearchText {
         return if (extras.isEmpty()) base else base + " " + extras.joinToString(" ")
     }
 
+    fun isSearchable(trimmed: String): Boolean =
+        trimmed.length >= 2 || trimmed.singleOrNull()?.isDigit() == true
+
     /** Query-only network spellings; does not change stored titles or require an FTS rebuild. */
     fun canonicalQuery(query: String): String {
         val normalized = normalize(query)
         val aliases = listOf(
             "بي ان سبورتس" to "bein sports", "بي ان سبورت" to "bein sports",
+            "بين سبورتس" to "bein sports", "بين سبورت" to "bein sports",
+            "بينسبورتس" to "bein sports", "بينسبورت" to "bein sports",
+            "beinsports" to "bein sports", "امبيسي" to "mbc",
             "بي ان" to "bein", "ام بي سي" to "mbc",
             "be in sports" to "bein sports", "be in" to "bein",
         )
-        aliases.firstOrNull { (alias, _) -> normalized == alias || normalized.startsWith("$alias ") }
-            ?.let { (alias, canonical) -> return canonical + normalized.removePrefix(alias) }
+        aliases.firstOrNull { (alias, _) -> normalized.startsWith(alias) &&
+            normalized.getOrNull(alias.length).let { it == null || it == ' ' || it.isDigit() } }
+            ?.let { (alias, canonical) -> return (canonical + " " + normalized.removePrefix(alias).trimStart()).trimEnd() }
         return normalized
     }
 

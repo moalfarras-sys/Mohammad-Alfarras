@@ -17,6 +17,7 @@ import com.moalfarras.moplayer.data.repository.WidgetRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 class AppContainer(context: Context) {
@@ -26,15 +27,17 @@ class AppContainer(context: Context) {
     /** Process-lifetime scope for writes that must outlive a screen (debounced navigation state). */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    val settingsRepository = AppSettingsRepository(appContext, applicationScope)
+
     init {
         // The codec/display probe takes tens to hundreds of ms on old boxes; start it before the
         // first frame asks for the performance policy.
         Adaptive.prewarmPerformanceInfo(appContext)
+        applicationScope.launch { settingsRepository.restoreEndpointOverrides() }
         scheduleEpgRefresh(appContext)
         scheduleLibraryRefresh(appContext)
     }
 
-    val settingsRepository = AppSettingsRepository(appContext, applicationScope)
     val remoteConfigService = AppRemoteConfigService()
 
     /** In-app updates: app-scoped so a download survives leaving Settings. */

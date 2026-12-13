@@ -7,6 +7,15 @@ import org.junit.Test
 
 class SearchTextTest {
     @Test
+    fun compactArabicChannelNamesAndNumbers() {
+        assertTrue(SearchText.isSearchable("٧"))
+        assertFalse(SearchText.isSearchable("م"))
+        assertEquals(listOf("mbc", "1"), SearchText.queryTokens("امبيسي١"))
+        assertEquals(listOf("bein", "sports", "2"), SearchText.queryTokens("بين سبورت٢"))
+        assertEquals("بين البحرين", SearchText.canonicalQuery("بين البحرين"))
+    }
+
+    @Test
     fun latinIsCaseAndAccentInsensitive() {
         assertEquals("bein sports 1 hd", SearchText.normalize("beIN SPORTS 1 HD"))
         assertEquals("cafe creme", SearchText.normalize("Café Crème"))

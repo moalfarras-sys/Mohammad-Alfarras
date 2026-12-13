@@ -32,7 +32,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.moalfarras.moplayer.data.network.WebApiEndpoint
 import kotlinx.coroutines.delay
+import java.net.URI
 
 /**
  * A trailer resolved for the item currently under focus. Provided from the app state so
@@ -164,7 +166,8 @@ private fun TrailerWebView(
             pageLoaded = true
             // Base URL must be a REAL registered https origin (not a youtube.com spoof) or YouTube's
             // IFrame origin check rejects playback with error 150/152.
-            web.loadDataWithBaseURL(TRAILER_ORIGIN, trailerHtml(id), "text/html", "utf-8", null)
+            val origin = trailerOrigin()
+            web.loadDataWithBaseURL(origin, trailerHtml(id, origin), "text/html", "utf-8", null)
         } else {
             web.evaluateJavascript("window.moLoad&&moLoad('$id')", null)
         }
@@ -200,15 +203,18 @@ private fun TrailerWebView(
                         cacheMode = WebSettings.LOAD_DEFAULT
                     }
                     webViewClient = object : WebViewClient() {
-                        private fun keepInside(url: String): Boolean = !(
-                            url.startsWith("https://www.youtube.com") ||
-                                url.startsWith("https://youtube.com") ||
-                                url.startsWith("https://www.youtube-nocookie.com") ||
-                                url.startsWith("https://www.google.com") ||
-                                url.startsWith("https://moalfarras.de") ||
-                                url.startsWith("about:") ||
-                                url.startsWith("data:")
-                            )
+                        private fun keepInside(url: String): Boolean {
+                            val host = runCatching { URI(url).host }.getOrNull()
+                            return !(
+                                url.startsWith("https://www.youtube.com") ||
+                                    url.startsWith("https://youtube.com") ||
+                                    url.startsWith("https://www.youtube-nocookie.com") ||
+                                    url.startsWith("https://www.google.com") ||
+                                    WebApiEndpoint.isManagedWebHost(host) ||
+                                    url.startsWith("about:") ||
+                                    url.startsWith("data:")
+                                )
+                        }
 
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean =
                             keepInside(request?.url?.toString().orEmpty())
@@ -279,14 +285,14 @@ private fun TrailerWebView(
 
 /** A real registered https origin used as the WebView base URL AND the IFrame `origin` playerVar.
  *  YouTube rejects playback (error 150/152) when the page origin is a youtube.com spoof. */
-private const val TRAILER_ORIGIN = "https://moalfarras.de"
+private fun trailerOrigin(): String = WebApiEndpoint.preferredOrigin()
 
 /**
  * Self-contained IFrame Player API page. Center-cropped (cover) to match the art it sits over.
  * `moLoad(id)` switches the video in place, `moStop()` stops it; every bridge callback carries
  * the video id so the app can ignore callbacks that belong to a previous title.
  */
-private fun trailerHtml(youtubeId: String): String {
+private fun trailerHtml(youtubeId: String, origin: String = trailerOrigin()): String {
     val safeId = youtubeId.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(16)
     return """
 <!DOCTYPE html>
@@ -322,7 +328,7 @@ private fun trailerHtml(youtubeId: String): String {
     player=new YT.Player('p',{
       videoId:wanted,
       playerVars:{autoplay:1,mute:1,controls:0,rel:0,modestbranding:1,playsinline:1,
-        fs:0,disablekb:1,iv_load_policy:3,origin:'$TRAILER_ORIGIN'},
+        fs:0,disablekb:1,iv_load_policy:3,origin:'$origin'},
       events:{
         'onReady':function(e){
           ready=true;

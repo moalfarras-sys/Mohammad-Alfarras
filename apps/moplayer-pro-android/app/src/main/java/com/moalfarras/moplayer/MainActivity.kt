@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -585,11 +586,15 @@ private fun RefreshStatusChip(progress: LoadProgress, modifier: Modifier = Modif
                 color = Color.White,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = LocalStrings.current.app.refreshChipHint,
                 color = Color(0xB8E3BC78),
                 style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
             if (progress.total > 0) {
                 Text(
@@ -616,7 +621,7 @@ private fun SyncOverlay(progress: LoadProgress) {
         contentAlignment = Alignment.Center,
     ) {
         GlassPanel(
-            modifier = Modifier.widthIn(min = 360.dp, max = 520.dp),
+            modifier = Modifier.padding(horizontal = 24.dp).widthIn(min = 320.dp, max = 520.dp),
             radius = 28.dp,
             highlighted = true,
             glow = visuals.glow,
@@ -633,6 +638,9 @@ private fun SyncOverlay(progress: LoadProgress) {
                     color = Color.White,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = LocalStrings.current.app.syncOverlayHint,
@@ -641,6 +649,12 @@ private fun SyncOverlay(progress: LoadProgress) {
                     textAlign = TextAlign.Center,
                 )
                 if (progress.total > 0) {
+                    LinearProgressIndicator(
+                        progress = { progress.percent.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp)),
+                        color = visuals.accent,
+                        trackColor = Color(0x33FFFFFF),
+                    )
                     Text(
                         text = "${progress.loaded} / ${progress.total}".ltr(),
                         color = Color(0xCCE3BC78),
@@ -797,8 +811,8 @@ private fun NoticeOverlay(message: String, onDismiss: () -> Unit) {
     ) {
         GlassPanel(
             modifier = Modifier
-                .padding(top = 48.dp)
-                .widthIn(min = 300.dp, max = 560.dp)
+                .padding(top = 48.dp, start = 24.dp, end = 24.dp)
+                .widthIn(min = 280.dp, max = 560.dp)
                 .pointerInput(message) { detectTapGestures { onDismiss() } },
             radius = 22.dp,
             highlighted = true,
@@ -809,6 +823,7 @@ private fun NoticeOverlay(message: String, onDismiss: () -> Unit) {
                 text = message,
                 color = Color.White,
                 style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
             )
         }

@@ -122,8 +122,8 @@ internal fun shouldTryFallbackActivationEndpoint(
     is HttpException -> {
         val code = throwable.code()
         when {
-            code == 408 || code == 425 || code == 429 || code in 500..599 -> true
-            code == 404 -> {
+            code == 408 || code == 425 || code == 429 || code == 405 || code in 500..599 -> true
+            code == 404 || code == 403 || code == 410 -> {
                 if (endpoint == ActivationEndpoint.CREATE) {
                     true
                 } else {

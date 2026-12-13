@@ -138,6 +138,7 @@ internal class Media3Engine private constructor(
         performancePolicy: PerformancePolicy,
         startPositionMs: Long,
         externalSubtitle: MediaItem.SubtitleConfiguration? = null,
+        detectAccessUnits: Boolean = false,
     ) {
         loads += 1
         val loadId = media3LoadId(item.id, loads)
@@ -157,7 +158,7 @@ internal class Media3Engine private constructor(
         }
         val liveProfile = liveProfileFor(context, performancePolicy)
         val mediaItem = buildPlayableMediaItem(request, item, isLive, liveProfile, loadId, externalSubtitle)
-        player.setMediaSource(buildMediaSource(context, request, mediaItem, isLive, liveProfile), startPositionMs)
+        player.setMediaSource(buildMediaSource(context, request, mediaItem, isLive, liveProfile, detectAccessUnits), startPositionMs)
         player.playWhenReady = true
     }
 
@@ -287,13 +288,14 @@ private fun buildMediaSource(
     mediaItem: MediaItem,
     isLive: Boolean,
     liveProfile: LivePlaybackProfile,
+    detectAccessUnits: Boolean,
 ): MediaSource {
     val isRtsp = request.uri.startsWith("rtsp://", ignoreCase = true)
     val requestHeaders = request.headers.filterKeys { !it.equals("User-Agent", ignoreCase = true) }
     val httpFactory = OkHttpDataSource.Factory(NetworkModule.playbackOkHttp)
         .setUserAgent(request.headers["User-Agent"] ?: APP_USER_AGENT)
         .setDefaultRequestProperties(requestHeaders)
-    val tsExtractorFlags = liveTsExtractorFlags()
+    val tsExtractorFlags = liveTsExtractorFlags(detectAccessUnits)
     val extractorsFactory = DefaultExtractorsFactory().setTsExtractorFlags(tsExtractorFlags)
     val defaultFactory = if (isRtsp) {
         DefaultMediaSourceFactory(context, extractorsFactory)

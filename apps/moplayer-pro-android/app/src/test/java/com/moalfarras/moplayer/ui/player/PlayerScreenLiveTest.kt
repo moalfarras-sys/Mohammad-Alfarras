@@ -346,7 +346,9 @@ class PlayerScreenLiveTest {
 
     @Test
     fun liveTsExtractorFlagsSupportMessyIptvTransportStreams() {
-        val flags = liveTsExtractorFlags()
+        val normal = liveTsExtractorFlags()
+        assertTrue(normal and androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS == 0)
+        val flags = liveTsExtractorFlags(detectAccessUnits = true)
 
         assertTrue(flags and androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES != 0)
         assertTrue(flags and androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS != 0)

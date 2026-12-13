@@ -1261,16 +1261,15 @@ class IptvRepository(
             }
             origin to response
         }
+        WebApiEndpoint.rememberWorkingOrigin(workingOrigin)
         val receivedElapsed = SystemClock.elapsedRealtime()
         val receivedWall = System.currentTimeMillis()
         val webCode = webResponse.code.trim().uppercase(Locale.US)
         if (webCode.isBlank()) throw IllegalStateException("Activation backend did not return a code")
-        val configuredOrigin = runCatching {
-            val uri = java.net.URI(BuildConfig.ACTIVATION_URL)
-            uri.host?.let { "${uri.scheme ?: "https"}://$it${if (uri.port != -1) ":${uri.port}" else ""}" }
-        }.getOrNull()
+        val configuredActivationUrl = WebApiEndpoint.activationUrl(BuildConfig.APP_PRODUCT_SLUG)
+        val configuredOrigin = WebApiEndpoint.normalizeOrigin(configuredActivationUrl)
         val verificationUrl = if (configuredOrigin != null && workingOrigin == configuredOrigin) {
-            BuildConfig.ACTIVATION_URL
+            configuredActivationUrl
         } else {
             "$workingOrigin/activate?product=${BuildConfig.APP_PRODUCT_SLUG}"
         }
@@ -1782,6 +1781,7 @@ class IptvRepository(
                     importPlaylist(
                         server = server,
                         playlistHash = hash,
+                        manifestUrl = url,
                         progress = progress,
                         readFraction = { counted.count.toFloat() / length },
                     ) { source.readUtf8Line() }
@@ -1812,11 +1812,12 @@ class IptvRepository(
         playlistHash: String,
         progress: suspend (LoadProgress) -> Unit,
         readFraction: () -> Float?,
+        manifestUrl: String = "",
         nextLine: () -> String?,
     ) {
         val strings = I18n.strings.sync
         progress(LoadProgress(strings.readingPlaylist, 30, 100))
-        val session = parser.newSession(server.id)
+        val session = parser.newSession(server.id, manifestUrl, server.name)
         val writer = CatalogWriter(database, server.id)
         var playable = 0
         var reported = 0
@@ -2276,19 +2277,14 @@ private suspend fun <T> withActivationFallback(
 }
 
 private fun activationOriginCandidates(): List<String> {
-    val configuredOrigin = runCatching {
-        val uri = java.net.URI(BuildConfig.ACTIVATION_URL)
-        uri.host?.let { host ->
-            buildString {
-                append(uri.scheme ?: "https")
-                append("://")
-                append(host)
-                if (uri.port != -1) append(":").append(uri.port)
-            }
-        }
-    }.getOrNull()
+    val configuredOrigin = WebApiEndpoint.normalizeOrigin(WebApiEndpoint.activationUrl(BuildConfig.APP_PRODUCT_SLUG))
+    val buildOrigin = WebApiEndpoint.normalizeOrigin(BuildConfig.ACTIVATION_URL)
     val webOrigins = WebApiEndpoint.candidateUrls("/").map { it.removeSuffix("/") }
-    return (listOfNotNull(configuredOrigin) + webOrigins).distinct()
+    return (if (WebApiEndpoint.hasRuntimeOrigin()) {
+        webOrigins + listOfNotNull(configuredOrigin, buildOrigin)
+    } else {
+        listOfNotNull(configuredOrigin, buildOrigin) + webOrigins
+    }).distinct()
 }
 
 private fun activationApiUrl(

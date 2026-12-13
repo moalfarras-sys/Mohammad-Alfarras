@@ -601,9 +601,11 @@ internal fun shouldUseTextureViewForMedia3(
 
 internal fun shouldForceAsyncCodecQueueing(sdkInt: Int): Boolean = sdkInt in 23..30
 
-internal fun liveTsExtractorFlags(): Int =
+// Inspect H.264 slices only on recovery for feeds without access unit delimiters.
+// Forcing detection on ordinary AUD streams can stall video while audio continues.
+internal fun liveTsExtractorFlags(detectAccessUnits: Boolean = false): Int =
     DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-        DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+        (if (detectAccessUnits) DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS else 0)
 
 // ── Buffers and quality caps ─────────────────────────────────────────────────────────────────
 

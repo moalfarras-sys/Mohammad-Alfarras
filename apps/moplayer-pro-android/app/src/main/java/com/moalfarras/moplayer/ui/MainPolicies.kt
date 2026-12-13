@@ -1,5 +1,6 @@
 package com.moalfarras.moplayer.ui
 
+import com.moalfarras.moplayer.data.db.SearchText
 import com.moalfarras.moplayer.data.repository.LiveZapScope
 import com.moalfarras.moplayer.data.repository.SyncErrorKind
 import com.moalfarras.moplayer.data.repository.SyncException
@@ -21,7 +22,7 @@ internal fun liveZapScopeFor(origin: AppSection, selectedCategoryId: String, sea
     origin == AppSection.LIVE && selectedCategoryId.isNotBlank() -> LiveZapScope.Category(selectedCategoryId)
     origin == AppSection.LIVE -> LiveZapScope.AllChannels
     origin == AppSection.FAVORITES -> LiveZapScope.Favorites
-    origin == AppSection.SEARCH && searchQuery.trim().length >= 2 -> LiveZapScope.Search(searchQuery.trim())
+    origin == AppSection.SEARCH && SearchText.isSearchable(searchQuery.trim()) -> LiveZapScope.Search(searchQuery.trim())
     item.categoryId.isNotBlank() -> LiveZapScope.Category(item.categoryId)
     else -> LiveZapScope.AllChannels
 }

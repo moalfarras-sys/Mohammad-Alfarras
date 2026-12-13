@@ -47,6 +47,22 @@ class AppRemoteConfigTest {
     }
 
     @Test
+    fun explicitRemoteWebBaseUrlAndActivationUrlOverrideDownloadAndQrTargets() {
+        val migratedBody = """
+            {"product":"moplayer2","config":{
+              "enabled":true,
+              "webBaseUrl":"https://moalfarras-new.de/ignored-path",
+              "activationUrl":"https://moalfarras-new.de/activate?product=moplayer2",
+              "update":{"latestVersionCode":77,"latestVersionName":"2.7.7","downloadUrl":"/api/app/download/latest?product=moplayer2"}
+            }}
+        """.trimIndent()
+        val config = parseRemoteConfig(migratedBody, base, expectedProduct = "moplayer2")!!
+        assertEquals("https://moalfarras-new.de", config.webBaseUrl)
+        assertEquals("https://moalfarras-new.de/activate?product=moplayer2", config.activationUrl)
+        assertEquals("https://moalfarras-new.de/api/app/download/latest?product=moplayer2", config.downloadUrl)
+    }
+
+    @Test
     fun errorBodiesAndOtherProductsAreNotConfigs() {
         assertNull(parseRemoteConfig("""{"error":"Release not found"}""", base, "moplayer2"))
         assertNull(parseRemoteConfig("<html>502</html>", base, "moplayer2"))

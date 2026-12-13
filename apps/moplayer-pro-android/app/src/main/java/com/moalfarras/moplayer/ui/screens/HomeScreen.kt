@@ -230,8 +230,10 @@ fun HomeScreen(
     val tv = rememberTvScale()
     val strings = LocalStrings.current
     val h = strings.home
-    val rows = remember(favoriteLive, continueWatching, latestMovies, latestSeries) {
-        buildHomeRows(favoriteLive, continueWatching, latestMovies, latestSeries, HOME_SHELF_LIMIT)
+    val scopeId = activeServer?.id.takeUnless { settings.libraryMode == com.moalfarras.moplayer.domain.model.LibraryMode.MERGED }
+    val rows = remember(favoriteLive, continueWatching, latestMovies, latestSeries, scopeId) {
+        fun List<MediaItem>.current() = if (scopeId == null) this else filter { it.serverId == scopeId }
+        buildHomeRows(favoriteLive.current(), continueWatching.current(), latestMovies.current(), latestSeries.current(), HOME_SHELF_LIMIT)
     }
     val hasContent = rows.isNotEmpty()
     val allContent = remember(rows) {
@@ -241,8 +243,8 @@ fun HomeScreen(
     // Initial focus is a one-shot for as long as Home stays composed: it is consumed by the first
     // focus event anywhere in the content, so later VM focus updates (which clear the restore
     // target and the dock flag) can never re-arm it and yank focus back to the first card.
-    var initialFocusDone by remember { mutableStateOf(false) }
-    var focusedHomeItem by remember { mutableStateOf<MediaItem?>(null) }
+    var initialFocusDone by remember(scopeId) { mutableStateOf(false) }
+    var focusedHomeItem by remember(scopeId) { mutableStateOf<MediaItem?>(null) }
     val wrappedOnFocus: (MediaItem) -> Unit = { item ->
         initialFocusDone = true
         focusedHomeItem = item
@@ -253,7 +255,8 @@ fun HomeScreen(
         pendingRestore?.let { target -> rows.indexOfFirst { row -> row.items.any { it.sameHomeItem(target) } }.takeIf { it >= 0 } }
     }
     val autoFocusRowIndex = if (allowInitialContentFocus && !initialFocusDone && restoreRowIndex == null && hasContent) 0 else null
-    val highlightedItem = focusedHomeItem ?: rows.firstOrNull()?.items?.firstOrNull()
+    val highlightedItem = focusedHomeItem?.let { target -> allContent.firstOrNull { it.sameHomeItem(target) } }
+        ?: rows.firstOrNull()?.items?.firstOrNull()
 
     var showAssistant by remember { mutableStateOf(false) }
     // The intro follows the loaded rows: Home first composes before the paging rows arrive, so an
@@ -443,12 +446,12 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .padding(start = tv.contentPadding, end = tv.contentPadding, top = tv.verticalSafePadding),
                 )
-                Box(Modifier.fillMaxWidth().weight(1f)) {
+                Box(Modifier.fillMaxWidth().weight(1f).padding(bottom = tv.u(88f))) {
                     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberTvBringIntoViewSpec()) {
                         LazyColumn(
                             state = tvListState,
                             // Bottom padding lets the last row scroll clear of the floating dock.
-                            contentPadding = PaddingValues(top = tv.u(12f), bottom = tv.u(104f)),
+                            contentPadding = PaddingValues(top = tv.u(12f), bottom = tv.u(16f)),
                             verticalArrangement = Arrangement.spacedBy(tv.u(16f)),
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1391,12 +1394,20 @@ internal fun HomeBrowseState(syncing: Boolean, accent: Color, onBrowseLive: () -
     val strings = LocalStrings.current
     val h = strings.home
     val tv = rememberTvScale()
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        EmptyState(if (syncing) strings.homeLibraryLoadingTitle else h.homeBrowseTitle,
-            if (syncing) strings.homeLibraryLoadingBody else h.homeBrowseBody,
-            Modifier.fillMaxWidth().weight(1f))
-        com.moalfarras.moplayer.ui.components.MediaActionButton(strings.navLive, Icons.Rounded.LiveTv,
-            accent, tv.isTv, onBrowseLive)
+    GlassPanel(modifier, radius = tv.u(20f), contentAlignment = Alignment.Center) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = tv.u(22f)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(tv.u(16f))) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(tv.u(6f))) {
+                Text(if (syncing) strings.homeLibraryLoadingTitle else h.homeBrowseTitle,
+                    color = Color.White, style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(if (syncing) strings.homeLibraryLoadingBody else h.homeBrowseBody,
+                    color = Color(0xCCFFFFFF), style = MaterialTheme.typography.bodySmall,
+                    maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+            com.moalfarras.moplayer.ui.components.MediaActionButton(strings.navLive, Icons.Rounded.LiveTv,
+                accent, tv.isTv, onBrowseLive)
+        }
     }
 }

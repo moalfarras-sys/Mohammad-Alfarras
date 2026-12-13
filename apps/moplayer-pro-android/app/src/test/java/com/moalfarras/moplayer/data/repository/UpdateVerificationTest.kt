@@ -81,4 +81,29 @@ class UpdateVerificationTest {
         assertNull(parseContentRange("bytes 1000-5000/5000"))
         assertNull(parseContentRange("bytes 1000-4999/99999999999999999999999"))
     }
+
+    @Test
+    fun managedDownloadUrlsExpandAcrossFallbackHostsKeepingAssetQuery() {
+        val primary = "https://moalfarras.de/api/app/download/latest?product=moplayer2&asset=abc"
+        val candidates = updateDownloadUrlCandidates(primary) { path ->
+            listOf(
+                "https://moalfarras.de$path",
+                "https://mohammad-alfarras.vercel.app$path",
+            )
+        }
+        assertEquals(
+            listOf(
+                primary,
+                "https://mohammad-alfarras.vercel.app/api/app/download/latest?product=moplayer2&asset=abc",
+            ),
+            candidates,
+        )
+        assertTrue(isManagedDownloadUrl(primary))
+        assertTrue(isManagedDownloadUrl("/api/app/download/latest?product=moplayer2"))
+        assertFalse(isManagedDownloadUrl("https://github.com/org/repo/releases/download/v1/app.apk"))
+        assertEquals(
+            listOf("https://github.com/org/repo/releases/download/v1/app.apk"),
+            updateDownloadUrlCandidates("https://github.com/org/repo/releases/download/v1/app.apk"),
+        )
+    }
 }

@@ -1,5 +1,6 @@
 package com.moalfarras.moplayer.ui
 
+import com.moalfarras.moplayer.data.db.SearchText
 import android.os.SystemClock
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -468,7 +469,7 @@ class MainViewModel(
         .map { state ->
             val server = state.activeServer
             val query = state.committedSearchQuery.trim()
-            if (server == null || query.length < 2) {
+            if (server == null || !SearchText.isSearchable(query)) {
                 null
             } else {
                 SearchQueryKey(
@@ -1647,7 +1648,7 @@ class MainViewModel(
         }
         val normalized = query.trim()
         searchCommitJob?.cancel()
-        if (normalized.length >= 2) {
+        if (SearchText.isSearchable(normalized)) {
             searchCommitJob = viewModelScope.launch {
                 delay(180)
                 internal.update { state ->
@@ -1670,7 +1671,7 @@ class MainViewModel(
      */
     fun commitSearchHistory(query: String) {
         val normalized = query.trim()
-        if (normalized.length < 2) return
+        if (!SearchText.isSearchable(normalized)) return
         viewModelScope.launch { settingsRepo.addSearchHistory(normalized) }
     }
 

@@ -50,8 +50,16 @@ class AppRemoteConfigService {
      */
     suspend fun fetchConfig(): AppRemoteConfig? = withContext(Dispatchers.IO) {
         for (url in WebApiEndpoint.candidateUrls(CONFIG_PATH)) {
+            val fallbackBaseUrl = url.substringBefore(CONFIG_PATH_PREFIX)
             val config = try {
-                parseRemoteConfig(fetchBody(url), baseUrl = url.substringBefore(CONFIG_PATH_PREFIX))
+                val (body, resolvedBaseUrl) = fetchBody(url, fallbackBaseUrl)
+                parseRemoteConfig(body, baseUrl = resolvedBaseUrl)?.also { parsed ->
+                    val learnedOrigin = parsed.webBaseUrl.ifBlank { resolvedBaseUrl }
+                    WebApiEndpoint.rememberWorkingOrigin(learnedOrigin)
+                    if (parsed.activationUrl.isNotBlank()) {
+                        WebApiEndpoint.rememberActivationUrl(parsed.activationUrl)
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -66,7 +74,7 @@ class AppRemoteConfigService {
         null
     }
 
-    private fun fetchBody(url: String): String {
+    private fun fetchBody(url: String, fallbackBaseUrl: String): Pair<String, String> {
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json")
@@ -77,7 +85,8 @@ class AppRemoteConfigService {
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val body = response.body
             if (body.contentLength() > MAX_CONFIG_BYTES) throw IOException("Config body too large")
-            return body.string()
+            val resolvedOrigin = WebApiEndpoint.normalizeOrigin(response.request.url.toString()) ?: fallbackBaseUrl
+            return body.string() to resolvedOrigin
         }
     }
 
@@ -101,6 +110,8 @@ data class AppRemoteConfig(
     val accentColor: String = "#E87817",
     val logoUrl: String = "",
     val backgroundUrl: String = "",
+    val webBaseUrl: String = "",
+    val activationUrl: String = "",
     val supportUrl: String = "https://moalfarras.de/en/support",
     val privacyUrl: String = "https://moalfarras.de/privacy",
     val syncIntervalMinutes: Int = 60,
@@ -119,7 +130,7 @@ data class AppRemoteConfig(
     val homeNotificationMessage: String = "",
     val homeNotificationTargetDate: String = "",
     /** Absolute APK URL, resolved against the host that served the config. */
-    val downloadUrl: String = defaultDownloadUrl(WebApiEndpoint.primaryBaseUrl),
+    val downloadUrl: String = defaultDownloadUrl(WebApiEndpoint.preferredOrigin()),
     val apkSizeBytes: Long? = null,
     val checksumSha256: String = "",
     val releaseNotes: String = "",
@@ -146,6 +157,14 @@ internal fun parseRemoteConfig(
     val widgets = config["widgets"] as? JsonObject
     val home = config["homeNotification"] as? JsonObject
     fun updateString(key: String): String? = update?.string(key) ?: config.string(key)
+    val webBaseUrl = (config.string("webBaseUrl") ?: config.string("apiBaseUrl") ?: config.string("siteUrl"))
+        ?.let { WebApiEndpoint.normalizeOrigin(it) }
+        .orEmpty()
+    val effectiveBaseUrl = webBaseUrl.ifBlank { baseUrl }
+    val activationUrl = (config.string("activationUrl") ?: update?.string("activationUrl"))
+        ?.trim()
+        ?.takeIf { WebApiEndpoint.normalizeOrigin(it) != null }
+        .orEmpty()
     val defaults = AppRemoteConfig()
     return AppRemoteConfig(
         enabled = config.bool("enabled") ?: true,
@@ -158,6 +177,8 @@ internal fun parseRemoteConfig(
         accentColor = config.string("accentColor") ?: defaults.accentColor,
         logoUrl = config.string("logoUrl").orEmpty(),
         backgroundUrl = config.string("backgroundUrl").orEmpty(),
+        webBaseUrl = webBaseUrl,
+        activationUrl = activationUrl,
         supportUrl = config.string("supportUrl")?.takeIf { it.isNotBlank() } ?: defaults.supportUrl,
         privacyUrl = config.string("privacyUrl")?.takeIf { it.isNotBlank() } ?: defaults.privacyUrl,
         syncIntervalMinutes = (config.int("syncIntervalMinutes") ?: 60).coerceIn(15, 360),
@@ -176,7 +197,7 @@ internal fun parseRemoteConfig(
         homeNotificationTitle = home?.string("title").orEmpty(),
         homeNotificationMessage = home?.string("message").orEmpty(),
         homeNotificationTargetDate = home?.string("startDate").orEmpty(),
-        downloadUrl = resolveAgainst(baseUrl, updateString("downloadUrl")?.trim()?.takeIf { it.isNotBlank() } ?: DOWNLOAD_PATH),
+        downloadUrl = resolveAgainst(effectiveBaseUrl, updateString("downloadUrl")?.trim()?.takeIf { it.isNotBlank() } ?: DOWNLOAD_PATH),
         apkSizeBytes = (update?.long("apkSizeBytes") ?: config.long("apkSizeBytes"))?.takeIf { it > 0L },
         checksumSha256 = updateString("checksumSha256")?.trim().orEmpty(),
         releaseNotes = updateString("releaseNotes")?.trim().orEmpty(),

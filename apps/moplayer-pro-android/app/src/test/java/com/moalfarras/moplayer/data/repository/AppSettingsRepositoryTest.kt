@@ -211,4 +211,26 @@ class AppSettingsRepositoryTest {
         migration.cleanUp()
         assertNull(settingsStore.data.first()[lastSection])
     }
+
+    @Test
+    fun learnedDomainOverridesPersistAndRestoreOnStartup() = runTest {
+        try {
+            val repo = repository()
+            repo.applyRemoteConfig(
+                AppRemoteConfig(
+                    webBaseUrl = "https://migrated.moalfarras.de",
+                    activationUrl = "https://migrated.moalfarras.de/activate?product=moplayer2",
+                ),
+            )
+            com.moalfarras.moplayer.data.network.WebApiEndpoint.clearRuntimeOverrides()
+            repo.restoreEndpointOverrides()
+            assertEquals("https://migrated.moalfarras.de", com.moalfarras.moplayer.data.network.WebApiEndpoint.preferredOrigin())
+            assertEquals(
+                "https://migrated.moalfarras.de/activate?product=moplayer2",
+                com.moalfarras.moplayer.data.network.WebApiEndpoint.activationUrl("moplayer2"),
+            )
+        } finally {
+            com.moalfarras.moplayer.data.network.WebApiEndpoint.clearRuntimeOverrides()
+        }
+    }
 }

@@ -1,6 +1,8 @@
 package com.moalfarras.moplayer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -11,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -62,7 +65,15 @@ internal fun MediaActionButton(
         ) { content() }
     } else {
         FocusGlow(modifier = modifier.heightIn(min = 48.dp), cornerRadius = 14.dp, onClick = onClick) {
-            content()
+            val focusedMobile = LocalFocusGlowFocused.current
+            Box(
+                Modifier
+                    .clip(shape)
+                    .background(if (focusedMobile) Color(0xFFFFF1E4) else resting.copy(alpha = 0.72f))
+                    .border(1.dp, if (marked || focusedMobile) accent else Color.White.copy(alpha = 0.16f), shape),
+            ) {
+                content()
+            }
         }
     }
 }

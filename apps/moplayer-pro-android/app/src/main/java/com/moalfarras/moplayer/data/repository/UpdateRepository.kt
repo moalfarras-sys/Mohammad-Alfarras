@@ -14,6 +14,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.moalfarras.moplayer.data.network.NetworkModule
+import com.moalfarras.moplayer.data.network.WebApiEndpoint
 import com.moalfarras.moplayerpro.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -150,6 +151,39 @@ internal fun parseContentRange(value: String?): Pair<Long, Long?>? {
 
 private val CONTENT_RANGE = Regex("""bytes\s+(\d+)-(\d+)/(\d+|\*)""", RegexOption.IGNORE_CASE)
 
+private const val APP_DOWNLOAD_PATH_PREFIX = "/api/app/download/"
+
+internal fun isManagedDownloadUrl(url: String): Boolean {
+    val clean = url.trim()
+    if (clean.startsWith(APP_DOWNLOAD_PATH_PREFIX, ignoreCase = true)) return true
+    val path = runCatching { java.net.URI(clean).rawPath }.getOrNull().orEmpty()
+    return path.startsWith(APP_DOWNLOAD_PATH_PREFIX, ignoreCase = true)
+}
+
+/**
+ * Download URLs to try for [primaryUrl]: the advertised URL first, then the remaining MoPlayer
+ * web hosts with the exact same `/api/app/download/...` path and `?asset=` query so an update
+ * still downloads even if the primary domain changed or is temporarily unreachable.
+ */
+internal fun updateDownloadUrlCandidates(
+    primaryUrl: String,
+    fallbackCandidates: (String) -> List<String> = WebApiEndpoint::candidateUrls,
+): List<String> {
+    val clean = primaryUrl.trim()
+    if (clean.isBlank()) return emptyList()
+    if (clean.startsWith(APP_DOWNLOAD_PATH_PREFIX, ignoreCase = true)) {
+        return fallbackCandidates(clean).distinct()
+    }
+    val uri = runCatching { java.net.URI(clean) }.getOrNull() ?: return listOf(clean)
+    val path = uri.rawPath.orEmpty()
+    if (!path.startsWith(APP_DOWNLOAD_PATH_PREFIX, ignoreCase = true)) return listOf(clean)
+    val pathAndQuery = buildString {
+        append(path)
+        uri.rawQuery?.takeIf { it.isNotBlank() }?.let { append('?').append(it) }
+    }
+    return (listOf(clean) + fallbackCandidates(pathAndQuery)).distinct()
+}
+
 internal fun sha256Hex(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->
@@ -228,27 +262,46 @@ class UpdateRepository(private val context: Context) {
             if (total > 0) knownTotal = total
             onProgress(written, knownTotal, reconnecting)
         }
-        var failuresWithoutProgress = 0
-        while (true) {
-            coroutineContext.ensureActive()
-            val before = part.length()
-            try {
-                downloadOnce(info.downloadUrl, part, report)
-                break
-            } catch (error: UpdateException) {
-                // Cancelling closes the socket, which surfaces here as a network error: report the
-                // cancellation instead, so a cancelled download never ends as "failed".
+        val candidates = updateDownloadUrlCandidates(info.downloadUrl)
+        var lastError: UpdateException? = null
+        for ((index, candidateUrl) in candidates.withIndex()) {
+            val hasNextCandidate = index < candidates.lastIndex
+            var failuresWithoutProgress = 0
+            while (true) {
                 coroutineContext.ensureActive()
-                val retryable = error.error == UpdateError.NETWORK || error.error == UpdateError.STALLED
-                failuresWithoutProgress = if (part.length() > before) 1 else failuresWithoutProgress + 1
-                if (!retryable || failuresWithoutProgress > MAX_ATTEMPTS_WITHOUT_PROGRESS) throw error
-                report(part.length(), -1L, true)
-                delay(RETRY_DELAYS_MS[(failuresWithoutProgress - 1).coerceIn(0, RETRY_DELAYS_MS.lastIndex)])
+                val before = part.length()
+                try {
+                    downloadOnce(candidateUrl, part, report)
+                    if (isManagedDownloadUrl(candidateUrl)) {
+                        WebApiEndpoint.rememberWorkingOrigin(candidateUrl)
+                    }
+                    target.delete()
+                    if (!part.renameTo(target)) throw UpdateException(UpdateError.STORAGE, "rename")
+                    return@withContext target
+                } catch (error: UpdateException) {
+                    // Cancelling closes the socket, which surfaces here as a network error: report the
+                    // cancellation instead, so a cancelled download never ends as "failed".
+                    coroutineContext.ensureActive()
+                    lastError = error
+                    val retryable = error.error == UpdateError.NETWORK || error.error == UpdateError.STALLED
+                    failuresWithoutProgress = if (part.length() > before) 1 else failuresWithoutProgress + 1
+                    val canRetrySameHost = retryable && failuresWithoutProgress <= MAX_ATTEMPTS_WITHOUT_PROGRESS
+                    if (canRetrySameHost) {
+                        report(part.length(), knownTotal, true)
+                        delay(RETRY_DELAYS_MS[(failuresWithoutProgress - 1).coerceIn(0, RETRY_DELAYS_MS.lastIndex)])
+                        continue
+                    }
+                    val canTryFallbackHost = hasNextCandidate &&
+                        (error.error == UpdateError.SERVER || error.error == UpdateError.NETWORK || error.error == UpdateError.STALLED)
+                    if (canTryFallbackHost) {
+                        report(part.length(), knownTotal, true)
+                        break
+                    }
+                    throw error
+                }
             }
         }
-        target.delete()
-        if (!part.renameTo(target)) throw UpdateException(UpdateError.STORAGE, "rename")
-        target
+        throw lastError ?: UpdateException(UpdateError.NETWORK)
     }
 
     private suspend fun downloadOnce(

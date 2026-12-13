@@ -172,7 +172,7 @@ fun PlayerScreen(
     val ui = remember(item.id) {
         PlayerItemUiState(isLive, item.isFavorite, item.watchPositionMs.coerceAtLeast(0), item.watchDurationMs.coerceAtLeast(1L))
     }
-    val attempt = remember(item.id, streamRequest.uri) {
+    val attempt = remember(item.serverId, item.id, streamRequest.uri) {
         PlaybackAttemptState(
             preferredLiveAutoEngine(rememberedLiveFormat ?: streamRequest, performancePolicy),
             item.watchPositionMs.coerceAtLeast(0),
@@ -396,6 +396,7 @@ fun PlayerScreen(
 
     fun retryMedia3WithAlternateSurface(): Boolean {
         if (!isLive || useLibVlc || attempt.media3SurfaceAttempt >= MEDIA3_SURFACE_RETRY_LIMIT) return false
+        attempt.detectAccessUnits = !attempt.liveFirstFrameRendered
         attempt.media3SurfaceAttempt += 1
         attempt.playbackError = null
         attempt.isBuffering = true
@@ -950,6 +951,7 @@ fun PlayerScreen(
         attempt.liveReadyWithoutVideoAt = 0L
         attempt.liveConsecutiveFailures = 0
         attempt.startupEndedRetries = 0
+        attempt.detectAccessUnits = false
         attempt.media3SurfaceAttempt = 0
         attempt.vodFallbackRequest = null
         attempt.vodFallbackVisitedUris = emptySet()
@@ -1650,6 +1652,20 @@ fun PlayerScreen(
                 }
             }
             else -> if (!switchToCompatibleAlternative()) showError(offlineAwareIssue(PlaybackIssueKind.UNSTABLE))
+        }
+    }
+
+    if (isLive && !useLibVlc && isStarted && exoPlayer != null) {
+        MonitorLiveFrames(exoPlayer, attempt, session) {
+            if (isForeground() && currentExoPlayer === exoPlayer) {
+                telemetry("live video stopped advancing")
+                when {
+                    attempt.media3SurfaceAttempt == 0 && retryMedia3WithAlternateSurface() -> Unit
+                    route == "auto" && shouldAutoUseLibVlc(playbackRequest) &&
+                        !attempt.triedLibVlcForLive -> switchLiveEngine(toLibVlc = true)
+                    else -> showError(PlaybackIssue(PlaybackIssueKind.NO_VIDEO))
+                }
+            }
         }
     }
 

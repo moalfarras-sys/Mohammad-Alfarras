@@ -16,6 +16,7 @@ import androidx.datastore.preferences.core.mutablePreferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.moalfarras.moplayer.data.network.WebApiEndpoint
 import com.moalfarras.moplayer.domain.model.AccentMode
 import com.moalfarras.moplayer.domain.model.AppSettings
 import com.moalfarras.moplayer.domain.model.BackgroundMode
@@ -124,6 +125,8 @@ class AppSettingsRepository internal constructor(
     private val homeNotificationMessageKey = stringPreferencesKey("home_notification_message")
     private val homeNotificationTargetDateKey = stringPreferencesKey("home_notification_target_date")
     private val legacyWorldCupModeKey = stringPreferencesKey("world_cup_mode")
+    private val remoteWebBaseUrlKey = stringPreferencesKey("remote_web_base_url")
+    private val remoteActivationUrlKey = stringPreferencesKey("remote_activation_url")
 
     private val navigationLock = Mutex()
     private var latestNavigation: NavigationSnapshot? = null
@@ -322,8 +325,24 @@ class AppSettingsRepository internal constructor(
             prefs[homeNotificationMessageKey] = config.homeNotificationMessage.trim().take(160)
             prefs[homeNotificationTargetDateKey] = config.homeNotificationTargetDate.trim().take(10)
             prefs[remoteBackgroundUrlKey] = config.backgroundUrl.trim()
+            if (config.webBaseUrl.isNotBlank()) {
+                prefs[remoteWebBaseUrlKey] = config.webBaseUrl.trim()
+            } else {
+                prefs.remove(remoteWebBaseUrlKey)
+            }
+            if (config.activationUrl.isNotBlank()) {
+                prefs[remoteActivationUrlKey] = config.activationUrl.trim()
+            } else {
+                prefs.remove(remoteActivationUrlKey)
+            }
         }
         return true
+    }
+
+    suspend fun restoreEndpointOverrides() {
+        val prefs = settingsStore.data.catch { error -> emit(readFailureFallback(error)) }.first()
+        prefs[remoteWebBaseUrlKey]?.takeIf { it.isNotBlank() }?.let { WebApiEndpoint.rememberWorkingOrigin(it) }
+        prefs[remoteActivationUrlKey]?.takeIf { it.isNotBlank() }?.let { WebApiEndpoint.rememberActivationUrl(it) }
     }
 
     suspend fun setPreferredPlayer(value: String) {

@@ -70,6 +70,7 @@ import coil3.network.HttpException
 import coil3.request.ImageRequest
 import coil3.size.Size
 import coil3.size.pxOrElse
+import com.moalfarras.moplayer.data.network.WebApiEndpoint
 import com.moalfarras.moplayer.domain.model.ContentType
 import com.moalfarras.moplayer.domain.model.MediaItem
 import com.moalfarras.moplayer.ui.i18n.HomeStrings
@@ -162,7 +163,7 @@ internal fun isTmdbUrl(url: String): Boolean {
  * Only public artwork on TMDB's exact image host may use the website fallback. Provider
  * artwork stays direct: its URL can contain credentials or private source-identifying tokens.
  */
-internal fun imageProxyUrl(url: String, base: String = BuildConfig.WEB_API_BASE_URL): String? {
+internal fun imageProxyUrl(url: String, base: String = WebApiEndpoint.preferredOrigin()): String? {
     val normalized = url.trim()
     val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
     if (!uri.scheme.equals("https", ignoreCase = true) || !uri.host.equals("image.tmdb.org", ignoreCase = true)) return null

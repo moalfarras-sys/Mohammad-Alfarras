@@ -29,7 +29,4 @@ fun isImportablePlaylistLink(raw: String, ownHosts: Set<String> = ownWebHosts())
     }
 }
 
-private fun ownWebHosts(): Set<String> =
-    WebApiEndpoint.candidateUrls("/").mapTo(mutableSetOf()) { url ->
-        url.substringAfter("://").substringBefore('/').substringBefore(':').lowercase(Locale.US)
-    }
+private fun ownWebHosts(): Set<String> = WebApiEndpoint.managedHosts()

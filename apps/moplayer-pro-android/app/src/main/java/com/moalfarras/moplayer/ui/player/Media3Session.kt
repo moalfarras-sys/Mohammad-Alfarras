@@ -104,6 +104,7 @@ internal fun Media3LoadEffect(
                 performancePolicy,
                 if (isLive) C.TIME_UNSET else attempt.resumePositionMs,
                 ui.externalSubtitle?.takeUnless { isLive }?.let { externalSubtitleConfiguration(it, importedSubtitleLabel) },
+                detectAccessUnits = isLive && attempt.detectAccessUnits,
             )
             VlcCore.afterTeardowns(LIBVLC_TEARDOWN_WAIT_MS) {
                 if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) engine.player.prepare()

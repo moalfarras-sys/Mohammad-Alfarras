@@ -46,9 +46,15 @@ class M3uParser {
     }
 
     /** Starts an incremental parse; feed it lines with [M3uParseSession.accept]. Not thread-safe. */
-    fun newSession(serverId: Long): M3uParseSession = M3uParseSession(serverId)
+    fun newSession(serverId: Long, manifestUrl: String = "", manifestTitle: String = "HLS"): M3uParseSession =
+        M3uParseSession(serverId, manifestUrl, manifestTitle)
 
-    inner class M3uParseSession internal constructor(private val serverId: Long) {
+    inner class M3uParseSession internal constructor(
+        private val serverId: Long,
+        private val manifestUrl: String,
+        private val manifestTitle: String,
+    ) {
+        private var hls = false
         private val categories = LinkedHashMap<String, Category>()
         private val categoryIds = HashMap<String, String>()
         private val seenMedia = HashSet<String>()
@@ -79,6 +85,18 @@ class M3uParser {
                 if (line.isNotEmpty()) firstLine = false
             }
             if (line.isEmpty()) return null
+            // A direct HLS manifest is one playable URL. Keep variants, encryption and
+            // relative segment resolution inside the player, never in the channel database.
+            if (emitted == 0 && (line.startsWith("#EXT-X-TARGETDURATION:") ||
+                    line.startsWith("#EXT-X-STREAM-INF:") || line.startsWith("#EXT-X-MEDIA-SEQUENCE:"))) {
+                hls = true
+            }
+            if (hls) {
+                if (emitted > 0 || line.startsWith("#") || manifestUrl.isBlank()) return null
+                pendingHeaders.clear()
+                val info = parseInfo("""#EXTINF:-1 tvg-type="live",${manifestTitle.ifBlank { "HLS" }}""")
+                return buildEntry(info, manifestUrl)
+            }
             when {
                 line.startsWith("#EXTM3U", ignoreCase = true) -> readHeader(line)
                 line.startsWith("#EXTINF", ignoreCase = true) -> {
@@ -270,7 +288,7 @@ class M3uParser {
         }
 
         when (explicit) {
-            "live", "channel", "tv" -> return TypeGuess(ContentType.LIVE, vodShaped, null)
+            "live", "channel", "tv", "radio" -> return TypeGuess(ContentType.LIVE, vodShaped, null)
             "movie", "movies", "vod", "film" -> return TypeGuess(ContentType.MOVIE, true, null)
             "series", "episode", "show", "tvshow" -> return seriesOrMovie().let {
                 if (it.episodeMatch == null) TypeGuess(ContentType.SERIES, vodShaped, null) else it
@@ -303,7 +321,8 @@ class M3uParser {
             titleTokens.any { it in LIVE_WORDS || it in QUALITY_TAGS } ||
             info.title.contains("+1")
         val match = findEpisode(info.title)
-        val hasRuntime = info.extinfDurationSecs > 0
+        // Some radio and channel lists use 1 as a placeholder duration.
+        val hasRuntime = info.extinfDurationSecs > 1
         return when {
             match != null && (seriesKeyword || hasRuntime || !weakLive) -> TypeGuess(ContentType.SERIES, true, match)
             extension == "ts" && !hasRuntime -> TypeGuess(ContentType.LIVE, false, null)
@@ -382,7 +401,9 @@ class M3uParser {
             durationSecs = parseDurationSeconds(attrs.firstValue("duration", "runtime", "length")),
             extinfDurationSecs = extinfDuration,
             sortOrder = attrs.firstValue("tvg-chno", "channel-number", "ch-number", "num", "order").toIntOrNull(),
-            explicitType = attrs.firstValue("tvg-type", "type").lowercase(Locale.US).trim(),
+            explicitType = attrs.firstValue("tvg-type", "type").lowercase(Locale.US).trim().ifBlank {
+                if (attrs["radio"]?.lowercase(Locale.US) in setOf("true", "1", "yes")) "radio" else ""
+            },
         )
     }
 

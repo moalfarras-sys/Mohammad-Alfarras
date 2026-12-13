@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
@@ -100,11 +101,13 @@ import com.moalfarras.moplayer.core.openPlayStore
 import com.moalfarras.moplayer.core.UpdateManager
 import com.moalfarras.moplayer.core.UpdateState
 import com.moalfarras.moplayer.core.primaryUpdateAction
+import com.moalfarras.moplayer.data.network.WebApiEndpoint
 import com.moalfarras.moplayer.data.repository.AppBlock
 import com.moalfarras.moplayer.data.repository.AppBlockReason
 import com.moalfarras.moplayer.data.repository.AppUpdateInfo
 import com.moalfarras.moplayer.data.repository.BlockRecheck
 import com.moalfarras.moplayer.data.repository.InstallSettingsTarget
+import com.moalfarras.moplayer.data.repository.defaultDownloadUrl
 import com.moalfarras.moplayer.ui.components.FocusGlow
 import com.moalfarras.moplayer.ui.components.GlassPanel
 import com.moalfarras.moplayer.ui.components.readableSp
@@ -440,6 +443,7 @@ fun AppUpdatePanel(isTv: Boolean) {
             }
             val action = primaryUpdateAction(state)
             val primaryFocus = remember { FocusRequester() }
+            var showQrFallback by rememberSaveable { mutableStateOf(false) }
             // The primary button keeps focus in every state: its label and action change instead
             // of it becoming disabled (a disabled control drops D-pad focus).
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().focusGroup()) {
@@ -465,6 +469,31 @@ fun AppUpdatePanel(isTv: Boolean) {
                         },
                     )
                 }
+                if (info != null && (info.updateAvailable || info.downloaderCode.isNotBlank())) {
+                    FocusGlow(cornerRadius = 999.dp, onClick = { showQrFallback = !showQrFallback }) {
+                        Box(
+                            Modifier
+                                .size(46.dp)
+                                .background(
+                                    if (showQrFallback) visuals.accent.copy(alpha = 0.24f) else Color(0x331E1914),
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .border(
+                                    1.dp,
+                                    if (showQrFallback) visuals.accent else visuals.accent.copy(alpha = 0.45f),
+                                    RoundedCornerShape(999.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.QrCode2,
+                                u.otherWaysTitle,
+                                tint = if (showQrFallback) visuals.accent else Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
                 val downloadUrl = info?.downloadUrl
                 FocusGlow(cornerRadius = 999.dp, onClick = {
                     val opened = downloadUrl != null && activity != null && manager.openDownloadPage(activity, downloadUrl)
@@ -481,8 +510,8 @@ fun AppUpdatePanel(isTv: Boolean) {
                     }
                 }
             }
-            if (state is UpdateState.Failed && info != null) {
-                UpdateFallbackPanel(info, showQr = false, modifier = Modifier.fillMaxWidth())
+            if ((state is UpdateState.Failed || showQrFallback) && info != null) {
+                UpdateFallbackPanel(info, showQr = true, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -609,14 +638,15 @@ private fun UpdateFallbackPanel(info: AppUpdateInfo, showQr: Boolean, modifier: 
             )
         }
         if (showQr) {
-            QrImage(info.downloadUrl, size = 150.dp)
+            val qrUrl = info.downloadUrl.ifBlank { defaultDownloadUrl(WebApiEndpoint.preferredOrigin()) }
+            QrImage(qrUrl, size = 150.dp, contentDescription = u.qrHint)
             Text(u.qrHint, color = Color(0xB3FFFFFF), fontSize = tv.readableSp(12f, 12f), textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun QrImage(value: String, size: Dp) {
+private fun QrImage(value: String, size: Dp, contentDescription: String? = null) {
     val targetPx = with(LocalDensity.current) { size.roundToPx() }
     val bitmap by produceState<ImageBitmap?>(initialValue = null, value, targetPx) {
         this.value = withContext(Dispatchers.Default) { runCatching { plainQrBitmap(value, targetPx) }.getOrNull() }
@@ -625,7 +655,7 @@ private fun QrImage(value: String, size: Dp) {
         Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        bitmap?.let { Image(it, contentDescription = null, filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize()) }
+        bitmap?.let { Image(it, contentDescription = contentDescription, filterQuality = FilterQuality.None, modifier = Modifier.fillMaxSize()) }
     }
 }
 

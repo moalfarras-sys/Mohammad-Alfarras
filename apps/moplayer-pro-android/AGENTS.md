@@ -7,8 +7,8 @@ This folder is the MoPlayer Pro Android/Android TV app. It is not an independent
 - Product slug: `moplayer2`.
 - Public product name: **MoPlayer Pro**.
 - Android package/applicationId: `com.moalfarras.moplayerpro`.
-- Public website/API: `../web`, deployed at `https://moalfarras.space`.
-- Admin control center: `../admin`, deployed at `https://admin.moalfarras.space`.
+- Public website/API: `../web`, deployed at `https://moalfarras.de`.
+- Admin control center: `../admin`, deployed at `https://admin.moalfarras.de`.
 - Classic sibling app: `../moplayer-android`, slug `moplayer`, package `com.mo.moplayer`.
 - Shared product slug metadata: `../../packages/shared`.
 - Database migrations: `../../supabase/migrations`.
@@ -17,7 +17,7 @@ This folder is the MoPlayer Pro Android/Android TV app. It is not an independent
 
 - MoPlayer Pro Android TV first experience using Kotlin and Jetpack Compose.
 - Media3/ExoPlayer playback with LibVLC fallback where needed.
-- Activation QR/code flow that talks to `https://moalfarras.space/activate?product=moplayer2`.
+- Activation QR/code flow that talks to `https://moalfarras.de/activate?product=moplayer2`.
 - Runtime config, provider source handling, playlist parsing, widgets, and TV/mobile UI.
 
 ## Critical Product Rules

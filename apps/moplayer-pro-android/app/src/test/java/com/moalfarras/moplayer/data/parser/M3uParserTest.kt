@@ -9,6 +9,32 @@ class M3uParserTest {
     private val parser = M3uParser()
 
     @Test
+    fun directHlsImportsOnlyOriginalUrlAndNeverIndividualChunks() {
+        val url = "https://example.test/channel.m3u8?token=test"
+        for (marker in listOf("#EXT-X-STREAM-INF:BANDWIDTH=400000", "#EXT-X-TARGETDURATION:6")) {
+            val session = parser.newSession(4, url, "Station")
+            val lines = listOf("#EXTM3U", marker, "#EXTINF:6,", "a.ts", "#EXTINF:6,", "b.ts")
+            val item = lines.flatMap { session.accept(it).orEmpty() }.single()
+            assertEquals(url, item.streamUrl)
+            assertEquals(ContentType.LIVE, item.type)
+            assertEquals("Station", item.title)
+            assertTrue(parser.parse(4, lines.asSequence()).media.isEmpty())
+        }
+    }
+
+    @Test
+    fun radioAndPlaceholderDurationsDoNotBecomeMovies() {
+        val parsed = parser.parse(1, """
+            #EXTM3U
+            #EXTINF:1,Radio
+            https://example.test/radio.mp3
+            #EXTINF:30 radio="true",Station
+            https://example.test/station
+        """.trimIndent())
+        assertEquals(listOf(ContentType.LIVE, ContentType.LIVE), parsed.media.map { it.type })
+    }
+
+    @Test
     fun parsesM3uPlusAttributesAndEpisodePatterns() {
         val playlist = """
             #EXTM3U

@@ -1,5 +1,6 @@
 package com.moalfarras.moplayer.ui.screens
 
+import com.moalfarras.moplayer.data.db.SearchText
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -27,6 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -107,6 +113,7 @@ import androidx.paging.compose.itemKey
 import androidx.paging.insertSeparators
 import androidx.paging.map
 import com.moalfarras.moplayer.core.Adaptive
+import com.moalfarras.moplayer.data.network.WebApiEndpoint
 import com.moalfarras.moplayer.core.DevicePerformanceInfo
 import com.moalfarras.moplayer.core.DevicePerformanceTier
 import com.moalfarras.moplayer.core.PerformancePolicy
@@ -363,7 +370,7 @@ fun SearchScreen(
                     onClearHistory,
                 )
                 trimmedQuery.isEmpty() -> SearchMessagePanel(Icons.Rounded.TravelExplore, search.emptyTitle, search.emptyBody, highlighted = true)
-                trimmedQuery.length < 2 -> SearchMessagePanel(Icons.Rounded.Search, search.minChars, null, highlighted = false)
+                !SearchText.isSearchable(trimmedQuery) -> SearchMessagePanel(Icons.Rounded.Search, search.minChars, null, highlighted = false)
                 results.itemCount == 0 && results.loadState.refresh is LoadState.NotLoading ->
                     SearchMessagePanel(Icons.Rounded.SearchOff, search.noResults(trimmedQuery), null, highlighted = false)
             }
@@ -446,8 +453,12 @@ private fun SearchHistoryPanel(history: List<String>, onQuery: (String) -> Unit,
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.focusGroup()) {
-                history.take(6).forEach { entry ->
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(4.dp),
+                modifier = Modifier.fillMaxWidth().focusGroup(),
+            ) {
+                items(history.take(6), key = { it }) { entry ->
                     FocusGlow(cornerRadius = 10.dp, onClick = { onQuery(entry) }) {
                         GlassPanel(radius = 10.dp) {
                             Text(
@@ -1211,10 +1222,15 @@ private fun SettingsHeader() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> SettingsChoiceChips(items: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val visuals = LocalMoVisuals.current
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.focusGroup()) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().focusGroup(),
+    ) {
         items.forEach { (value, label) ->
             val isSelected = selected == value
             FocusGlow(cornerRadius = 10.dp, onClick = { onSelect(value) }) {
@@ -2009,6 +2025,7 @@ private fun AboutCard(isTv: Boolean = false) {
     val context = LocalContext.current
     val device = remember { Adaptive.performanceInfo(context) }
     var showLicenses by remember { mutableStateOf(false) }
+    val displayHost = remember { WebApiEndpoint.displayHost() }
     SettingsGroup(isTv) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Image(
@@ -2018,7 +2035,7 @@ private fun AboutCard(isTv: Boolean = false) {
             )
             Column {
                 Text("MoPlayer Pro", color = Color.White, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold))
-                Text("www.moalfarras.de".ltr(), color = visuals.accent, fontSize = 14.sp)
+                Text(displayHost.ltr(), color = visuals.accent, fontSize = 14.sp)
             }
         }
         Text(s.aboutBody, color = Color(0xCCE3BC78), fontSize = 14.sp, lineHeight = 20.sp)
@@ -2027,7 +2044,7 @@ private fun AboutCard(isTv: Boolean = false) {
         DiagnosticsRow(s.aboutVersion, "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         DiagnosticsRow(u.aboutDeviceProfile, deviceProfileLine(device.tier.label(strings), device.totalRamMb, device.displayQualityLabel, u), ltrValue = false)
         DiagnosticsRow(u.aboutSystem, androidVersionLine(u), ltrValue = false)
-        DiagnosticsRow(s.aboutSupport, "www.moalfarras.de")
+        DiagnosticsRow(s.aboutSupport, displayHost)
         SettingsButton(
             u.aboutLicenses,
             Modifier.fillMaxWidth(),

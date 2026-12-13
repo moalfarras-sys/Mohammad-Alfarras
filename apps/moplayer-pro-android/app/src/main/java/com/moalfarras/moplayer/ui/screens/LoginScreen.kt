@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -1772,11 +1773,12 @@ private fun CompactModeButton(text: String, selected: Boolean, modifier: Modifie
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.height(48.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = if (selected) visuals.accent.copy(alpha = 0.18f) else Color.Transparent,
             contentColor = if (selected) visuals.accent else Color.White,
         ),
-    ) { Text(text) }
+    ) { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 }
 
 @Composable
