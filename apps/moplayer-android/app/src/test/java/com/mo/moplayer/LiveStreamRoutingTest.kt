@@ -1,6 +1,7 @@
 package com.mo.moplayer
 
 import com.mo.moplayer.ui.player.engine.LiveStreamRouting
+import com.mo.moplayer.data.util.MediaSourceFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -68,6 +69,31 @@ class LiveStreamRoutingTest {
             assertEquals(it, LiveStreamRouting.forLibVlc(it, both))
             assertFalse(it, LiveStreamRouting.needsMedia3(it, both))
         }
+    }
+
+    @Test
+    fun fallsBackToHlsOnlyForCompatibleXtreamLiveEndpoints() {
+        val ts = "https://provider.test/live/demo/demo/17.ts?ticket=value"
+        val hls = "https://provider.test/live/demo/demo/17.m3u8?ticket=value"
+        assertEquals(hls, LiveStreamRouting.hlsAfterTransportFailure(ts, both))
+        assertEquals(hls, LiveStreamRouting.hlsAfterTransportFailure(hls, both))
+        assertNull(LiveStreamRouting.hlsAfterTransportFailure(ts, setOf("ts")))
+        assertNull(LiveStreamRouting.hlsAfterTransportFailure(hls, setOf("m3u8")))
+        assertNull(LiveStreamRouting.hlsAfterTransportFailure("https://cdn.test/news.ts", both))
+        assertNull(LiveStreamRouting.hlsAfterTransportFailure("https://provider.test/movie/demo/demo/17.ts", both))
+    }
+
+    @Test
+    fun distinguishesProviderPlaylistsFromAdaptiveAndTransportStreams() {
+        assertFalse(MediaSourceFormat.isHlsManifest("#EXTM3U\n#EXTINF:-1,News\nhttps://media.test/live.ts"))
+        assertTrue(MediaSourceFormat.isHlsManifest("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=400000\nstream.m3u8"))
+        val signed = "https://media.test/manifest?ticket=a%2Bb"
+        val marked = MediaSourceFormat.markHlsUrl(signed)
+        assertEquals(signed, marked.substringBefore('#'))
+        assertTrue(LiveStreamRouting.needsMedia3(marked, both))
+        assertEquals(MediaSourceFormat.DASH, MediaSourceFormat.detect("https://media.test/live.MPD?key=x"))
+        assertEquals(MediaSourceFormat.MPEG_TS, MediaSourceFormat.detect("https://media.test/watch.m2ts?key=x"))
+        assertEquals(MediaSourceFormat.UNKNOWN, MediaSourceFormat.detect("https://media.test/get.php?type=m3u_plus"))
     }
 
     @Test

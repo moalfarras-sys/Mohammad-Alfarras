@@ -13,10 +13,10 @@ import com.mo.moplayer.data.repository.UnifiedContentType
 import com.mo.moplayer.data.repository.UnifiedSearchFilters
 import com.mo.moplayer.util.SearchHistoryManager
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -42,46 +42,49 @@ class SearchViewModel @Inject constructor(
     private val _resultsCount = MutableLiveData(0)
     val resultsCount: LiveData<Int> = _resultsCount
 
+    private val _recentSearches = MutableLiveData<List<String>>(emptyList())
+    val recentSearches: LiveData<List<String>> = _recentSearches
+
     private var searchJob: Job? = null
-    private var serverId: Long = 0
 
     init {
-        loadServerId()
-    }
-
-    private fun loadServerId() {
-        viewModelScope.launch(Dispatchers.IO) {
-            searchHistoryManager.prewarm()
-            repository.getActiveServer().first()?.let { server ->
-                serverId = server.id
-            }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { searchHistoryManager.prewarm() }
+            publishRecentSearches()
         }
     }
 
     fun search(query: String) {
+        if (_searchQuery.value == query) return
         _searchQuery.value = query
-        
-        // Cancel previous search
         searchJob?.cancel()
-        
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             _resultsCount.value = 0
+            _isLoading.value = false
             return
         }
-        
-        // Debounce search
+
         searchJob = viewModelScope.launch {
-            delay(250) // Wait for user to stop typing
+            delay(180)
             performSearch(query)
         }
     }
 
     fun commitSearch(query: String) {
         val trimmed = query.trim()
-        if (trimmed.length >= 2) {
-            searchHistoryManager.addToHistory(trimmed)
-        }
+        if (trimmed.length < 2) return
+        searchHistoryManager.addToHistory(trimmed)
+        publishRecentSearches()
+    }
+
+    fun clearHistory() {
+        searchHistoryManager.clearHistory()
+        publishRecentSearches()
+    }
+
+    private fun publishRecentSearches() {
+        _recentSearches.value = searchHistoryManager.getCachedHistoryOrEmpty().take(8)
     }
 
     private suspend fun performSearch(query: String) {
@@ -90,10 +93,6 @@ class SearchViewModel @Inject constructor(
 
         try {
             val sortedResults = withContext(Dispatchers.IO) {
-                val activeServerId = serverId.takeIf { it > 0L }
-                    ?: repository.getActiveServerSync()?.id?.also { serverId = it }
-                    ?: return@withContext emptyList()
-
                 val cleanQuery = query.trim()
                 val filters = UnifiedSearchFilters(
                     includeLive = filter == SearchFilter.ALL || filter == SearchFilter.CHANNELS,
@@ -129,7 +128,8 @@ class SearchViewModel @Inject constructor(
                         }
                     }
                 } else {
-                    // Fallback to bounded LIKE queries for mid-word substrings (e.g., "flix").
+                    // A first sync can have records in Room before its search index is ready.
+                    val activeServerId = repository.getActiveServerSync()?.id ?: return@withContext emptyList()
                     val fallback = mutableListOf<SearchResult>()
                     val perTypeLimit = 50
                     if (filters.includeLive) {
@@ -170,6 +170,8 @@ class SearchViewModel @Inject constructor(
 
             _searchResults.value = sortedResults
             _resultsCount.value = sortedResults.size
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _searchResults.value = emptyList()
             _resultsCount.value = 0
@@ -178,10 +180,8 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    /** Most recent first, as stored by [SearchHistoryManager]; shown while the query is empty. */
-    fun recentSearches(limit: Int = 8): List<String> = searchHistoryManager.getCachedHistoryOrEmpty().take(limit)
-
     fun setFilter(filter: SearchFilter) {
+        if (_selectedFilter.value == filter) return
         _selectedFilter.value = filter
         // Re-run search with new filter
         _searchQuery.value?.let { query ->

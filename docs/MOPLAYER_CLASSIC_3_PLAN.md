@@ -6,15 +6,82 @@ out of scope here. Read `apps/moplayer-android/AGENTS.md` before editing; it hol
 binding engineering rules. This file is the product plan: where 3.0 stands, what is next,
 and how to verify it.
 
-Last updated: 2026-12-08. **Classic 3.0.0 / code 34 is the public sideload release**: GitHub
-release `moplayer-android-3.0.0`, Supabase rows `moplayer-3.0.0` (migration
-`supabase/migrations/20261206120000_moplayer_classic_300_release.sql`), website fallback in
-`packages/shared/src/app-releases.ts`. It was not uploaded to Google Play. Old branches are
-kept as `archive/*` tags; start new work from `main` and bump `versionCode` past 34.
+Last updated: 2026-12-13. **Classic 3.1.0 / code 38 is the published sideload release**.
+The previous 3.0.0 / code 34 release remains available in the GitHub release history.
 
-**3.1.0 / code 38 is the latest development build on branch `fix/classic-3.0.1-live-perf`**
-(PR #95, not yet released). It fixes the field reports "Live does not play, the app freezes, it is
-slow", and adds new looks and the living screensaver:
+**Classic 3.1.6 / code 46 is the local development candidate** on
+`fix/classic-3.0.1-live-perf`. The [Live TV roadmap](MOPLAYER_CLASSIC_LIVE_ROADMAP.md)
+covers large Xtream imports, channel-list return, playback tests and the next design stages.
+
+On the Android 11 ARMv7 TCL, the in-place 3.1.2 update kept the existing library.
+The saved source produced advancing Live TV frames. A read-only sample during
+the owner's use of build 42 reported 40 ms median and 93 ms p90 for Home, and
+31 ms median and 69 ms p90 for Movies. Use an identical remote sequence for
+the next physical comparison. [Android rendering diagnostics](https://developer.android.com/tools/dumpsys)
+
+The physical TCL reproduced focus leaving Movies for categories by Down press
+8 in build 42 and by press 12 in builds 43 and 44. Small-catalogue emulator
+tests passed while the TCL still reproduced the escape near the first 50-item
+paging boundary. Build 45 kept focus out of categories, but the physical test
+observed focus move to the header's Back button by press 16. Build 46 observes
+focus changes during Down navigation and returns any off-grid focus to the
+last poster, including after layout. Another key or a touch restores normal
+access to the category rail. The regression covers 97 titles per library in
+both layout directions and explicitly checks recovery from a header focus change.
+
+On low-tier devices, focus indicators update immediately, the library skips the
+extra full-window backdrop, and the Live browser opens and closes without large
+panel animations. Library previews wait briefly for focus to settle during
+rapid movement. Full-screen Live loads at most 41 neighboring channel rows
+per tune and cancels older channel and guide lookups during rapid zapping.
+SQLite returned 41 rows around a late channel in a 13,500-channel catalogue on
+the development host.
+
+Build 43 rendered advancing video on the TCL for all 15 local fixtures, including
+HLS with TS and fMP4, raw MPEG-TS, DASH, RTSP, RTMP, AVC in MP4 and MKV, VP9 and AV1
+in WebM, MOV, AVI, FLV, HEVC with AC-3, and a 3840 × 2160 HEVC Main 10 file.
+
+The signed build 46 upgraded the TCL in place. All 24 Down presses in the physical
+Movies grid stayed on posters. The physical Series follow-up lost its UIAutomator
+trace before completion. A film and a series episode from the saved source
+rendered advancing video. Live switched channels and Back restored the guide
+row; the sustained run lost its advancing surface after six samples. The seven
+transport and 4K samples on build 46 rendered advancing video. These results
+qualify the Movies focus fix and individual playback paths. Repeat the longer
+Live soak and Series navigation before treating the whole candidate as stable.
+
+Classic 3.1.2 puts transport controls at the center of the video, keeps audio and captions
+one press away, and moves picture sizing, speed and the external player under playback
+settings. Live playback also exposes the channel drawer. The selected engine and the
+running video dimensions are visible while playing. Media3 exposes Automatic and
+resolution caps when the source provides supported adaptive variants. Apply a cap
+within that source and clear it when switching to a different stream. A quality change
+reopens playback at the current VOD position or the default live offset. Reset the
+decoder before reopening to clear buffered frames and the previous output size.
+
+The Android TV playback guidance informs D-pad navigation, [Channels](https://getchannels.com/docs/apps/remote-control/general/)
+informs the live channel shortcut, and [VLC](https://docs.videolan.me/vlc-user/android/3.X/en/video/video_player.html)
+informs the separation between picture size and tracks. The quality control is bounded
+by the variants the source supplies. [Android TV playback](https://developer.android.com/training/tv/playback/controls),
+[Media3 track selection](https://developer.android.com/media/media3/exoplayer/track-selection),
+[Plex playback quality](https://support.plex.tv/articles/settings-android-tv/)
+
+The visual regression used an HLS playlist with 480 × 270 and 1280 × 720 renditions
+on the Android 16 TV and phone emulators. It observed 720p, applied the 270p cap,
+then restored 720p with Automatic. It checked the VOD position after the change,
+verified that focus returned through both settings levels, and captured the player
+in Arabic on TV and in English on the phone. The Arabic quality check also passed
+with a 1280 × 720 landscape phone viewport.
+
+Both Android 16 emulators installed the signed ARM64 upgrade in place and rendered
+advancing HLS video. The signed TV player switched a moving HLS window from 720p
+to 270p and back to 720p using the remote. The signed phone opened the settings
+sheet by touch. The debug login tests imported 13,500 channels, 70,000 films and
+42,000 series per emulator, then opened a channel and returned to the tuned row.
+The transport and search suite passed on both emulators. Play and sideload passed
+138 unit tests per flavor and both debug Lint checks.
+
+Classic 3.1.0 introduced the following Live performance and appearance work.
 
 - Live crash: upstream LibVLC 3.6+ is built with assertions, and
   `demux/adaptive/playlist/SegmentList.cpp` `assert(duration)` aborts the whole app when a

@@ -59,7 +59,6 @@ class SearchActivity : BaseTvActivity() {
                 binding.etSearch.setText(spokenText)
                 binding.etSearch.setSelection(spokenText.length)
                 viewModel.commitSearch(spokenText)
-                viewModel.search(spokenText)
             }
         }
     }
@@ -75,7 +74,8 @@ class SearchActivity : BaseTvActivity() {
         setupFilters()
         setupResultsGrid()
         observeViewModel()
-        if (binding.etSearch.text.isNullOrBlank()) showIdleState()
+        val previousQuery = viewModel.searchQuery.value.orEmpty()
+        if (previousQuery.isBlank()) showIdleState() else binding.etSearch.setText(previousQuery)
 
         binding.animatedBackground.pauseAnimation()
         binding.root.postDelayed({ binding.animatedBackground.resumeAnimation() }, 220L)
@@ -98,7 +98,6 @@ class SearchActivity : BaseTvActivity() {
             if (!query.isNullOrBlank()) {
                 binding.etSearch.setText(query)
                 viewModel.commitSearch(query)
-                viewModel.search(query)
             }
         }
     }
@@ -132,6 +131,10 @@ class SearchActivity : BaseTvActivity() {
         binding.btnClearSearch.setOnClickListener {
             binding.etSearch.setText("")
             binding.etSearch.requestFocus()
+        }
+        binding.btnClearSearchHistory.setOnClickListener {
+            binding.etSearch.requestFocus()
+            viewModel.clearHistory()
         }
 
         // Text watcher for real-time search
@@ -213,7 +216,7 @@ class SearchActivity : BaseTvActivity() {
         }
 
         // Initial selection
-        selectFilter(SearchViewModel.SearchFilter.ALL)
+        selectFilter(viewModel.selectedFilter.value ?: SearchViewModel.SearchFilter.ALL)
     }
 
     private fun selectFilter(filter: SearchViewModel.SearchFilter) {
@@ -323,14 +326,17 @@ class SearchActivity : BaseTvActivity() {
         binding.emptyState.isVisible = true
         binding.tvEmptyTitle.text = getString(R.string.search_empty_title)
         binding.tvEmptySubtitle.text = getString(R.string.search_empty_subtitle)
-        bindRecentSearches(viewModel.recentSearches())
+        bindRecentSearches(viewModel.recentSearches.value.orEmpty())
     }
 
     private fun bindRecentSearches(queries: List<String>) {
         val container = binding.recentSearchesContainer
         container.removeAllViews()
         val visible = queries.isNotEmpty()
-        binding.tvRecentTitle.isVisible = visible
+        binding.recentSearchesHeader.isVisible = visible
+        binding.btnClearSearchHistory.background = com.mo.moplayer.util.FocusStyleHelper.createChipBackground(
+            this, themeManager.currentAccentColor.value, themeManager.appearance.value
+        )
         binding.recentSearchesScroll.isVisible = visible
         if (!visible) return
         val dp = resources.displayMetrics.density
@@ -355,7 +361,6 @@ class SearchActivity : BaseTvActivity() {
                 setOnClickListener {
                     binding.etSearch.setText(query)
                     binding.etSearch.setSelection(query.length)
-                    viewModel.search(query)
                     viewModel.commitSearch(query)
                 }
             })
@@ -363,6 +368,9 @@ class SearchActivity : BaseTvActivity() {
     }
 
     private fun observeViewModel() {
+        viewModel.recentSearches.observe(this) { queries ->
+            if (viewModel.searchQuery.value.isNullOrBlank()) bindRecentSearches(queries)
+        }
         viewModel.searchResults.observe(this) { results ->
             searchAdapter.submitList(results)
 
@@ -393,6 +401,7 @@ class SearchActivity : BaseTvActivity() {
     }
 
     private fun handleResultClick(result: SearchViewModel.SearchResult) {
+        viewModel.commitSearch(viewModel.searchQuery.value.orEmpty())
         when (result) {
             is SearchViewModel.SearchResult.Channel -> {
                 val intent = Intent(this, LiveTvActivity::class.java).apply {

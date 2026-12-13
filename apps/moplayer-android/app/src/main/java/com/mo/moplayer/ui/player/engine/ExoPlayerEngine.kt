@@ -17,9 +17,11 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.rtsp.RtspMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
 import com.mo.moplayer.R
+import com.mo.moplayer.data.util.MediaSourceFormat
 import com.mo.moplayer.util.DevicePerformance
 import com.mo.moplayer.util.DisplayScale
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +85,48 @@ class ExoPlayerEngine(
     private var attachedView: View? = null
     private var released = false
     private var behindLiveWindowRetries = 0
+    private var rtspTcpRetried = false
+    private var videoSourceUrl: String? = null
+
+    data class VideoResolution(val width: Int, val height: Int)
+
+    var videoQualityLimit: VideoResolution? = null
+        private set
+
+    val availableVideoResolutions: List<VideoResolution>
+        get() = exoPlayer.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO && it.isSelected && it.isAdaptiveSupported }
+            .flatMap { group ->
+                (0 until group.length).mapNotNull { index ->
+                    val format = group.getTrackFormat(index)
+                    if (group.isTrackSupported(index) && format.width > 0 && format.height > 0) {
+                        VideoResolution(format.width, format.height)
+                    } else null
+                }
+            }.distinct().sortedWith(compareByDescending<VideoResolution> { it.height }.thenByDescending { it.width })
+
+    fun applyVideoQualityLimit(limit: VideoResolution?) {
+        if (videoQualityLimit == limit) return
+        val mediaItem = exoPlayer.currentMediaItem ?: return
+        val position = if (exoPlayer.isCurrentMediaItemDynamic) C.TIME_UNSET else exoPlayer.currentPosition
+        // Release queued frames and the previous decoder configuration before reopening.
+        // Replacing an item alone can reuse a decoder still configured for the old size.
+        exoPlayer.stop()
+        updateVideoQualityLimit(limit)
+        exoPlayer.setMediaItem(mediaItem, position)
+        exoPlayer.prepare()
+    }
+
+    private fun updateVideoQualityLimit(limit: VideoResolution?) {
+        if (videoQualityLimit == limit) return
+        videoQualityLimit = limit
+        trackSelector.setParameters(
+            trackSelector.buildUponParameters().setMaxVideoSize(
+                limit?.width ?: Int.MAX_VALUE,
+                limit?.height ?: Int.MAX_VALUE
+            )
+        )
+    }
 
     private companion object {
         const val MAX_BEHIND_LIVE_WINDOW_RETRIES = 2
@@ -107,7 +151,7 @@ class ExoPlayerEngine(
         return lower.startsWith("http://") ||
             lower.startsWith("https://") ||
             lower.startsWith("rtsp://") ||
-            lower.startsWith("file:")
+            lower.startsWith("file:") || lower.startsWith("content:")
     }
 
     override fun attachView(view: View) {
@@ -126,16 +170,20 @@ class ExoPlayerEngine(
     }
 
     override fun play(url: String, title: String, startPositionMs: Long) {
+        if (videoSourceUrl != url) {
+            videoSourceUrl = url
+            updateVideoQualityLimit(null)
+        }
         behindLiveWindowRetries = 0
-        val lower = url.lowercase()
+        rtspTcpRetried = false
         val builder = MediaItem.Builder().setUri(url)
-        when {
-            lower.contains(".m3u8") || lower.contains("type=m3u") -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
-            lower.contains(".mpd") -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
-            lower.contains(".ism") || (lower.contains("manifest") && lower.contains("smooth")) ->
-                builder.setMimeType(MimeTypes.APPLICATION_SS)
-            lower.startsWith("rtsp://") -> builder.setMimeType(MimeTypes.APPLICATION_RTSP)
-            lower.endsWith(".ts") || lower.contains("output=ts") -> builder.setMimeType(MimeTypes.VIDEO_MP2T)
+        when (MediaSourceFormat.detect(url)) {
+            MediaSourceFormat.HLS -> builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            MediaSourceFormat.DASH -> builder.setMimeType(MimeTypes.APPLICATION_MPD)
+            MediaSourceFormat.SMOOTH_STREAMING -> builder.setMimeType(MimeTypes.APPLICATION_SS)
+            MediaSourceFormat.RTSP -> builder.setMimeType(MimeTypes.APPLICATION_RTSP)
+            MediaSourceFormat.MPEG_TS -> builder.setMimeType(MimeTypes.VIDEO_MP2T)
+            else -> Unit
         }
         if (isLive) {
             builder.setLiveConfiguration(
@@ -254,7 +302,9 @@ class ExoPlayerEngine(
             if (group.type == trackType) {
                 for (i in 0 until group.length) {
                     val format = group.getTrackFormat(i)
-                    list.add(PlayerEngine.TrackInfo(index, trackLabel(format, trackType, index + 1), format.language))
+                    list.add(PlayerEngine.TrackInfo(
+                        index, trackLabel(format, trackType, index + 1), format.language, group.isTrackSelected(i)
+                    ))
                     index++
                 }
             }
@@ -321,6 +371,17 @@ class ExoPlayerEngine(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val mediaItem = exoPlayer.currentMediaItem
+            if (!rtspTcpRetried && mediaItem?.localConfiguration?.mimeType == MimeTypes.APPLICATION_RTSP &&
+                error.cause is RtspMediaSource.RtspUdpUnsupportedTransportException
+            ) {
+                // Some TCP-only servers reject SETUP on both tracks before Media3 switches transports.
+                rtspTcpRetried = true
+                val source = RtspMediaSource.Factory().setForceUseRtpTcp(true).createMediaSource(mediaItem)
+                exoPlayer.setMediaSource(source, exoPlayer.currentPosition.coerceAtLeast(0))
+                exoPlayer.prepare()
+                return
+            }
             if (isLive &&
                 error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW &&
                 behindLiveWindowRetries < MAX_BEHIND_LIVE_WINDOW_RETRIES

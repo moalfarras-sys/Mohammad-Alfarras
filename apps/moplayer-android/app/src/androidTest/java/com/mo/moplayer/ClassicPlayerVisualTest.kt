@@ -1,7 +1,10 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.mo.moplayer
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
@@ -14,6 +17,8 @@ import com.mo.moplayer.data.local.MoPlayerDatabase
 import com.mo.moplayer.data.local.entity.EpgEntity
 import com.mo.moplayer.data.repository.IptvRepository
 import com.mo.moplayer.ui.player.PlayerActivity
+import com.mo.moplayer.ui.player.engine.ExoPlayerEngine
+import com.mo.moplayer.ui.player.engine.PlayerEngineManager
 import com.mo.moplayer.util.DisplayScale
 import com.mo.moplayer.util.PlayerPreferences
 import kotlinx.coroutines.runBlocking
@@ -34,6 +39,106 @@ class ClassicPlayerVisualTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val args = InstrumentationRegistry.getArguments()
+
+    @Test fun adaptiveQualityUsesSourceVariantsAndReturnsFocusToTheDock() {
+        val port = args.getString("adaptivePort") ?: run {
+            assumeTrue("Set adaptivePort to a multi-resolution HLS fixture", false)
+            return
+        }
+        val preferences = PlayerPreferences(context)
+        val previousEngine = runBlocking { preferences.getPlayerType() }
+        val previousLanguage = DisplayScale.language(context)
+        val language = args.getString("language") ?: "en"
+        DisplayScale.setLanguage(context, language)
+        instrumentation.setInTouchMode(false)
+        try {
+            runBlocking { preferences.setPlayerType(PlayerPreferences.PLAYER_INTERNAL_EXOPLAYER) }
+            val intent = Intent(context, PlayerActivity::class.java)
+                .putExtra(PlayerActivity.EXTRA_STREAM_URL, "http://127.0.0.1:$port/player-quality/master.m3u8")
+                .putExtra(PlayerActivity.EXTRA_TITLE, "Quality fixture")
+                .putExtra(PlayerActivity.EXTRA_TYPE, "MOVIE")
+                .putExtra(PlayerActivity.EXTRA_CONTENT_ID, "classic-visual-quality")
+                .putExtra(PlayerActivity.EXTRA_START_FROM_BEGINNING, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            ActivityScenario.launch<PlayerActivity>(intent).use { scenario ->
+                waitForVideo(scenario)
+                awaitResolution(scenario, 720)
+                revealControls(scenario)
+                scenario.onActivity { activity ->
+                    val play = activity.findViewById<View>(R.id.btnPlayPause)
+                    val dock = activity.findViewById<View>(R.id.bottomControlsBar)
+                    val playBounds = Rect().also { play.getGlobalVisibleRect(it) }
+                    val dockBounds = Rect().also { dock.getGlobalVisibleRect(it) }
+                    assertTrue("Play stays centered in the dock", kotlin.math.abs(playBounds.centerX() - dockBounds.centerX()) <= 2)
+                    assertEquals(R.id.btnPlayPause, activity.currentFocus?.id)
+                }
+                ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+                ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_RIGHT)
+                scenario.onActivity { assertEquals(R.id.btnPlayerOptions, it.currentFocus?.id) }
+                ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
+                capture("$language-playback-settings", 400)
+                scenario.onActivity { activity ->
+                    assertEquals(activity.getString(R.string.player_playback_settings),
+                        activity.findViewById<TextView>(R.id.tvOptionSheetTitle).text.toString())
+                }
+                ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
+                capture("$language-video-quality", 400)
+                var previousPosition = 0L
+                scenario.onActivity { activity ->
+                    val content = activity.findViewById<android.view.ViewGroup>(R.id.optionSheetContent)
+                    assertEquals(3, content.childCount)
+                    val lower = (0 until content.childCount).map { content.getChildAt(it) as TextView }
+                        .single { it.text == activity.getString(R.string.player_quality_up_to, "\u2066480 × 270\u2069") }
+                    previousPosition = activeExoEngine(activity).currentPositionMs
+                    lower.performClick()
+                    assertEquals(270, activeExoEngine(activity).videoQualityLimit?.height)
+                    assertEquals(content.getChildAt(0), activity.currentFocus)
+                }
+                awaitResolution(scenario, 270)
+                scenario.onActivity { activity ->
+                    val engine = activeExoEngine(activity)
+                    assertTrue("Quality change preserves the current VOD position", engine.currentPositionMs >= previousPosition - 500)
+                    assertTrue("Quality change preserves playback intent", engine.playWhenReady)
+                }
+                ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
+                scenario.onActivity { activity ->
+                    val engine = activeExoEngine(activity)
+                    val content = activity.findViewById<android.view.ViewGroup>(R.id.optionSheetContent)
+                    content.getChildAt(0).performClick()
+                    assertEquals(null, engine.videoQualityLimit)
+                }
+                awaitResolution(scenario, 720)
+                ClassicRemoteInput.press(KeyEvent.KEYCODE_BACK)
+                scenario.onActivity { assertEquals(R.id.btnPlayerOptions, it.currentFocus?.id) }
+            }
+        } finally {
+            runBlocking {
+                preferences.setPlayerType(previousEngine)
+                val repo = (context.applicationContext as MoPlayerApp).iptvRepository
+                val field = IptvRepository::class.java.getDeclaredField("database").apply { isAccessible = true }
+                (field.get(repo) as MoPlayerDatabase).watchHistoryDao().deleteByContentId("classic-visual-quality")
+            }
+            DisplayScale.setLanguage(context, previousLanguage)
+        }
+    }
+
+    private fun activeExoEngine(activity: PlayerActivity): ExoPlayerEngine {
+        val field = PlayerActivity::class.java.getDeclaredField("engineManager").apply { isAccessible = true }
+        return (field.get(activity) as PlayerEngineManager).engine as ExoPlayerEngine
+    }
+
+    private fun awaitResolution(scenario: ActivityScenario<PlayerActivity>, height: Int) {
+        val deadline = SystemClock.uptimeMillis() + 18_000L
+        var observed = ""
+        while (SystemClock.uptimeMillis() < deadline) {
+            scenario.onActivity { activity ->
+                observed = activity.findViewById<TextView>(R.id.btnEngineBadge).text.toString()
+            }
+            if (observed.endsWith(" ${height}p")) return
+            SystemClock.sleep(120)
+        }
+        assertTrue("Expected ${height}p during playback, found $observed", observed.endsWith(" ${height}p"))
+    }
 
     @Test fun playerChromeOverVideoForMovieLiveAndError() {
         val source = File("/data/local/tmp/classic-player-fixture.mp4")

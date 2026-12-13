@@ -24,6 +24,7 @@ import com.mo.moplayer.util.ContentSnapshot
 import com.mo.moplayer.util.SyncEventBus
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
@@ -98,19 +99,19 @@ class ServerSyncWorker @AssistedInject constructor(
         /**
          * Run sync immediately (one-time)
          */
-        fun syncNow(context: Context, force: Boolean = false) {
+        fun syncNow(context: Context, force: Boolean = false, serverId: Long? = null) {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
             
             val syncRequest = OneTimeWorkRequestBuilder<ServerSyncWorker>()
                 .setConstraints(constraints)
-                .setInputData(androidx.work.workDataOf(KEY_FORCE to force))
+                .setInputData(workDataOf(KEY_FORCE to force, KEY_SERVER_ID to (serverId ?: 0L)))
                 .build()
             
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(
-                    "server_sync_now",
+                    if (serverId == null) "server_sync_now" else "server_sync_now_$serverId",
                     ExistingWorkPolicy.KEEP,
                     syncRequest
                 )
@@ -122,6 +123,7 @@ class ServerSyncWorker @AssistedInject constructor(
          */
         /** Input flag: sync even if the content is still fresh (e.g. after an app update). */
         const val KEY_FORCE = "force"
+        private const val KEY_SERVER_ID = "server_id"
 
         fun updateInterval(context: Context, intervalMinutes: Long) {
             schedule(context, intervalMinutes)
@@ -138,6 +140,9 @@ class ServerSyncWorker @AssistedInject constructor(
                 Log.d(TAG, "No active server, skipping sync")
                 return Result.success()
             }
+
+            val requestedServerId = inputData.getLong(KEY_SERVER_ID, 0)
+            if (requestedServerId != 0L && requestedServerId != server.id) return Result.success()
 
             // M3U playlists are local-only; Xtream API sync doesn't apply.
             if (!server.serverType.equals("xtream", ignoreCase = true) || server.serverUrl.isBlank()) {
@@ -165,7 +170,7 @@ class ServerSyncWorker @AssistedInject constructor(
             Log.d(TAG, "Snapshot before sync: channels=${snapshotBefore.channelsCount}, movies=${snapshotBefore.moviesCount}, series=${snapshotBefore.seriesCount}")
             
             // Run unified sync contract (FULL includes categories/channels/movies/series/EPG).
-            when (val sync = repository.syncActiveServer(com.mo.moplayer.data.repository.SyncMode.FULL)) {
+            when (val sync = repository.syncActiveServer(com.mo.moplayer.data.repository.SyncMode.FULL, expectedServerId = server.id)) {
                 is com.mo.moplayer.util.Resource.Success -> {
                     Log.d(TAG, "Unified sync completed for server: ${server.name}")
                 }
@@ -176,6 +181,7 @@ class ServerSyncWorker @AssistedInject constructor(
             }
             
             // Get snapshot AFTER syncing
+            if (repository.getActiveServerSync()?.id != server.id) return Result.success()
             val snapshotAfter = repository.getContentSnapshot(server.id)
             Log.d(TAG, "Snapshot after sync: channels=${snapshotAfter.channelsCount}, movies=${snapshotAfter.moviesCount}, series=${snapshotAfter.seriesCount}")
             
@@ -201,6 +207,8 @@ class ServerSyncWorker @AssistedInject constructor(
             Log.d(TAG, "Server sync completed successfully")
             Result.success()
             
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Server sync failed: ${e.message}")
             

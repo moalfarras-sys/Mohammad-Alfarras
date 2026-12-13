@@ -60,43 +60,6 @@ interface XtreamApi {
         @Query("action") action: String = "get_series_categories"
     ): Response<List<CategoryDto>>
     
-    /**
-     * Get Live Streams
-     * Optional: category_id to filter by category
-     */
-    @GET
-    suspend fun getLiveStreams(
-        @Url url: String,
-        @Query("username") username: String,
-        @Query("password") password: String,
-        @Query("action") action: String = "get_live_streams",
-        @Query("category_id") categoryId: String? = null
-    ): Response<List<LiveStreamDto>>
-    
-    /**
-     * Get VOD (Movie) Streams
-     */
-    @GET
-    suspend fun getVodStreams(
-        @Url url: String,
-        @Query("username") username: String,
-        @Query("password") password: String,
-        @Query("action") action: String = "get_vod_streams",
-        @Query("category_id") categoryId: String? = null
-    ): Response<List<VodStreamDto>>
-    
-    /**
-     * Get Series List
-     */
-    @GET
-    suspend fun getSeries(
-        @Url url: String,
-        @Query("username") username: String,
-        @Query("password") password: String,
-        @Query("action") action: String = "get_series",
-        @Query("category_id") categoryId: String? = null
-    ): Response<List<SeriesDto>>
-
     @Streaming
     @GET
     suspend fun getLiveStreamsRaw(

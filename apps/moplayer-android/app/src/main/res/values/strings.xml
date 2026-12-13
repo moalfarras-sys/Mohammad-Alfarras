@@ -141,7 +141,10 @@
     <string name="live_tv_categories">Categories</string>
     <string name="live_tv_press_ok">Press OK for channels</string>
     <string name="live_tv_hint">Press OK to open the channel browser, use Up and Down to zap channels, and Back to return.</string>
-    <string name="channel_count_format">%d channels</string>
+    <plurals name="live_channel_count">
+        <item quantity="one">%d channel</item>
+        <item quantity="other">%d channels</item>
+    </plurals>
     <string name="preview">Preview</string>
     <string name="now_playing">Now Playing</string>
     <string name="next_program">Next</string>
@@ -988,12 +991,19 @@
     <string name="live_tv_action_guide">TV Guide</string>
     <string name="live_tv_action_catchup">Catch-up (%1$dd)</string>
     <string name="live_tv_action_options">Options</string>
-    <string name="live_tv_stream_ready">OK to watch · Hold OK for options</string>
     <string name="live_tv_catchup_supported">Catch-up TV · %1$d days</string>
     <string name="live_tv_archive_unavailable">No catch-up archive for this channel</string>
 
     <!-- Player & Surface Enhancements -->
     <string name="player_engine_switch">Playback Engine</string>
+    <string name="player_engine_badge_description">Playback engine, %1$s</string>
+    <string name="player_playback_settings">Playback settings</string>
+    <string name="player_picture_size">Picture size</string>
+    <string name="player_quality_now">Playing at %1$s</string>
+    <string name="player_quality_source">Source quality</string>
+    <string name="player_quality_unavailable">No video details available</string>
+    <string name="player_quality_auto">Automatic</string>
+    <string name="player_quality_up_to">Up to %1$s</string>
     <string name="player_engine_media3">Media3 (ExoPlayer)</string>
     <string name="player_engine_vlc">LibVLC (Fallback / Broad Codecs)</string>
     <string name="player_engine_media3_short">Media3</string>
@@ -1012,7 +1022,7 @@
     <string name="player_play_next">Play Next</string>
     <string name="player_dismiss">Dismiss</string>
     <string name="player_starting_in">Starting in %1$ds</string>
-    <string name="player_video_scale_fit">Fit (16:9)</string>
+    <string name="player_video_scale_fit">Fit to screen</string>
     <string name="player_video_scale_fill">Fill Screen</string>
     <string name="player_video_scale_crop">Zoom / Crop</string>
     <string name="player_video_scale_ratio_4_3">4:3 Classic</string>
@@ -1124,6 +1134,8 @@
     <string name="pack_oled">OLED black</string>
     <string name="pack_golden">Golden hour</string>
     <string name="pack_synth">Neon night</string>
+    <string name="search_clear_recent">Clear history</string>
+    <string name="search_loading">Searching</string>
     <string name="search_recent_title">Recent searches</string>
     <string name="source_import_summary">%1$s · %2$d live · %3$d movies · %4$d series</string>
     <string name="transport_play">Play</string>

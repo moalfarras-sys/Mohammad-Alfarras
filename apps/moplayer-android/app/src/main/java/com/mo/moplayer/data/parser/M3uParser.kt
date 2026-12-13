@@ -6,6 +6,7 @@ import com.mo.moplayer.data.local.entity.EpisodeEntity
 import com.mo.moplayer.data.local.entity.MovieEntity
 import com.mo.moplayer.data.local.entity.SeriesEntity
 import com.mo.moplayer.data.util.ImageUrlNormalizer
+import com.mo.moplayer.data.util.MediaSourceFormat
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -324,8 +325,8 @@ class M3uParser {
         val lower = value.lowercase()
         return lower.startsWith("http://") ||
             lower.startsWith("https://") ||
-            lower.startsWith("rtmp://") ||
-            lower.startsWith("rtsp://") ||
+            lower.startsWith("rtmp://") || lower.startsWith("rtmps://") ||
+            lower.startsWith("rtsp://") || lower.startsWith("rtsps://") ||
             lower.startsWith("udp://") ||
             lower.startsWith("rtp://") ||
             lower.startsWith("file://") ||
@@ -339,25 +340,16 @@ class M3uParser {
 
     private fun inferIsLive(url: String, duration: Int): Boolean {
         val lower = url.substringBefore('?').lowercase()
-        val vodExtensions = listOf(".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".webm", ".m4v", ".3gp")
         if (lower.contains("/movie/") || lower.contains("/vod/") || lower.contains("/series/")) {
             return false
         }
-        if (vodExtensions.any { lower.endsWith(it) }) {
-            return false
+        val format = MediaSourceFormat.detect(url)
+        return when {
+            format == MediaSourceFormat.VIDEO_FILE -> false
+            lower.contains("/live/") || format == MediaSourceFormat.MPEG_TS ||
+                format == MediaSourceFormat.RTSP || format == MediaSourceFormat.NATIVE_LIVE -> true
+            else -> duration <= 0
         }
-        if (
-            lower.contains("/live/") ||
-            lower.endsWith(".m3u8") ||
-            lower.endsWith(".ts") ||
-            lower.endsWith(".mpegts") ||
-            lower.startsWith("udp://") ||
-            lower.startsWith("rtp://") ||
-            lower.startsWith("rtmp://")
-        ) {
-            return true
-        }
-        return duration == -1
     }
 
     private fun markStreamSeen(seen: MutableSet<Long>, url: String): Boolean =
