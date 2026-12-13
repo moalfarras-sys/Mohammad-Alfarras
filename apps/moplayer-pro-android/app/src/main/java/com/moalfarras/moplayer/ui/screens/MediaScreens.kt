@@ -2,6 +2,7 @@ package com.moalfarras.moplayer.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,9 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +56,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,7 +71,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -80,6 +89,7 @@ import androidx.paging.compose.itemKey
 import com.moalfarras.moplayer.core.PerformancePolicy
 import com.moalfarras.moplayer.data.repository.cleanPlot
 import com.moalfarras.moplayer.data.repository.cleanRating
+import com.moalfarras.moplayer.data.db.SearchText
 import com.moalfarras.moplayer.domain.model.Category
 import com.moalfarras.moplayer.domain.model.ContentType
 import com.moalfarras.moplayer.domain.model.EpgEntry
@@ -112,6 +122,7 @@ import com.moalfarras.moplayer.ui.i18n.HomeStrings
 import com.moalfarras.moplayer.ui.i18n.LocalStrings
 import com.moalfarras.moplayer.ui.i18n.home
 import com.moalfarras.moplayer.ui.i18n.ltr
+import com.moalfarras.moplayer.ui.i18n.search
 import com.moalfarras.moplayer.ui.theme.LocalMoVisuals
 import com.moalfarras.moplayer.ui.theme.rememberTvScale
 import java.time.Instant
@@ -201,13 +212,25 @@ fun LiveScreen(
                     )
                 }
             } else {
-                Column(
+                // Phones and tablets: groups in a vertical, filterable list beside the channels, as
+                // on TV. A provider's hundreds of groups no longer hide in one horizontal strip.
+                Row(
                     Modifier.fillMaxSize().padding(tv.contentPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    HeaderRow(strings.navLive, Icons.Rounded.LiveTv)
-                    CategoryPills(categories, selectedCategoryId, onCategory, onAllCategories)
-                    PagingChannelList(channels, restoreFocusItem, onFocus, onPlay, onFavorite)
+                    CategoryRail(
+                        strings.navLive,
+                        categories,
+                        selectedCategoryId,
+                        onCategory,
+                        onAllCategories,
+                        Modifier.fillMaxHeight().weight(0.34f),
+                        filterable = true,
+                    )
+                    Column(Modifier.fillMaxHeight().weight(0.66f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LiveListHeader(categoryTitle)
+                        PagingChannelList(channels, restoreFocusItem, onFocus, onPlay, onFavorite)
+                    }
                 }
             }
         }
@@ -309,13 +332,20 @@ fun PosterScreen(
                     PreviewPane(focused ?: firstItem, Modifier.fillMaxHeight().weight(0.26f), live = false, previewEnabled = previewEnabled, performancePolicy = performancePolicy)
                 }
             } else {
-                Column(
+                Row(
                     Modifier.fillMaxSize().padding(tv.contentPadding),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    HeaderRow(title, Icons.Rounded.Tv)
-                    CategoryPills(categories, selectedCategoryId, onCategory, onAllCategories)
-                    PosterGrid(items, restoreFocusItem, onFocus, onPlay, onFavorite, Modifier.fillMaxSize())
+                    CategoryRail(
+                        title,
+                        categories,
+                        selectedCategoryId,
+                        onCategory,
+                        onAllCategories,
+                        Modifier.fillMaxHeight().weight(0.3f),
+                        filterable = true,
+                    )
+                    PosterGrid(items, restoreFocusItem, onFocus, onPlay, onFavorite, Modifier.fillMaxHeight().weight(0.7f))
                 }
             }
         }
@@ -813,16 +843,23 @@ fun CategoryRail(
     onAllCategories: () -> Unit,
     modifier: Modifier,
     requestInitialFocus: Boolean = false,
+    /** Touch layouts: a "find a group" box once there are enough groups to need one. */
+    filterable: Boolean = false,
 ) {
     val tv = rememberTvScale()
     val h = LocalStrings.current.home
     val categoryState = rememberLazyListState()
     val selectedFocus = remember { FocusRequester() }
-    val selectedIndex = remember(categories, selectedCategoryId) {
+    var filter by rememberSaveable { mutableStateOf("") }
+    val showFilter = filterable && categories.size > RAIL_FILTER_MIN_GROUPS
+    val shown = remember(categories, filter, showFilter) {
+        if (showFilter) filterCategories(categories, filter) else categories
+    }
+    val selectedIndex = remember(shown, selectedCategoryId) {
         if (selectedCategoryId.isBlank()) {
             0
         } else {
-            categories.indexOfFirst { it.id == selectedCategoryId }.takeIf { it >= 0 }?.plus(1) ?: 0
+            shown.indexOfFirst { it.id == selectedCategoryId }.takeIf { it >= 0 }?.plus(1) ?: 0
         }
     }
     LaunchedEffect(selectedIndex) {
@@ -844,6 +881,17 @@ fun CategoryRail(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = tv.u(6f), vertical = tv.u(4f)),
             )
+            if (showFilter) {
+                RailFilterField(filter, { filter = it }, h.filterGroups)
+                if (shown.isEmpty()) {
+                    Text(
+                        h.noMatchingGroups,
+                        color = Color.White.copy(alpha = 0.6f),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
+            }
             CompositionLocalProvider(LocalBringIntoViewSpec provides rememberTvBringIntoViewSpec()) {
                 LazyColumn(
                     state = categoryState,
@@ -864,12 +912,12 @@ fun CategoryRail(
                         )
                     }
                     items(
-                        categories.size,
+                        shown.size,
                         // Source-qualified: a merged library can list the same category id for two sources.
-                        key = { categories[it].let { c -> "${c.serverId}:${c.type}:${c.id}" } },
+                        key = { shown[it].let { c -> "${c.serverId}:${c.type}:${c.id}" } },
                         contentType = { "category" },
                     ) { index ->
-                        val cat = categories[index]
+                        val cat = shown[index]
                         CategoryChip(
                             cat.name,
                             selected = selectedCategoryId == cat.id,
@@ -878,38 +926,6 @@ fun CategoryRail(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CategoryPills(
-    categories: List<Category>,
-    selectedCategoryId: String,
-    onCategory: (Category) -> Unit,
-    onAllCategories: () -> Unit,
-) {
-    val h = LocalStrings.current.home
-    val categoryState = rememberLazyListState()
-    val selectedIndex = remember(categories, selectedCategoryId) {
-        if (selectedCategoryId.isBlank()) {
-            0
-        } else {
-            categories.indexOfFirst { it.id == selectedCategoryId }.takeIf { it >= 0 }?.plus(1) ?: 0
-        }
-    }
-    LaunchedEffect(selectedIndex) {
-        categoryState.scrollToItem(selectedIndex)
-    }
-    LazyRow(
-        state = categoryState,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
-        modifier = Modifier.focusGroup(),
-    ) {
-        item { CategoryPill(h.allCategories, selectedCategoryId.isBlank(), onAllCategories) }
-        items(categories, key = { "${it.serverId}:${it.type}:${it.id}" }, contentType = { "category" }) { cat ->
-            CategoryPill(cat.name, selectedCategoryId == cat.id) { onCategory(cat) }
         }
     }
 }
@@ -962,40 +978,60 @@ private fun CategoryChip(name: String, selected: Boolean, focusRequester: FocusR
     }
 }
 
-@Composable
-private fun CategoryPill(name: String, selected: Boolean, onClick: () -> Unit) {
-    val visuals = LocalMoVisuals.current
-    FocusGlow(cornerRadius = 999.dp, onClick = onClick, focusedScale = FocusScale.Chip, glowElevation = 6.dp) {
-        val focused = LocalFocusGlowFocused.current
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(
-                    when {
-                        focused -> Color.White.copy(alpha = 0.94f)
-                        selected -> visuals.accent.copy(alpha = 0.24f)
-                        else -> Color(0x44241914)
-                    },
-                )
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                name,
-                color = when {
-                    focused -> Color(0xFF15110D)
-                    selected -> Color.White
-                    else -> Color(0xCCE3BC78)
-                },
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+private fun mediaKey(item: MediaItem): String = "${item.type}:${item.serverId}:${item.id}"
+
+/** Below this many groups the list is short enough to scan without a filter box. */
+private const val RAIL_FILTER_MIN_GROUPS = 8
+
+/**
+ * Groups whose name contains every typed word, with the same Arabic/Latin folding as search
+ * ("رياضه" finds "رياضة", "BEIN" finds "beIN Sports").
+ */
+internal fun filterCategories(categories: List<Category>, filter: String): List<Category> {
+    val words = SearchText.tokens(SearchText.normalize(filter))
+    if (words.isEmpty()) return categories
+    return categories.filter { category ->
+        val name = SearchText.normalize(category.name)
+        words.all { word -> name.contains(word) }
     }
 }
 
-private fun mediaKey(item: MediaItem): String = "${item.type}:${item.serverId}:${item.id}"
+@Composable
+private fun RailFilterField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    val visuals = LocalMoVisuals.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(Color(0x33000000))
+            .border(1.dp, if (value.isEmpty()) Color.White.copy(alpha = 0.12f) else visuals.accent.copy(alpha = 0.6f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Rounded.Search, null, tint = visuals.accent, modifier = Modifier.size(18.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text(placeholder, color = Color.White.copy(alpha = 0.5f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = MaterialTheme.typography.bodyMedium.fontSize),
+                cursorBrush = SolidColor(visuals.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            FocusGlow(cornerRadius = 999.dp, onClick = { onValueChange("") }) {
+                Icon(Icons.Rounded.Close, LocalStrings.current.search.clearQuery, tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
 
 @Composable
 private fun HeaderRow(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {

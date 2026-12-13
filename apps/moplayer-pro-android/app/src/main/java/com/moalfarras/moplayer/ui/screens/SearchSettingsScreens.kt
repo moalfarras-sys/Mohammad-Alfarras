@@ -4,6 +4,7 @@ import com.moalfarras.moplayer.data.db.SearchText
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import android.net.Uri
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -266,27 +267,25 @@ fun SearchScreen(
         }
     }
 
+    val context = LocalContext.current
     val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spokenText.isNullOrBlank()) {
+            val spokenText = voiceSearchQuery(result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS))
+            if (spokenText != null) {
                 onQuery(spokenText)
                 onCommitSearch(spokenText)
             }
         }
     }
+    // Many TV boxes ship without a speech recognizer: offer the mic only where one can answer.
+    val voiceAvailable = remember(context) { isVoiceSearchAvailable(context) }
+    val arabicUi = strings === ArStrings
     val startVoiceSearch = {
-        runCatching {
-            voiceLauncher.launch(
-                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, search.voicePrompt)
-                    if (strings === ArStrings) putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar")
-                },
-            )
-        }
-        Unit
+        val launched = runCatching { voiceLauncher.launch(voiceSearchIntent(search.voicePrompt, arabicUi)) }.isSuccess
+        if (!launched) Toast.makeText(context, search.voiceUnavailable, Toast.LENGTH_LONG).show()
     }
+    // A landscape phone has ~400dp of height: the field doubles as the title so results keep the room.
+    val compactHeader = !tv.isTv && tv.isLowHeightLandscape
 
     val searchHeroHeight = when {
         tv.isTv -> 220.dp
@@ -324,22 +323,31 @@ fun SearchScreen(
                     start = horizontalPadding,
                     top = tv.contentPadding * 0.8f,
                     end = horizontalPadding,
-                    bottom = if (tv.isTv) TV_SCREEN_BOTTOM else tv.bottomBarHeight + 8.dp,
+                    // The dock is only shown on Home, so phones keep this space for results.
+                    bottom = if (tv.isTv) TV_SCREEN_BOTTOM else tv.contentPadding,
                 ),
-            verticalArrangement = Arrangement.spacedBy(if (tv.isTv) 14.dp else (18 * tv.factor).dp),
+            verticalArrangement = Arrangement.spacedBy(
+                when {
+                    tv.isTv -> 14.dp
+                    compactHeader -> 8.dp
+                    else -> (18 * tv.factor).dp
+                },
+            ),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(
-                    Icons.Rounded.Search,
-                    null,
-                    tint = visuals.accent,
-                    modifier = Modifier.size(if (tv.isTv) 28.dp else ((if (tv.isLowHeightLandscape) 22f else 32f) * tv.factor).dp),
-                )
-                Text(
-                    strings.navSearch,
-                    color = Color.White,
-                    style = if (tv.isTv || tv.isLowHeightLandscape) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayMedium,
-                )
+            if (!compactHeader) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(
+                        Icons.Rounded.Search,
+                        null,
+                        tint = visuals.accent,
+                        modifier = Modifier.size(if (tv.isTv) 28.dp else (32f * tv.factor).dp),
+                    )
+                    Text(
+                        strings.navSearch,
+                        color = Color.White,
+                        style = if (tv.isTv) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayMedium,
+                    )
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -357,7 +365,7 @@ fun SearchScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                if (query.isNotEmpty()) {
+                if (query.isNotBlank()) {
                     FocusGlow(cornerRadius = 999.dp, onClick = {
                         onQuery("")
                         searchField.focus()
@@ -367,14 +375,16 @@ fun SearchScreen(
                         }
                     }
                 }
-                FocusGlow(cornerRadius = 999.dp, onClick = startVoiceSearch) {
-                    Box(
-                        Modifier
-                            .size(48.dp)
-                            .background(visuals.accent.copy(alpha = 0.16f), RoundedCornerShape(999.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.Mic, contentDescription = search.voiceSearch, tint = visuals.accent, modifier = Modifier.size(26.dp))
+                if (voiceAvailable) {
+                    FocusGlow(cornerRadius = 999.dp, onClick = startVoiceSearch) {
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .background(visuals.accent.copy(alpha = 0.16f), RoundedCornerShape(999.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.Mic, contentDescription = search.voiceSearch, tint = visuals.accent, modifier = Modifier.size(26.dp))
+                        }
                     }
                 }
             }
@@ -653,7 +663,8 @@ fun SettingsScreen(
             start = horizontalPadding,
             top = tv.contentPadding,
             end = horizontalPadding,
-            bottom = if (tv.isTv) TV_SCREEN_BOTTOM else tv.bottomBarHeight,
+            // No dock outside Home: phones keep this space for the settings themselves.
+            bottom = if (tv.isTv) TV_SCREEN_BOTTOM else tv.contentPadding,
         )
 
     val settingsHeroHeight = when {

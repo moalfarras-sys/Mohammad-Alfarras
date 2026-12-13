@@ -165,11 +165,13 @@ internal object MediaQueries {
             return MediaSql("SELECT $ROW_COLUMNS FROM media WHERE 0", emptyList())
         }
         val literal = SearchText.normalize(query)
-        val canonicalMatch = SearchText.matchExpression(tokens)
-        val match = if (literal == normalized) canonicalMatch else {
-            val literalMatch = SearchText.matchExpression(SearchText.prefixTokens(literal))
-            "$canonicalMatch OR $literalMatch"
-        }
+        // One MATCH per spelling, combined with UNION. Android's FTS4 uses the standard query
+        // syntax, where OR binds tighter than the implicit AND: "bein* sports* OR بي* ان*" would
+        // demand words from both spellings at once and leave the work to the slow LIKE scan.
+        val matches = buildList {
+            add(SearchText.matchExpression(tokens))
+            if (literal != normalized) add(SearchText.matchExpression(SearchText.prefixTokens(literal)))
+        }.filter { it.isNotBlank() }.distinct()
         val args = mutableListOf<Any>()
         // CROSS JOIN pins the join order: the FTS index drives and each hit is looked up by rowid.
         // Left to itself the planner scans the whole source by serverId and probes FTS per row.
@@ -178,18 +180,21 @@ internal object MediaQueries {
             ContentType.SERIES -> " AND hit.type IN ('SERIES','EPISODE')"
             else -> " AND hit.type = '${type.name}'"
         }
-        val ftsHits = buildString {
-            append("SELECT docid FROM media_search_fts")
-            if (serverId > 0 || type != null) append(" CROSS JOIN media_search AS hit ON hit.rowid = media_search_fts.docid")
-            append(" WHERE media_search_fts MATCH ?").append(scope)
-            args += match
-            if (serverId > 0) {
-                append(" AND hit.serverId = ?")
-                args += serverId
+        fun StringBuilder.appendFtsLookups(column: String) {
+            matches.forEachIndexed { index, expression ->
+                if (index > 0) append(" UNION ")
+                append("SELECT ").append(column).append(" FROM media_search_fts")
+                if (serverId > 0 || type != null) append(" CROSS JOIN media_search AS hit ON hit.rowid = media_search_fts.docid")
+                append(" WHERE media_search_fts MATCH ?").append(scope)
+                args += expression
+                if (serverId > 0) {
+                    append(" AND hit.serverId = ?")
+                    args += serverId
+                }
             }
         }
         val candidates = buildString {
-            append(ftsHits)
+            appendFtsLookups("docid")
             append(" UNION ALL SELECT likeRowId FROM (SELECT rowid AS likeRowId FROM media_search AS hit WHERE ")
             if (serverId > 0) {
                 append("serverId = ? AND ")
@@ -197,10 +202,8 @@ internal object MediaQueries {
             }
             append("searchText LIKE ? ESCAPE '\\'").append(scope).append(" LIMIT (SELECT CASE WHEN EXISTS (")
             args += "%$normalized%"
-            // Same FTS lookup again (its arguments are bound twice) so the fallback runs only without hits.
-            append(ftsHits.replace("SELECT docid", "SELECT 1"))
-            args += match
-            if (serverId > 0) args += serverId
+            // The same FTS lookups again (their arguments bound again) so the fallback runs only without hits.
+            appendFtsLookups("1")
             append(") THEN 0 ELSE -1 END))")
         }
         val sql = buildString {

@@ -466,6 +466,12 @@ private fun MoPlayerApp(
                                 // dispatcher Android 16 uses: overlays with their own BackHandler
                                 // win, a held key does not cascade, and Compose never turns the
                                 // key into a focus exit.
+                                if (event.key == Key.Search) {
+                                    // The remote's search key opens MoPlayer's own search, outside playback.
+                                    val canSearch = state.activeServer != null && state.section != AppSection.PLAYER
+                                    if (canSearch && event.type == KeyEventType.KeyUp) viewModel.select(AppSection.SEARCH)
+                                    return@onPreviewKeyEvent canSearch
+                                }
                                 if (event.key != Key.Back) return@onPreviewKeyEvent false
                                 when (event.type) {
                                     KeyEventType.KeyDown -> {
