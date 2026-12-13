@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.viewModels
@@ -11,6 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
+import com.mo.moplayer.ui.common.AutoFitGridLayoutManager
 import com.mo.moplayer.R
 import com.mo.moplayer.data.local.entity.SeriesEntity
 import com.mo.moplayer.data.repository.IptvRepository
@@ -296,21 +298,18 @@ class SeriesActivity : BaseTvActivity() {
 
     /** The focused title's art as soft ambience. A tiny decode, stretched, reads as a blur. */
     private fun updateAmbientBackdrop(url: String?) {
-        if (url.isNullOrEmpty() || url == ambientUrl) return
+        if (com.mo.moplayer.util.DevicePerformance.isLow(this) || url.isNullOrEmpty() || url == ambientUrl) return
         if (!com.mo.moplayer.util.GlideHelper.isValidContextForGlide(this)) return
         ambientUrl = url
-        val low = com.mo.moplayer.util.DevicePerformance.isLow(this)
-        val request = Glide.with(this).load(url)
-            .override(if (low) 96 else 192, if (low) 54 else 108)
+        Glide.with(this).load(url)
+            .override(192, 108)
             .centerCrop()
             .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.ALL)
-        val loading = if (low) request.dontAnimate()
-        else request.transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(260))
-        loading.into(binding.ivAmbientBackdrop)
+            .transition(com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions.withCrossFade(260))
+            .into(binding.ivAmbientBackdrop)
         if (binding.ivAmbientBackdrop.alpha < 1f) {
             binding.ambientScrim.visibility = View.VISIBLE
-            binding.ivAmbientBackdrop.animate().alpha(1f).setDuration(if (low) 0L else 320L).start()
-            binding.animatedBackground.pauseAnimation() // fully covered from now on
+            binding.ivAmbientBackdrop.animate().alpha(1f).setDuration(320L).start()
         }
     }
 
@@ -380,7 +379,7 @@ class SeriesActivity : BaseTvActivity() {
                             previewUpdateJob?.cancel()
                             previewUpdateJob =
                                     lifecycleScope.launch {
-                                        delay(200) // Wait 200ms before updating preview
+                                        delay(if (com.mo.moplayer.util.DevicePerformance.isLow(this@SeriesActivity)) 380L else 200L)
                                         updateSeriesPreview(series)
                                     }
                         },
@@ -484,7 +483,7 @@ class SeriesActivity : BaseTvActivity() {
 
             if (!binding.rvCategories.hasFocus() && !binding.rvMovies.hasFocus() && realCategories.isNotEmpty()) {
                 binding.rvCategories.post {
-                    binding.rvCategories.getChildAt(0)?.requestFocus()
+                    if (currentFocus == null) binding.rvCategories.getChildAt(0)?.requestFocus()
                 }
             }
         }
@@ -564,6 +563,22 @@ class SeriesActivity : BaseTvActivity() {
         }
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val grid = binding.rvMovies
+            val layout = grid.layoutManager as? AutoFitGridLayoutManager
+            if (layout?.handleLibraryKey(grid, binding.rvCategories, event.keyCode) == true) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            (binding.rvMovies.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         when (keyCode) {
             KeyEvent.KEYCODE_MENU -> {
@@ -586,6 +601,7 @@ class SeriesActivity : BaseTvActivity() {
     }
 
     override fun onPause() {
+        (binding.rvMovies.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
         super.onPause()
         binding.animatedBackground.pauseAnimation()
     }
@@ -602,11 +618,11 @@ class SeriesActivity : BaseTvActivity() {
     }
 
     /** Grid whose column count follows the space it really has (the preview panel takes part). */
-    private fun posterGridLayoutManager(posterWidthDp: Int): com.mo.moplayer.ui.common.AutoFitGridLayoutManager {
+    private fun posterGridLayoutManager(posterWidthDp: Int): AutoFitGridLayoutManager {
         val density = resources.displayMetrics.density
         val marginPx = resources.getDimensionPixelSize(R.dimen.card_margin)
         val columnWidth = (posterWidthDp * density).toInt() + marginPx * 2
-        return com.mo.moplayer.ui.common.AutoFitGridLayoutManager(this, columnWidth, minColumns = 3, maxColumns = 10)
+        return AutoFitGridLayoutManager(this, columnWidth, minColumns = 3, maxColumns = 10)
     }
 
     companion object {

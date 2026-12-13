@@ -163,8 +163,8 @@ class GroupAdapter(
 
                 if (item.channelCount > 0) {
                     binding.tvChannelCount.visibility = View.VISIBLE
-                    binding.tvChannelCount.text = binding.root.context.getString(
-                        R.string.channel_count_format, item.channelCount
+                    binding.tvChannelCount.text = binding.root.context.resources.getQuantityString(
+                        R.plurals.live_channel_count, item.channelCount, item.channelCount
                     )
                 } else {
                     binding.tvChannelCount.visibility = View.GONE

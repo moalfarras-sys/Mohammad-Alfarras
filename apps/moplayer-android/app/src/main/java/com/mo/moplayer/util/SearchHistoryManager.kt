@@ -30,6 +30,7 @@ class SearchHistoryManager @Inject constructor(
     /**
      * Get search history as a list (returns cached value immediately once loaded)
      */
+    @Synchronized
     fun getHistory(): List<String> {
         cachedHistory?.let { return it }
         val historyString = prefs.getString(KEY_HISTORY, "") ?: ""
@@ -49,16 +50,17 @@ class SearchHistoryManager @Inject constructor(
     /**
      * Add a search query to history
      */
+    @Synchronized
     fun addToHistory(query: String) {
-        if (query.isBlank()) return
+        val cleaned = query.trim().replace(SEPARATOR, " ").trim()
+        if (cleaned.isEmpty()) return
         
         val history = getHistory().toMutableList()
         
         // Remove if already exists (to move to front)
-        history.removeAll { it.equals(query, ignoreCase = true) }
-        
-        // Add to front
-        history.add(0, query.trim())
+        history.removeAll { it.equals(cleaned, ignoreCase = true) }
+
+        history.add(0, cleaned)
         
         // Keep only MAX_HISTORY_SIZE items
         val trimmedHistory = history.take(MAX_HISTORY_SIZE)
@@ -86,6 +88,7 @@ class SearchHistoryManager @Inject constructor(
     /**
      * Clear all search history
      */
+    @Synchronized
     fun clearHistory() {
         cachedHistory = emptyList()
         prefs.edit()

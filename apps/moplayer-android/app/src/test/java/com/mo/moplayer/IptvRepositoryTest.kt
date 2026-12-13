@@ -24,7 +24,6 @@ import com.mo.moplayer.util.CredentialManager
 import com.mo.moplayer.util.Resource
 import androidx.room.withTransaction
 import com.mo.moplayer.data.remote.dto.CategoryDto
-import com.mo.moplayer.data.remote.dto.VodStreamDto
 import io.mockk.coVerify
 import io.mockk.coEvery
 import io.mockk.every
@@ -40,6 +39,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 
 /**
@@ -321,19 +321,19 @@ class IptvRepositoryTest {
             createCategoryEntity("7_movie_20", "Drama").copy(serverId = 7L, originalId = "20", type = "movie")
         )
         coEvery {
-            xtreamApi.getVodStreams(any(), "user", "pass", any(), categoryId = null)
+            xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = null)
         } returns Response.success(
-            listOf(
-                VodStreamDto(1, "First Movie", "movie", 101, null, "8.0", 4.0, "1700000000", "0", "10", "mp4", null, null),
-                VodStreamDto(2, "Second Movie", "movie", 102, null, "7.0", 3.5, "1700000100", "0", "20", "mkv", null, null)
-            )
+            """[
+                {"num":1,"name":"First Movie","stream_id":101,"category_id":"10","container_extension":"mp4"},
+                {"num":2,"name":"Second Movie","stream_id":102,"category_id":"20","container_extension":"mkv"}
+            ]""".toResponseBody()
         )
 
         val result = repository.fetchAndSaveMovies(server)
 
         assertEquals(2, (result as Resource.Success).data)
-        coVerify(exactly = 1) { xtreamApi.getVodStreams(any(), "user", "pass", any(), categoryId = null) }
-        coVerify(exactly = 0) { xtreamApi.getVodStreams(any(), "user", "pass", any(), categoryId = "10") }
+        coVerify(exactly = 1) { xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = null) }
+        coVerify(exactly = 0) { xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = "10") }
         coVerify {
             movieDao.insertMovies(
                 match { movies ->
@@ -351,21 +351,67 @@ class IptvRepositoryTest {
             createCategoryEntity("7_movie_10", "Action").copy(serverId = 7L, originalId = "10", type = "movie")
         )
         coEvery {
-            xtreamApi.getVodStreams(any(), "user", "pass", any(), categoryId = null)
+            xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = null)
         } returns Response.success(
-            listOf(VodStreamDto(1, "No Cat", "movie", 99, null, null, null, null, null, null, "mp4", null, null))
+            """[{"num":1,"name":"No Cat","stream_id":99}]""".toResponseBody()
         )
         coEvery {
-            xtreamApi.getVodStreams(any(), "user", "pass", any(), categoryId = "10")
+            xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = "10")
         } returns Response.success(
-            listOf(VodStreamDto(null, "Action Movie", "movie", 201, null, null, null, null, null, "10", "mp4", null, null))
+            """[{"name":"Action Movie","stream_id":201}]""".toResponseBody()
         )
 
         val result = repository.fetchAndSaveMovies(server)
 
         assertEquals(1, (result as Resource.Success).data)
-        coVerify(exactly = 1) { xtreamApi.getVodStreams(any(), "user", "pass", any(), categoryId = "10") }
-        coVerify { movieDao.insertMovies(match { it.size == 1 && it.first().serverOrder == 1 }) }
+        coVerify(exactly = 1) { xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = "10") }
+        coVerify { movieDao.insertMovies(match { it.size == 1 && it.first().serverOrder == 1 && it.first().categoryId == "7_movie_10" }) }
+    }
+
+    @Test
+    fun `large category response is saved in bounded batches and malformed rows do not prune cache`() = runTest {
+        val server = createTestServer(id = 7L)
+        every { credentialManager.getCredentials(7L) } returns ("user" to "pass")
+        coEvery { categoryDao.getCategoriesByTypeOnce(7L, "movie") } returns listOf(
+            createCategoryEntity("7_movie_10", "Action").copy(serverId = 7L, originalId = "10", type = "movie")
+        )
+        coEvery { xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = null) } returns
+            Response.error(503, "Use category_id".toResponseBody())
+        val catalog = (1..850).joinToString(prefix = "[", postfix = "]") { id ->
+            if (id == 404) """{"stream_id":{"invalid":true},"name":"Broken"}"""
+            else """{"stream_id":$id,"name":"Movie $id"}"""
+        }
+        coEvery { xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = "10") } returns
+            Response.success(catalog.toResponseBody())
+
+        val result = repository.fetchAndSaveMovies(server)
+
+        assertEquals(849, (result as Resource.Success).data)
+        coVerify(exactly = 2) { movieDao.insertMovies(match { it.size == 400 }) }
+        coVerify(exactly = 1) {
+            movieDao.insertMovies(match { it.size == 49 && it.last().movieId == "7_850" })
+        }
+        coVerify(exactly = 0) { movieDao.getMovieIds(any()) }
+        coVerify(exactly = 1) { contentSearchDao.rebuildMoviesIndex(7L) }
+    }
+
+    @Test
+    fun `interrupted bulk catalogue keeps cached titles and indexes complete batches`() = runTest {
+        val server = createTestServer(id = 7L)
+        every { credentialManager.getCredentials(7L) } returns ("user" to "pass")
+        coEvery { categoryDao.getCategoriesByTypeOnce(7L, "movie") } returns emptyList()
+        val truncated = (1..405).joinToString(prefix = "[", postfix = ",") { id ->
+            """{"stream_id":$id,"name":"Movie $id","category_id":"10"}"""
+        }
+        coEvery { xtreamApi.getVodStreamsRaw(any(), "user", "pass", any(), categoryId = null) } returns
+            Response.success(truncated.toResponseBody())
+
+        val result = repository.fetchAndSaveMovies(server)
+
+        assertEquals(400, (result as Resource.Success).data)
+        coVerify(exactly = 1) { movieDao.insertMovies(match { it.size == 400 }) }
+        coVerify(exactly = 0) { movieDao.getMovieIds(any()) }
+        coVerify(exactly = 1) { contentSearchDao.rebuildMoviesIndex(7L) }
     }
 
     @Test

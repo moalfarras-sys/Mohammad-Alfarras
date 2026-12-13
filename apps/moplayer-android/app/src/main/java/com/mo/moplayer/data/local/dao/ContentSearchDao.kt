@@ -55,32 +55,45 @@ interface ContentSearchDao {
         """
         SELECT rowid, * FROM content_search_index
         WHERE serverId = :serverId
+          AND contentType IN (:contentTypes)
           AND content_search_index MATCH :ftsQuery
-        ORDER BY title COLLATE NOCASE
+        ORDER BY CASE
+            WHEN title = :titleQuery COLLATE NOCASE THEN 0
+            WHEN instr(lower(title), lower(:titleQuery)) = 1 THEN 1
+            WHEN instr(lower(title), lower(:titleQuery)) > 1 THEN 2
+            ELSE 3
+        END, title COLLATE NOCASE, contentId
         LIMIT :limit
         """
     )
     suspend fun searchFtsByServer(
         serverId: Long,
         ftsQuery: String,
-        limit: Int
+        limit: Int,
+        contentTypes: List<String> = listOf("channel", "movie", "series", "episode"),
+        titleQuery: String = ""
     ): List<ContentSearchEntity>
 
     @Query(
         """
         SELECT rowid, * FROM content_search_index
         WHERE serverId = :serverId
-          AND title LIKE '%' || :query || '%'
-        ORDER BY title COLLATE NOCASE
+          AND contentType IN (:contentTypes)
+          AND instr(lower(title), lower(:query)) > 0
+        ORDER BY CASE
+            WHEN title = :query COLLATE NOCASE THEN 0
+            WHEN instr(lower(title), lower(:query)) = 1 THEN 1
+            ELSE 2
+        END, title COLLATE NOCASE, contentId
         LIMIT :limit
         """
     )
     suspend fun searchLikeByServer(
         serverId: Long,
         query: String,
-        limit: Int
+        limit: Int,
+        contentTypes: List<String> = listOf("channel", "movie", "series", "episode")
     ): List<ContentSearchEntity>
-
     @Query("SELECT COUNT(*) FROM content_search_index WHERE serverId = :serverId")
     suspend fun countByServer(serverId: Long): Int
 }

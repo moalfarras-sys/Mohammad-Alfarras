@@ -12,6 +12,7 @@ import com.mo.moplayer.databinding.ItemContentCardBinding
 import com.mo.moplayer.ui.common.PosterImageBinder
 import com.mo.moplayer.ui.common.RemoteShortcutManager
 import com.mo.moplayer.ui.common.design.TvCinematicTokens
+import com.mo.moplayer.util.DevicePerformance
 import com.mo.moplayer.util.FocusStyleHelper
 
 class MovieAdapter(
@@ -162,6 +163,17 @@ class MovieAdapter(
         }
 
         private fun animateFocus(hasFocus: Boolean) {
+            if (DevicePerformance.isLow(binding.root.context)) {
+                if (hasFocus) {
+                    val accent = themeManager.currentAccentColor.value
+                    binding.focusBorder?.background =
+                        FocusStyleHelper.createFocusBorder(accent, binding.root.resources.displayMetrics.density)
+                }
+                binding.posterCard?.elevation = 0f
+                binding.focusGlow?.alpha = 0f
+                binding.focusBorder?.alpha = if (hasFocus) 1f else 0f
+                return
+            }
             val scale = if (hasFocus && !wide) TvCinematicTokens.FOCUS_SCALE else 1.0f
             val elevation = if (hasFocus) TvCinematicTokens.CARD_ELEVATION_FOCUSED else TvCinematicTokens.CARD_ELEVATION_REST
             val glowAlpha = if (hasFocus && !wide) 1f else 0f

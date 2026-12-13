@@ -59,6 +59,8 @@
                     android:drawableTint="@color/htc_text_tertiary"
                     android:hint="@string/search_hint"
                     android:imeOptions="actionSearch"
+                    android:maxLength="140"
+                    android:singleLine="true"
                     android:inputType="text"
                     android:nextFocusDown="@id/chipChannels"
                     android:nextFocusLeft="@id/btnBack"
@@ -266,16 +268,35 @@
                 android:textColor="@color/htc_text_secondary"
                 android:textSize="14sp" />
 
-            <!-- Recent searches: remote-friendly chips that re-run a past query. -->
-            <TextView
-                android:id="@+id/tvRecentTitle"
+            <LinearLayout
+                android:id="@+id/recentSearchesHeader"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_lg"
-                android:text="@string/search_recent_title"
-                android:textColor="@color/htc_text_secondary"
-                android:textSize="13sp"
-                android:visibility="gone" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/search_recent_title"
+                    android:textColor="@color/htc_text_secondary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btnClearSearchHistory"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="12dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="14dp"
+                    android:text="@string/search_clear_recent"
+                    android:textColor="@color/htc_text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
 
             <HorizontalScrollView
                 android:id="@+id/recentSearchesScroll"
@@ -300,20 +321,15 @@
 
     </LinearLayout>
 
-    <!-- Loading Overlay -->
-    <FrameLayout
+    <ProgressBar
         android:id="@+id/loadingOverlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@color/htc_overlay_light"
-        android:visibility="gone">
-
-        <ProgressBar
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_gravity="center"
-            android:indeterminateTint="@color/cinematic_cyan" />
-
-    </FrameLayout>
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="86dp"
+        android:layout_marginEnd="32dp"
+        android:contentDescription="@string/search_loading"
+        android:indeterminateTint="@color/cinematic_cyan"
+        android:visibility="gone" />
 
 </FrameLayout>

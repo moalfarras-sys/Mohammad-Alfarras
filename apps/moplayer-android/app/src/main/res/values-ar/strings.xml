@@ -325,7 +325,14 @@
     <string name="btn_import_m3u_local">اختيار ملف M3U محلي</string>
     <string name="or_divider">أو</string>
 
-    <string name="channel_count_format">%1$d قناة</string>
+    <plurals name="live_channel_count">
+        <item quantity="zero">%d قناة</item>
+        <item quantity="one">قناة واحدة</item>
+        <item quantity="two">قناتان</item>
+        <item quantity="few">%d قنوات</item>
+        <item quantity="many">%d قناة</item>
+        <item quantity="other">%d قناة</item>
+    </plurals>
     <string name="preview">معاينة</string>
     <string name="now_playing">يعرض الآن</string>
     <string name="next_program">التالي</string>
@@ -962,12 +969,19 @@
     <string name="live_tv_action_guide">الدليل</string>
     <string name="live_tv_action_catchup">الأرشيف (%1$dي)</string>
     <string name="live_tv_action_options">خيارات</string>
-    <string name="live_tv_stream_ready">اضغط OK للمشاهدة • ضغطة مطولة للخيارات</string>
     <string name="live_tv_catchup_supported">أرشيف القنوات متاح · %1$d أيام</string>
     <string name="live_tv_archive_unavailable">لا يتوفر أرشيف لهذه القناة</string>
 
     <!-- تحسينات المشغل والواجهات -->
     <string name="player_engine_switch">محرك التشغيل</string>
+    <string name="player_engine_badge_description">محرك التشغيل، %1$s</string>
+    <string name="player_playback_settings">إعدادات التشغيل</string>
+    <string name="player_picture_size">مقاس الصورة</string>
+    <string name="player_quality_now">الدقة الحالية %1$s</string>
+    <string name="player_quality_source">جودة المصدر</string>
+    <string name="player_quality_unavailable">تفاصيل الفيديو غير متوفرة</string>
+    <string name="player_quality_auto">تلقائية</string>
+    <string name="player_quality_up_to">حتى %1$s</string>
     <string name="player_engine_media3">Media3 (ExoPlayer)</string>
     <string name="player_engine_vlc">LibVLC (البديل والترميزات الواسعة)</string>
     <string name="player_engine_media3_short">Media3</string>
@@ -986,7 +1000,7 @@
     <string name="player_play_next">تشغيل التالية</string>
     <string name="player_dismiss">إغلاق</string>
     <string name="player_starting_in">يبدأ خلال %1$dث</string>
-    <string name="player_video_scale_fit">ملاءمة (16:9)</string>
+    <string name="player_video_scale_fit">ملاءمة الشاشة</string>
     <string name="player_video_scale_fill">ملء الشاشة</string>
     <string name="player_video_scale_crop">تكبير / اقتصاص</string>
     <string name="player_video_scale_ratio_4_3">كلاسيكي 4:3</string>
@@ -1098,6 +1112,8 @@
     <string name="pack_oled">أسود OLED</string>
     <string name="pack_golden">الساعة الذهبية</string>
     <string name="pack_synth">ليل النيون</string>
+    <string name="search_clear_recent">مسح السجل</string>
+    <string name="search_loading">جارٍ البحث</string>
     <string name="search_recent_title">عمليات البحث الأخيرة</string>
     <string name="source_import_summary">%1$s · %2$d مباشر · %3$d فيلم · %4$d مسلسل</string>
     <string name="transport_play">تشغيل</string>

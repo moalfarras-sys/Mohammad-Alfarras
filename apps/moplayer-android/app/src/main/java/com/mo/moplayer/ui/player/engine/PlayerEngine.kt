@@ -98,7 +98,7 @@ interface PlayerEngine {
     fun addCallback(callback: Callback)
     fun removeCallback(callback: Callback)
 
-    data class TrackInfo(val index: Int, val label: String, val language: String?)
+    data class TrackInfo(val index: Int, val label: String, val language: String?, val selected: Boolean = false)
 
     sealed class PlaybackError(val message: String) {
         class Network(url: String, cause: Throwable? = null) :

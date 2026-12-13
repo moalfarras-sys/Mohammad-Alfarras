@@ -200,7 +200,13 @@ class ChannelTiviMateAdapter(
     inner class ChannelViewHolder(
         private val binding: ItemChannelTivimateBinding
     ) : RecyclerView.ViewHolder(binding.root) {
-        private var remoteShortcutManager: RemoteShortcutManager? = null
+        private var boundChannel: ChannelEntity? = null
+        private val remoteShortcutManager = RemoteShortcutManager(
+            onShortOk = { boundChannel?.let(onChannelClick) },
+            onTripleOk = { boundChannel?.let { onFavoriteClick?.invoke(it) } },
+            onLongOk = { boundChannel?.let { onChannelLongClick?.invoke(it) } },
+            longPressThresholdMs = 3000L
+        )
         private var lastFocusColor: Int? = null
         private var lastSurfaceAccent: Int? = null
         private var lastSurfaceAppearance: ClassicAppearance? = null
@@ -210,6 +216,23 @@ class ChannelTiviMateAdapter(
         private var lastQualityAccent: Int? = null
         private var lastFavState: Boolean? = null
         private var isCurrentlyPlaying: Boolean = false
+
+        init {
+            binding.channelContainer.setOnClickListener {
+                boundChannel?.let(onChannelClick)
+            }
+            binding.channelContainer.setOnKeyListener { _, keyCode, event ->
+                remoteShortcutManager.onKeyEvent(keyCode, event)
+            }
+            binding.channelContainer.setOnFocusChangeListener { _, hasFocus ->
+                if (hasFocus) {
+                    boundChannel?.let(onChannelFocused)
+                } else {
+                    remoteShortcutManager.reset()
+                }
+                animateFocus(hasFocus, isCurrentlyPlaying)
+            }
+        }
 
         private fun ensureContainerSurface(accentColor: Int) {
             if (lastSurfaceAccent == accentColor && lastSurfaceAppearance == appearance) return
@@ -280,6 +303,8 @@ class ChannelTiviMateAdapter(
             if (bindingAdapterPosition == RecyclerView.NO_POSITION) {
                 return
             }
+            if (boundChannel?.channelId != channel.channelId) remoteShortcutManager.reset()
+            boundChannel = channel
             isCurrentlyPlaying = isPlaying
 
             try {
@@ -375,31 +400,6 @@ class ChannelTiviMateAdapter(
                     else ContextCompat.getColor(context, R.color.htc_text_secondary)
                 )
 
-                binding.channelContainer.setOnClickListener {
-                    onChannelClick(channel)
-                }
-
-                remoteShortcutManager = RemoteShortcutManager(
-                    onShortOk = { onChannelClick(channel) },
-                    onTripleOk = { onFavoriteClick?.invoke(channel) },
-                    onLongOk = { onChannelLongClick?.invoke(channel) },
-                    longPressThresholdMs = 3000L
-                )
-                binding.channelContainer.setOnKeyListener { _, keyCode, event ->
-                    if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
-                        return@setOnKeyListener event?.let { ev ->
-                            remoteShortcutManager?.onKeyEvent(keyCode, ev) ?: false
-                        } ?: false
-                    }
-                    false
-                }
-
-                binding.channelContainer.setOnFocusChangeListener { _, hasFocus ->
-                    if (hasFocus) {
-                        onChannelFocused(channel)
-                    }
-                    animateFocus(hasFocus, isCurrentlyPlaying)
-                }
             } catch (e: Exception) {
                 Log.e("ChannelViewHolder", "Error binding view at position $position", e)
             }
@@ -469,7 +469,8 @@ class ChannelTiviMateAdapter(
         }
 
         fun recycle() {
-            remoteShortcutManager = null
+            remoteShortcutManager.reset()
+            boundChannel = null
             binding.channelContainer.animate().cancel()
             binding.focusGlow.animate().cancel()
             binding.focusBorder.animate().cancel()
@@ -479,7 +480,6 @@ class ChannelTiviMateAdapter(
             binding.channelContainer.translationY = 0f
             binding.focusGlow.alpha = 0f
             binding.focusBorder.alpha = 0f
-            binding.channelContainer.setOnKeyListener(null)
             if (com.mo.moplayer.util.GlideHelper.isValidContextForGlide(binding.root.context)) {
                 Glide.with(binding.root.context).clear(binding.ivChannelLogo)
             }

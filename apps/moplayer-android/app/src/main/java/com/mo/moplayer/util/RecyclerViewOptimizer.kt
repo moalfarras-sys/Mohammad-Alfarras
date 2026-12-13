@@ -84,10 +84,11 @@ class RecyclerViewOptimizer @Inject constructor(
      */
     fun optimizeVerticalList(
         recyclerView: RecyclerView,
-        prefetchCount: Int = 3
+        prefetchCount: Int = 3,
+        shareRecycledViews: Boolean = true
     ) {
         recyclerView.apply {
-            setRecycledViewPool(rowPool)
+            if (shareRecycledViews) setRecycledViewPool(rowPool)
             setHasFixedSize(true)
             setItemViewCacheSize(tierValue(3, 4, 5))
             (layoutManager as? LinearLayoutManager)?.apply {
@@ -120,11 +121,12 @@ class RecyclerViewOptimizer @Inject constructor(
      * Optimize for channel grid/list
      */
     fun optimizeChannelList(
-        recyclerView: RecyclerView
+        recyclerView: RecyclerView,
+        shareRecycledViews: Boolean = true
     ) {
         val config = ListPerformanceConfig.LiveChannels
         recyclerView.apply {
-            setRecycledViewPool(contentCardPool)
+            if (shareRecycledViews) setRecycledViewPool(contentCardPool)
             setHasFixedSize(true)
             setItemViewCacheSize(tierValue(6, 12, 20))
             (layoutManager as? LinearLayoutManager)?.apply {
