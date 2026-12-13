@@ -99,7 +99,7 @@ class LibVlcCodecsInstrumentedTest {
     }
 
     /** Only serves original test assets over loopback; accepts native demuxer range probes. */
-    private class FixtureServer(private val files: Map<String, ByteArray>) : AutoCloseable {
+    internal class FixtureServer(private val files: Map<String, ByteArray>) : AutoCloseable {
         private val listener = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val baseUrl = "http://127.0.0.1:${listener.localPort}"
         val failures = CopyOnWriteArrayList<String>()

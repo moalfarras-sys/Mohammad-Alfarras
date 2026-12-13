@@ -312,7 +312,10 @@ private fun buildMediaSource(
             .setLiveMinSpeed(liveProfile.minPlaybackSpeed)
             .setLiveMaxSpeed(liveProfile.maxPlaybackSpeed)
     }
-    val hlsFactory = HlsMediaSource.Factory(httpFactory)
+    val localManifest = request.uri.startsWith("file:", ignoreCase = true) ||
+        request.uri.startsWith("content:", ignoreCase = true)
+    val hlsDataSource = if (localManifest) DefaultDataSource.Factory(context, httpFactory) else httpFactory
+    val hlsFactory = HlsMediaSource.Factory(hlsDataSource)
         .setAllowChunklessPreparation(true)
         .setExtractorFactory(DefaultHlsExtractorFactory(tsExtractorFlags, true))
     return IptvMediaSourceFactory(hlsFactory, defaultFactory)

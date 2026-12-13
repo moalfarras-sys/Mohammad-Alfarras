@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOff
@@ -67,6 +68,7 @@ import androidx.compose.material.icons.rounded.TravelExplore
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -95,6 +97,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -142,6 +146,7 @@ import com.moalfarras.moplayer.ui.components.rememberTvTextFieldController
 import com.moalfarras.moplayer.ui.i18n.ArStrings
 import com.moalfarras.moplayer.ui.i18n.app
 import com.moalfarras.moplayer.ui.i18n.LocalStrings
+import com.moalfarras.moplayer.ui.i18n.home
 import com.moalfarras.moplayer.ui.i18n.SearchStrings
 import com.moalfarras.moplayer.ui.i18n.SettingsStrings
 import com.moalfarras.moplayer.ui.i18n.Strings
@@ -226,6 +231,9 @@ fun SearchScreen(
     onFavorite: (MediaItem) -> Unit,
     /** A search the viewer committed (keyboard search key, voice, a history entry); saved to the history. */
     onCommitSearch: (String) -> Unit = {},
+    committedQuery: String,
+    searchType: ContentType?,
+    onSearchType: (ContentType?) -> Unit,
 ) {
     val tv = rememberTvScale()
     val visuals = LocalMoVisuals.current
@@ -288,6 +296,7 @@ fun SearchScreen(
     }
     val horizontalPadding = if (tv.isTv) max(tv.contentPadding, TV_SCREEN_HORIZONTAL) else tv.contentPadding
     val trimmedQuery = query.trim()
+    val queryPending = trimmedQuery != committedQuery.trim()
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -348,6 +357,16 @@ fun SearchScreen(
                     },
                     modifier = Modifier.weight(1f),
                 )
+                if (query.isNotEmpty()) {
+                    FocusGlow(cornerRadius = 999.dp, onClick = {
+                        onQuery("")
+                        searchField.focus()
+                    }) {
+                        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Close, search.clearQuery, tint = Color.White)
+                        }
+                    }
+                }
                 FocusGlow(cornerRadius = 999.dp, onClick = startVoiceSearch) {
                     Box(
                         Modifier
@@ -360,6 +379,14 @@ fun SearchScreen(
                 }
             }
 
+            if (SearchText.isSearchable(trimmedQuery) || searchType != null) {
+                ChoiceChips(
+                    items = listOf(null to strings.home.allCategories, ContentType.LIVE to search.sectionLive,
+                        ContentType.MOVIE to search.sectionMovies, ContentType.SERIES to search.sectionSeries),
+                    selected = searchType,
+                    onSelect = onSearchType,
+                )
+            }
             when {
                 trimmedQuery.isEmpty() && history.isNotEmpty() -> SearchHistoryPanel(
                     history,
@@ -371,6 +398,12 @@ fun SearchScreen(
                 )
                 trimmedQuery.isEmpty() -> SearchMessagePanel(Icons.Rounded.TravelExplore, search.emptyTitle, search.emptyBody, highlighted = true)
                 !SearchText.isSearchable(trimmedQuery) -> SearchMessagePanel(Icons.Rounded.Search, search.minChars, null, highlighted = false)
+                queryPending || results.loadState.refresh is LoadState.Loading ->
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = visuals.accent)
+                results.loadState.refresh is LoadState.Error ->
+                    FocusGlow(cornerRadius = 10.dp, onClick = results::retry) {
+                        Text(strings.retry, modifier = Modifier.padding(12.dp), color = visuals.accent)
+                    }
                 results.itemCount == 0 && results.loadState.refresh is LoadState.NotLoading ->
                     SearchMessagePanel(Icons.Rounded.SearchOff, search.noResults(trimmedQuery), null, highlighted = false)
             }
@@ -381,7 +414,7 @@ fun SearchScreen(
                 modifier = Modifier.focusGroup(),
             ) {
                 items(
-                    count = results.itemCount,
+                    count = if (queryPending || !SearchText.isSearchable(trimmedQuery)) 0 else results.itemCount,
                     key = results.itemKey { it.key },
                     contentType = results.itemContentType { row ->
                         when (row) {
@@ -1224,7 +1257,7 @@ private fun SettingsHeader() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> SettingsChoiceChips(items: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+private fun <T> ChoiceChips(items: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
     val visuals = LocalMoVisuals.current
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1233,7 +1266,7 @@ private fun <T> SettingsChoiceChips(items: List<Pair<T, String>>, selected: T, o
     ) {
         items.forEach { (value, label) ->
             val isSelected = selected == value
-            FocusGlow(cornerRadius = 10.dp, onClick = { onSelect(value) }) {
+            FocusGlow(modifier = Modifier.semantics { this.selected = isSelected }, cornerRadius = 10.dp, onClick = { onSelect(value) }) {
                 GlassPanel(radius = 10.dp, highlighted = isSelected) {
                     Text(
                         label,
@@ -1261,7 +1294,7 @@ private fun PlayerSettingsCard(
     val s = LocalStrings.current.settings
     SettingsGroup(isTv) {
         SectionHeader(s.playerHeader)
-        SettingsChoiceChips(
+        ChoiceChips(
             items = listOf(
                 "auto" to s.playerAuto,
                 "media3" to "Media3",
@@ -1274,7 +1307,7 @@ private fun PlayerSettingsCard(
             onSelect = onPlayer,
         )
         SectionHeader(s.videoSizeHeader)
-        SettingsChoiceChips(
+        ChoiceChips(
             items = listOf(
                 VideoSizeMode.AUTO to s.sizeAuto,
                 VideoSizeMode.FIT to s.sizeFit,
@@ -1349,7 +1382,7 @@ private fun SortOptionRow(selected: SortOption, compact: Boolean, onSort: (SortO
     }
     // Seven options do not fit one TV row next to the rail: split into two rows.
     options.chunked(4).forEach { row ->
-        SettingsChoiceChips(items = row, selected = selected, onSelect = onSort)
+        ChoiceChips(items = row, selected = selected, onSelect = onSort)
     }
 }
 

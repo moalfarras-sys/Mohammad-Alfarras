@@ -113,6 +113,7 @@ data class UiState(
     val seriesDetailsLoading: Boolean = false,
     val playingItem: MediaItem? = null,
     val searchQuery: String = "",
+    val searchType: ContentType? = null,
     val committedSearchQuery: String = "",
     val showExitDialog: Boolean = false,
     val notice: String? = null,
@@ -159,6 +160,7 @@ private data class SelectedMediaQueryKey(
 )
 
 private data class SearchQueryKey(
+    val type: ContentType?,
     val serverId: Long,
     val query: String,
     val parentalControlsEnabled: Boolean,
@@ -484,6 +486,7 @@ class MainViewModel(
                 null
             } else {
                 SearchQueryKey(
+                    type = state.searchType,
                     serverId = state.libraryServerId(server.id),
                     query = query,
                     parentalControlsEnabled = state.settings.parentalControlsEnabled,
@@ -496,7 +499,7 @@ class MainViewModel(
             if (key == null) {
                 flowOf(PagingData.empty())
             } else {
-                iptv.search(key.serverId, key.query).map { pagingData ->
+                iptv.search(key.serverId, key.query, key.type).map { pagingData ->
                     pagingData.filter { item ->
                         val isParental = key.parentalControlsEnabled && item.isAdultContent()
                         val hiddenLogo = key.hideChannelsWithoutLogo && item.type == ContentType.LIVE && item.posterUrl.isBlank()
@@ -1638,6 +1641,10 @@ class MainViewModel(
             backgroundSyncJob?.isActive == true ||
             internal.value.loading != null ||
             internal.value.backgroundRefresh != null
+
+    fun setSearchType(type: ContentType?) {
+        internal.update { it.copy(searchType = type, restoreFocusItem = null) }
+    }
 
     fun setSearch(query: String) {
         val cur = internal.value

@@ -87,12 +87,12 @@ class M3uParser {
             if (line.isEmpty()) return null
             // A direct HLS manifest is one playable URL. Keep variants, encryption and
             // relative segment resolution inside the player, never in the channel database.
+            if (hls) return null
             if (emitted == 0 && (line.startsWith("#EXT-X-TARGETDURATION:") ||
-                    line.startsWith("#EXT-X-STREAM-INF:") || line.startsWith("#EXT-X-MEDIA-SEQUENCE:"))) {
+                    line.startsWith("#EXT-X-STREAM-INF:") || line.startsWith("#EXT-X-MEDIA-SEQUENCE:") ||
+                    line.startsWith("#EXT-X-I-FRAME-STREAM-INF:") || line.startsWith("#EXT-X-MEDIA:"))) {
                 hls = true
-            }
-            if (hls) {
-                if (emitted > 0 || line.startsWith("#") || manifestUrl.isBlank()) return null
+                if (manifestUrl.isBlank()) return null
                 pendingHeaders.clear()
                 val info = parseInfo("""#EXTINF:-1 tvg-type="live",${manifestTitle.ifBlank { "HLS" }}""")
                 return buildEntry(info, manifestUrl)
@@ -583,4 +583,4 @@ private fun String.encodeHeaderToken(): String =
     URLEncoder.encode(this, Charsets.UTF_8.name()).replace("+", "%20")
 
 /** Bumped whenever parsing changes what is stored, so unchanged playlists are re-parsed once. */
-const val M3U_PARSER_VERSION = 2
+const val M3U_PARSER_VERSION = 3

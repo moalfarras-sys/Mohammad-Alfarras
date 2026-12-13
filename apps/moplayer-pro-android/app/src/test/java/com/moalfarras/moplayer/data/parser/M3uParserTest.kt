@@ -23,6 +23,14 @@ class M3uParserTest {
     }
 
     @Test
+    fun hlsMasterWithOnlyRenditionUrisIsPlayable() {
+        val url = "https://example.test/live"
+        val session = parser.newSession(4, url, "Station")
+        val item = session.accept("""#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="station",NAME="Radio",URI="radio.m3u8" """)
+        assertEquals(url, item?.single()?.streamUrl)
+    }
+
+    @Test
     fun radioAndPlaceholderDurationsDoNotBecomeMovies() {
         val parsed = parser.parse(1, """
             #EXTM3U

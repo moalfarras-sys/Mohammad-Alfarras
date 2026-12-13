@@ -18,6 +18,15 @@ object SearchText {
     private const val MIN_STRIPPED_TOKEN = 2
     private const val MAX_QUERY_TOKENS = 8
 
+    private val aliases = listOf(
+        "بي ان سبورتس" to "bein sports", "بي ان سبورت" to "bein sports",
+        "بين سبورتس" to "bein sports", "بين سبورت" to "bein sports",
+        "بينسبورتس" to "bein sports", "بينسبورت" to "bein sports",
+        "beinsports" to "bein sports", "امبيسي" to "mbc",
+        "بي ان" to "bein", "ام بي سي" to "mbc",
+        "be in sports" to "bein sports", "be in" to "bein",
+    )
+
     fun normalize(input: String): String {
         if (input.isEmpty()) return ""
         val decomposed = Normalizer.normalize(input.lowercase(Locale.ROOT), Normalizer.Form.NFKD)
@@ -67,14 +76,6 @@ object SearchText {
     /** Query-only network spellings; does not change stored titles or require an FTS rebuild. */
     fun canonicalQuery(query: String): String {
         val normalized = normalize(query)
-        val aliases = listOf(
-            "بي ان سبورتس" to "bein sports", "بي ان سبورت" to "bein sports",
-            "بين سبورتس" to "bein sports", "بين سبورت" to "bein sports",
-            "بينسبورتس" to "bein sports", "بينسبورت" to "bein sports",
-            "beinsports" to "bein sports", "امبيسي" to "mbc",
-            "بي ان" to "bein", "ام بي سي" to "mbc",
-            "be in sports" to "bein sports", "be in" to "bein",
-        )
         aliases.firstOrNull { (alias, _) -> normalized.startsWith(alias) &&
             normalized.getOrNull(alias.length).let { it == null || it == ' ' || it.isDigit() } }
             ?.let { (alias, canonical) -> return (canonical + " " + normalized.removePrefix(alias).trimStart()).trimEnd() }
@@ -86,7 +87,10 @@ object SearchText {
      * channels (both forms are indexed); duplicates removed; capped to keep MATCH cheap.
      */
     fun queryTokens(query: String): List<String> =
-        tokens(canonicalQuery(query))
+        prefixTokens(canonicalQuery(query))
+
+    fun prefixTokens(normalized: String): List<String> =
+        tokens(normalized)
             .flatMap { token -> splitLetterDigitRuns(token).ifEmpty { listOf(token) } }
             .map { stripArabicArticle(it) ?: it }
             .distinct()

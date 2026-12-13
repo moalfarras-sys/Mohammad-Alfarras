@@ -17,6 +17,11 @@
     "original-tone.m3u8": {
       "bytes": 178,
       "sha256": "867f5c6ac66a0c340fc9a69f3ceafa745bcce74dacd2c538a8ef0eb55cc95a20"
+    },
+    "first-frame.ts": {
+      "origin": "Original FFmpeg test pattern, 128x72 H.264 at 12 fps for 3 seconds",
+      "bytes": 27636,
+      "sha256": "603f6187511a60d687cee40c44abfbff7b7458d074e0b223625d20c9871c674e"
     }
   }
 }

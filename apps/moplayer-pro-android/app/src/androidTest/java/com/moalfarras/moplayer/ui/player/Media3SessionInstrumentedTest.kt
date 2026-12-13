@@ -2,6 +2,10 @@
 
 package com.moalfarras.moplayer.ui.player
 
+import android.graphics.SurfaceTexture
+import android.os.SystemClock
+import android.util.Log
+import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +28,56 @@ import java.util.concurrent.TimeUnit
 /** Uses a generated local PCM fixture: no provider credentials or external network dependency. */
 @RunWith(AndroidJUnit4::class)
 class Media3SessionInstrumentedTest {
+    @Test
+    fun rendersFirstFrameAcrossTsAndHlsZapsIncludingLocalManifest() {
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val context = instrument.targetContext
+        val video = instrument.context.assets.open("vlc-streams/first-frame.ts").use { it.readBytes() }
+        val manifest = "#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXTINF:3,\nclip.ts\n#EXT-X-ENDLIST\n"
+        val files = mapOf("/clip.ts" to video, "/live.m3u8" to manifest.toByteArray())
+        val folder = File.createTempFile("pro-hls", "", context.cacheDir)
+        check(folder.delete() && folder.mkdir())
+        var engine: Media3Engine? = null
+        val texture = SurfaceTexture(false)
+        val surface = Surface(texture)
+        try {
+            files.forEach { (name, bytes) -> File(folder, name.removePrefix("/")).writeBytes(bytes) }
+            val policy = Adaptive.performancePolicy(AppSettings(), Adaptive.performanceInfo(context))
+            runBlocking { FfmpegAudio.prepare() }
+            var frame = CountDownLatch(1)
+            val errors = CopyOnWriteArrayList<String>()
+            val callbacks = Media3Callbacks({}, {}, { frame.countDown() }, { errors += it.errorCodeName; frame.countDown() },
+                {}, { _, _ -> }, {}, { _, _, _ -> })
+            instrument.runOnMainSync {
+                engine = Media3Engine.create(context, true, policy) { callbacks }
+                requireNotNull(engine).player.setVideoSurface(surface)
+            }
+            LibVlcCodecsInstrumentedTest.FixtureServer(files).use { server ->
+                val ts = server.baseUrl + "/clip.ts"
+                val hls = server.baseUrl + "/live.m3u8"
+                val local = File(folder, "live.m3u8").toURI().toString()
+                for (url in listOf(ts, hls, hls, ts, ts, hls, local)) {
+                    frame = CountDownLatch(1)
+                    val mime = if (url.endsWith(".ts")) "video/mp2t" else "application/x-mpegURL"
+                    val item = MediaItem(url, 1, ContentType.LIVE, "qa", title = "Fixture", streamUrl = url)
+                    val started = SystemClock.elapsedRealtime()
+                    instrument.runOnMainSync {
+                        requireNotNull(engine).load(context, StreamRequest(url, emptyMap(), mime), item, true, policy, C.TIME_UNSET)
+                        requireNotNull(engine).player.prepare()
+                    }
+                    assertTrue("No video frame for $url", frame.await(15, TimeUnit.SECONDS))
+                    assertTrue("Playback errors: $errors", errors.isEmpty())
+                    Log.i("ProFirstFrameQA", "${url.substringAfterLast('/')} ${SystemClock.elapsedRealtime() - started} ms")
+                }
+            }
+        } finally {
+            instrument.runOnMainSync { engine?.release() }
+            surface.release()
+            texture.release()
+            folder.deleteRecursively()
+        }
+    }
+
     @Test
     fun realEngineReusesPlayerAcrossZapsAndResumesAfterStop() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

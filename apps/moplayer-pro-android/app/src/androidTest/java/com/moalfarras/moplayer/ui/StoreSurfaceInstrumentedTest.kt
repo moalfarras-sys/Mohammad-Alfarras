@@ -8,6 +8,9 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToLog
 import androidx.lifecycle.ViewModelProvider
@@ -21,6 +24,7 @@ import com.moalfarras.moplayer.data.db.ServerEntity
 import com.moalfarras.moplayer.data.db.SyncStateEntity
 import com.moalfarras.moplayer.ui.i18n.ArStrings
 import com.moalfarras.moplayer.ui.i18n.EnStrings
+import com.moalfarras.moplayer.ui.i18n.search
 import com.moalfarras.moplayer.ui.i18n.home
 import com.moalfarras.moplayer.data.repository.CatalogWriter
 import com.moalfarras.moplayer.domain.model.*
@@ -121,7 +125,7 @@ class StoreSurfaceInstrumentedTest {
                     assertTrue("App shell never loaded its local library: $language", ready)
                     for (section in listOf(AppSection.HOME, AppSection.MOVIES, AppSection.SERIES, AppSection.FAVORITES, AppSection.SEARCH, AppSection.SETTINGS)) {
                         scenario.onActivity {
-                            if (section == AppSection.SEARCH) model!!.setSearch(names.first()) else model!!.select(section)
+                            if (section == AppSection.SEARCH) model!!.setSearch(names.first().dropLast(1)) else model!!.select(section)
                         }
                         // Model state can precede Compose's committed frame. Assert the
                         // actual screen semantics before capturing or accepting this case.
@@ -147,6 +151,14 @@ class StoreSurfaceInstrumentedTest {
                             if (section in listOf(AppSection.MOVIES, AppSection.SERIES, AppSection.FAVORITES, AppSection.SEARCH)) {
                                 compose.waitUntil(10_000) {
                                     compose.onAllNodesWithText(names.first(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                                }
+                            }
+                            if (section == AppSection.SEARCH) {
+                                compose.onNode(hasText(strings.search.sectionSeries) and isSelectable()).performClick()
+                                compose.waitUntil(5_000) {
+                                    model!!.uiState.value.searchType == ContentType.SERIES &&
+                                        compose.onAllNodesWithText(names.first(), useUnmergedTree = true)
+                                            .fetchSemanticsNodes().size == 1
                                 }
                             }
                             compose.waitForIdle()

@@ -512,7 +512,21 @@ private fun MoPlayerApp(
                                     LaunchedEffect(Unit) { viewModel.navigateBack() }
                                 }
                             }
-                            AppSection.SEARCH -> SearchScreen(state.searchQuery, state.settings.searchHistory, viewModel.searchResults, state.restoreFocusItem, viewModel::setSearch, viewModel::clearSearchHistory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, onCommitSearch = viewModel::commitSearchHistory)
+                            AppSection.SEARCH -> SearchScreen(
+                                query = state.searchQuery,
+                                committedQuery = state.committedSearchQuery,
+                                history = state.settings.searchHistory,
+                                resultsFlow = viewModel.searchResults,
+                                restoreFocusItem = state.restoreFocusItem,
+                                searchType = state.searchType,
+                                onSearchType = viewModel::setSearchType,
+                                onQuery = viewModel::setSearch,
+                                onClearHistory = viewModel::clearSearchHistory,
+                                onFocus = viewModel::focusItem,
+                                onPlay = viewModel::play,
+                                onFavorite = viewModel::toggleFavorite,
+                                onCommitSearch = viewModel::commitSearchHistory,
+                            )
                             AppSection.SETTINGS -> SettingsScreen(state.settings, performancePolicy, devicePerformance, state.settingsUnlocked, state.activeServer, state.servers, viewModel::setPreviewEnabled, viewModel::setParentalEnabled, viewModel::setAutoPlayLastLive, viewModel::setHideEmptyCategories, viewModel::setHideChannelsWithoutLogo, viewModel::setPreferredPlayer, viewModel::setVideoSizeMode, viewModel::setLibraryMode, viewModel::setLanguage, viewModel::setDefaultSort, viewModel::setAccentMode, viewModel::setAccentColor, viewModel::setBackgroundMode, viewModel::setCustomBackgroundUrl, viewModel::setThemePreset, viewModel::setMotionLevel, viewModel::setPerformanceMode, viewModel::setShowWeatherWidget, viewModel::setShowClockWidget, viewModel::setShowFootballWidget, viewModel::setWeatherMode, viewModel::setManualWeatherEffect, viewModel::setWeatherCityOverride, viewModel::setFootballMaxMatches, viewModel::refreshWidgets, viewModel::refreshServer, viewModel::testServerConnection, viewModel::clearWatchHistory, viewModel::clearEpgCache, viewModel::unlockSettings, viewModel::lockSettings, viewModel::setParentalPin, viewModel::changeParentalPin, viewModel::removeParentalPin, viewModel::logoutActiveServer, viewModel::activateServer, viewModel::deleteServer, viewModel::setShowTrailerPreviews, providerAccountCreatedAt = viewModel::providerAccountCreatedAt, pinError = state.pinError, onUiScale = viewModel::setUiScale)
                             AppSection.PLAYER -> LaunchedEffect(Unit) { viewModel.closePlayer() }
                         }

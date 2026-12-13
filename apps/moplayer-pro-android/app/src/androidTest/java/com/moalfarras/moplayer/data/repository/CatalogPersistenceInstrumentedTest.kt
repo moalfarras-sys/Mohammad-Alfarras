@@ -113,7 +113,17 @@ class CatalogPersistenceInstrumentedTest {
             val titles = listOf("MBC 20", "MBC 2", "MBC2 HD", "beIN Sports 10", "beIN Sports 1", "The Journey Extended", "The Journey")
             titles.forEachIndexed { n, title -> writer.add(MediaItem("qa-$n", serverId,
                 ContentType.LIVE, "qa", title = title, streamUrl = "http://127.0.0.1/$n")) }
-            writer.finish(listOf(ContentType.LIVE), emptyList())
+            repeat(510) { index ->
+                writer.add(MediaItem("archive-$index", serverId, ContentType.LIVE, "archive",
+                    title = "Archive $index", streamUrl = "http://127.0.0.1/archive/$index"))
+            }
+            writer.add(MediaItem("archive-series", serverId, ContentType.SERIES, "series", title = "Archive series", streamUrl = ""))
+            writer.add(MediaItem("series-mbc", serverId, ContentType.SERIES, "series", title = "ام بي سي دراما", streamUrl = ""))
+            writer.add(MediaItem("film-journey", serverId, ContentType.MOVIE, "films", title = "NightJourney", streamUrl = "http://127.0.0.1/film"))
+            writer.finish(listOf(ContentType.LIVE, ContentType.MOVIE, ContentType.SERIES), emptyList())
+            assertEquals("archive-series", db.mediaDao().searchRowsOnce(serverId, "archive", ContentType.SERIES).single().id)
+            assertEquals("series-mbc", db.mediaDao().searchRowsOnce(serverId, "ام بي سي", ContentType.SERIES).single().id)
+            assertEquals("film-journey", db.mediaDao().searchRowsOnce(0, "journey", ContentType.MOVIE).single().id)
             assertEquals("MBC 2", db.mediaDao().searchRowsOnce(serverId, "MBC2").first().title)
             assertEquals("MBC 2", db.mediaDao().searchRowsOnce(serverId, "إم بي سي ٢").first().title)
             assertEquals("beIN Sports 1", db.mediaDao().searchRowsOnce(serverId, "بي إن سبورت ١").first().title)

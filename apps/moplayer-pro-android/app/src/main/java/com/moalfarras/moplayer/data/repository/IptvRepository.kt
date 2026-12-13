@@ -330,15 +330,10 @@ class IptvRepository(
         pagingData.map { entity -> entity.toDomain() }
     }
 
-    fun search(serverId: Long, query: String): Flow<PagingData<MediaItem>> = Pager(
+    fun search(serverId: Long, query: String, type: ContentType? = null): Flow<PagingData<MediaItem>> = Pager(
         config = largeLibraryPagingConfig(LIBRARY_SEARCH_PAGE_SIZE, maxPages = 8),
         pagingSourceFactory = {
-            val normalized = query.trim().escapeLike()
-            database.mediaDao().searchPaging(
-                serverId = serverId,
-                containsQuery = "%$normalized%",
-                prefixQuery = "$normalized%",
-            )
+            database.mediaDao().searchPaging(serverId, query, type)
         },
     ).flow.map { pagingData ->
         pagingData.map { entity -> entity.toDomain() }
@@ -2307,16 +2302,6 @@ private fun String.withQueryParameter(key: String, value: String): String {
 
 private fun String.urlEncode(): String =
     URLEncoder.encode(this, StandardCharsets.UTF_8.name())
-
-private fun String.escapeLike(): String =
-    buildString(length) {
-        for (char in this@escapeLike) {
-            when (char) {
-                '\\', '%', '_' -> append('\\').append(char)
-                else -> append(char)
-            }
-        }
-    }
 
 private fun WebProviderSourceDto.toActivatedProfile(
     sourceId: String = "",

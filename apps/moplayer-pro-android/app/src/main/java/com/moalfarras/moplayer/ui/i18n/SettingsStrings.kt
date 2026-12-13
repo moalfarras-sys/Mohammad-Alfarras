@@ -176,6 +176,7 @@ data class SettingsStrings(
 )
 
 data class SearchStrings(
+    val clearQuery: String,
     val placeholder: String,
     val voicePrompt: String,
     val voiceSearch: String,
@@ -519,6 +520,7 @@ private val ArSettingsStrings = SettingsStrings(
 )
 
 private val EnSearchStrings = SearchStrings(
+    clearQuery = "Clear search text",
     placeholder = "Search channels, movies, series and episodes",
     voicePrompt = "Say what you want to watch",
     voiceSearch = "Voice search",
@@ -536,6 +538,7 @@ private val EnSearchStrings = SearchStrings(
 )
 
 private val ArSearchStrings = SearchStrings(
+    clearQuery = "مسح نص البحث",
     placeholder = "ابحث عن القنوات والأفلام والمسلسلات والحلقات",
     voicePrompt = "قل ما تريد مشاهدته",
     voiceSearch = "البحث الصوتي",

@@ -255,8 +255,8 @@ interface MediaDao {
         mediaRowsOnce(MediaQueries.liveByNumber(serverId, number, hideNoLogo).toQuery())
 
     /** One-shot ranked search (same rows and order as [searchPaging]). */
-    suspend fun searchRowsOnce(serverId: Long, query: String): List<MediaListRow> =
-        mediaRowsOnce(MediaQueries.search(serverId, query).toQuery())
+    suspend fun searchRowsOnce(serverId: Long, query: String, type: ContentType? = null): List<MediaListRow> =
+        mediaRowsOnce(MediaQueries.search(serverId, query, type).toQuery())
 
     @RawQuery
     suspend fun liveZapKeyRows(query: SupportSQLiteQuery): List<LiveZapKeyRow>
@@ -432,8 +432,8 @@ interface MediaDao {
     fun recentlyPlayedAllServers(type: ContentType): PagingSource<Int, MediaListRow>
 
     /** Ranked, capped search over the FTS index; see [MediaQueries.search]. */
-    fun searchPaging(serverId: Long, query: String): PagingSource<Int, MediaListRow> =
-        searchRowsPaging(MediaQueries.search(serverId, query).toQuery())
+    fun searchPaging(serverId: Long, query: String, type: ContentType? = null): PagingSource<Int, MediaListRow> =
+        searchRowsPaging(MediaQueries.search(serverId, query, type).toQuery())
 
     /** Older call shape that passes `%escaped%` / `escaped%` LIKE patterns; same results as [searchPaging]. */
     fun searchPaging(serverId: Long, containsQuery: String, prefixQuery: String): PagingSource<Int, MediaListRow> =

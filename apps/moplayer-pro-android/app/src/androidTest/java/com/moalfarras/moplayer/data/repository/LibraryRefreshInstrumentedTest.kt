@@ -18,6 +18,29 @@ import kotlin.concurrent.thread
 
 /** Real HTTP -> streaming parser -> Room, with no provider or external network. */
 class LibraryRefreshInstrumentedTest {
+    /** Runs with scripts/qa/mock_xtream_server.py --live 1350 --vod 700 --series 420. */
+    @Test fun importsAllSectionsFromXtreamFixture() = runBlocking {
+        val port = InstrumentationRegistry.getArguments().getString("xtreamFixturePort")?.toIntOrNull()
+        org.junit.Assume.assumeTrue("Local Xtream fixture required", port != null)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "xtream-qa-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, MoPlayerDatabase::class.java, name).build()
+        try {
+            val repository = IptvRepository(db, NetworkModule.playlistService, NetworkModule::xtream,
+                null, NetworkModule.webApiService, M3uParser())
+            val base = "http://127.0.0.1:$port"
+            val server = repository.registerXtreamSource("Local fixture", base, "qa", "qa")
+            repository.refreshServerFast(server).collect {}
+            val dao = db.mediaDao()
+            assertEquals(1350, dao.idsForServerType(server.id, ContentType.LIVE).size)
+            assertEquals(700, dao.idsForServerType(server.id, ContentType.MOVIE).size)
+            assertEquals(420, dao.idsForServerType(server.id, ContentType.SERIES).size)
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun changedPlaylistRefreshesAtomicallyAndFreshBackgroundPassSkipsDownload() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "refresh-qa-${UUID.randomUUID()}.db"
