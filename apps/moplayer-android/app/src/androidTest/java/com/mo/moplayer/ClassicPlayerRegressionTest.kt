@@ -358,6 +358,78 @@ class ClassicPlayerRegressionTest {
         }
     }
 
+    @Test fun newerPlayerTakesOverTheStreamAndThePlaybackService() = withPlayer { scenario, player ->
+        awaitPlaying(player)
+        lateinit var first: PlayerActivity
+        scenario.onActivity { first = it }
+        // A screen above the player makes the next request create a second player, as it does
+        // over a player shrunk to PiP, instead of reusing the one on top.
+        context.startActivity(Intent(context, com.mo.moplayer.ui.settings.SettingsActivity::class.java)
+            .putExtra("open_panel", "ABOUT").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val settings = awaitResumed<com.mo.moplayer.ui.settings.SettingsActivity> { true }
+        val secondTitle = "Second local player fixture"
+        instrumentation.runOnMainSync {
+            settings.startActivity(Intent(settings, PlayerActivity::class.java)
+                .putExtra(PlayerActivity.EXTRA_STREAM_URL, first.intent.getStringExtra(PlayerActivity.EXTRA_STREAM_URL))
+                .putExtra(PlayerActivity.EXTRA_TITLE, secondTitle)
+                .putExtra(PlayerActivity.EXTRA_TYPE, "MOVIE")
+                .putExtra(PlayerActivity.EXTRA_CONTENT_ID, "classic-qa-local-audio-2"))
+        }
+        val second = awaitResumed<PlayerActivity> { it !== first }
+        try {
+            waitFor("previous player closed") { first.isDestroyed }
+            val managerField = PlayerActivity::class.java.getDeclaredField("engineManager").apply { isAccessible = true }
+            instrumentation.runOnMainSync { assertNull("Previous player kept its stream", managerField.get(first)) }
+            waitFor("new player playing") {
+                var playing = false
+                instrumentation.runOnMainSync {
+                    playing = (managerField.get(second) as? PlayerEngineManager)?.isPlaying == true
+                }
+                playing
+            }
+            val notifications = context.getSystemService(android.app.NotificationManager::class.java)
+            var published: String? = null
+            val deadline = SystemClock.elapsedRealtime() + 15_000
+            while (published != secondTitle && SystemClock.elapsedRealtime() < deadline) {
+                // Read our own MediaStyle session, as PlaybackSessionOwnershipTest does.
+                @Suppress("DEPRECATION")
+                val token = notifications.activeNotifications.firstOrNull { it.id == 1 }?.notification?.extras
+                    ?.getParcelable<android.media.session.MediaSession.Token>(android.app.Notification.EXTRA_MEDIA_SESSION)
+                published = token?.let {
+                    android.media.session.MediaController(context, it).metadata
+                        ?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)
+                }
+                if (published != secondTitle) SystemClock.sleep(50)
+            }
+            assertEquals("The old player's teardown stopped the new playback service", secondTitle, published)
+        } finally {
+            instrumentation.runOnMainSync { second.finish(); settings.finish() }
+            waitFor("new player closed") { second.isDestroyed }
+        }
+    }
+
+    private inline fun <reified T : android.app.Activity> awaitResumed(crossinline match: (T) -> Boolean): T {
+        var found: T? = null
+        waitFor("${T::class.java.simpleName} resumed") {
+            instrumentation.runOnMainSync {
+                found = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                    .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
+                    .filterIsInstance<T>().firstOrNull { match(it) }
+            }
+            found != null
+        }
+        return requireNotNull(found)
+    }
+
+    private fun waitFor(description: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (condition()) return
+            SystemClock.sleep(50)
+        }
+        assertTrue("Timed out waiting for $description", condition())
+    }
+
     private fun awaitPaused(player: RunningPlayer) {
         // LibVLC pause() returns before its native state transition is observable on some TVs.
         val deadline = SystemClock.elapsedRealtime() + 5_000

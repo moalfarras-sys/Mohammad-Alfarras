@@ -93,7 +93,7 @@ class LiveTvViewModel @Inject constructor(
     private var inlineEpgJob: Job? = null
     private var epgDebounceJob: Job? = null
     private val epgLastFetchByStream = mutableMapOf<Int, Long>()
-    private var pendingChannelId: String? = null
+    private var openingChannel: ChannelEntity? = null
     private var channelWindowSize = CHANNEL_PAGE_SIZE
     private var channelTotalCount = 0
 
@@ -152,7 +152,8 @@ class LiveTvViewModel @Inject constructor(
                         _categories.value = cats
                         Log.d("LiveTvViewModel", "Loaded ${cats.size} categories (grouped counts)")
 
-                        val initialCategoryId = _selectedCategory.value ?: cats.firstOrNull()?.categoryId
+                        val initialCategoryId = if (openingChannel != null) openingChannel?.categoryId
+                            else _selectedCategory.value ?: cats.firstOrNull()?.categoryId
                         _selectedCategory.value = initialCategoryId
                         observeChannelsForCategory(initialCategoryId)
                     } catch (e: CancellationException) {
@@ -305,66 +306,39 @@ class LiveTvViewModel @Inject constructor(
     }
 
     fun selectCategory(categoryId: String?) {
+        openingChannel = null
         _selectedCategory.value = categoryId
         observeChannelsForCategory(categoryId, resetWindow = true)
     }
 
-    fun selectChannel(channel: ChannelEntity) {
-        _currentChannel.value = channel
+    fun selectChannel(channel: ChannelEntity, immediateEpg: Boolean = true): ChannelEntity {
         val index = currentFilteredList.indexOfFirst { it.channelId == channel.channelId }.coerceAtLeast(0)
         _currentChannelIndex.value = index
         _filteredChannelIndex.value = index
-        loadEpgForChannel(channel, immediate = true)
+        _currentChannel.value = channel
+        loadEpgForChannel(channel, immediate = immediateEpg)
+        return channel
     }
 
-    fun selectChannelByIndex(index: Int) {
-        if (index in currentFilteredList.indices) {
-            val channel = currentFilteredList[index]
-            _currentChannel.value = channel
-            _currentChannelIndex.value = index
-            _filteredChannelIndex.value = index
-        }
+    fun adjacentChannel(direction: Int): ChannelEntity? {
+        if (currentFilteredList.isEmpty()) return null
+        val index = Math.floorMod((_filteredChannelIndex.value ?: 0) + direction, currentFilteredList.size)
+        return selectChannel(currentFilteredList[index], immediateEpg = false)
     }
 
-    fun nextChannel() {
-        if (currentFilteredList.isEmpty()) return
-        val currentFilteredIdx = _filteredChannelIndex.value ?: 0
-        val nextFilteredIdx = (currentFilteredIdx + 1) % currentFilteredList.size
-        selectChannelFromFilteredList(nextFilteredIdx)
-    }
-
-    fun previousChannel() {
-        if (currentFilteredList.isEmpty()) return
-        val currentFilteredIdx = _filteredChannelIndex.value ?: 0
-        val prevFilteredIdx = if (currentFilteredIdx == 0) currentFilteredList.size - 1 else currentFilteredIdx - 1
-        selectChannelFromFilteredList(prevFilteredIdx)
-    }
-
-    private fun selectChannelFromFilteredList(filteredIndex: Int) {
-        if (filteredIndex in currentFilteredList.indices) {
-            val channel = currentFilteredList[filteredIndex]
-            _currentChannel.value = channel
-            _filteredChannelIndex.value = filteredIndex
-            _currentChannelIndex.value = filteredIndex
-            loadEpgForChannel(channel, immediate = false)
-        }
-    }
-
-    fun selectChannelByNumber(number: Int) {
+    fun selectChannelByNumber(number: Int): ChannelEntity? {
         val channel = currentFilteredList.find { it.customOrder == number } ?: currentFilteredList.getOrNull(number - 1)
-        channel?.let { selectChannel(it) }
+        return channel?.let { selectChannel(it) }
     }
 
-    fun selectChannelById(channelId: String) {
-        viewModelScope.launch {
-            val channel = repository.getChannelById(channelId) ?: return@launch
-            pendingChannelId = channel.channelId
-            if (_selectedCategory.value != channel.categoryId) {
-                selectCategory(channel.categoryId)
-            } else {
-                selectChannel(channel)
-            }
-        }
+    suspend fun selectChannelById(channelId: String): ChannelEntity? {
+        val channel = repository.getChannelById(channelId) ?: return null
+        val activeServer = repository.getActiveServerSync() ?: return null
+        if (channel.serverId != activeServer.id) return null
+        openingChannel = channel
+        _selectedCategory.value = channel.categoryId
+        if (serverId == channel.serverId) observeChannelsForCategory(channel.categoryId)
+        return selectChannel(channel)
     }
 
     fun searchChannels(query: String) {
@@ -407,21 +381,14 @@ class LiveTvViewModel @Inject constructor(
             return
         }
 
-        val target = pendingChannelId?.let { id ->
-            filtered.firstOrNull { it.channelId == id }
-        } ?: _currentChannel.value?.let { current ->
-            filtered.firstOrNull { it.channelId == current.channelId }
-        } ?: if (selectFallback) filtered.first() else null
-
-        if (target != null) {
-            pendingChannelId = null
-            val selectedIndex = filtered.indexOfFirst { it.channelId == target.channelId }.coerceAtLeast(0)
-            if (_currentChannel.value?.channelId != target.channelId || selectFallback) {
-                _currentChannel.value = target
-                loadEpgForChannel(target, immediate = true)
-            }
-            _currentChannelIndex.value = selectedIndex
-            _filteredChannelIndex.value = selectedIndex
+        val currentIndex = filtered.indexOfFirst { it.channelId == _currentChannel.value?.channelId }
+        val selectedIndex = currentIndex.coerceAtLeast(0)
+        _currentChannelIndex.value = selectedIndex
+        _filteredChannelIndex.value = selectedIndex
+        if (currentIndex < 0 && selectFallback) {
+            val first = filtered.first()
+            _currentChannel.value = first
+            loadEpgForChannel(first)
         }
     }
 
@@ -480,8 +447,13 @@ class LiveTvViewModel @Inject constructor(
                         delay(350L)
                     }
                     emittedOnce = true
-                    currentCategoryList = channels
-                    _channels.value = channels
+                    // A direct tune may land past the first window. Keep that row reachable
+                    // when returning to the guide until ordinary pagination reaches it.
+                    val anchor = openingChannel?.takeIf { target ->
+                        target.categoryId == categoryId && channels.none { it.channelId == target.channelId }
+                    }
+                    currentCategoryList = if (anchor == null) channels else listOf(anchor) + channels
+                    _channels.value = currentCategoryList
                     Log.d(
                         "LiveTvViewModel",
                         "Loaded window ${channels.size}/$channelTotalCount for category=${categoryId ?: "all"}"

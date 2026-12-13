@@ -479,6 +479,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(lib.json_payload(action, lambda: lib.series_categories))
         if action == "get_live_streams":
             return self._json(lib.json_payload(f"{action}:{cat}", lambda: [x for x in lib.live if not cat or x["category_id"] == cat]))
+        if self.args.catalog_by_category and not cat and action in ("get_vod_streams", "get_series"):
+            return self._send(503, b'{"error":"Use category_id"}', "application/json")
         if action == "get_vod_streams":
             return self._json(lib.json_payload(f"{action}:{cat}", lambda: [x for x in lib.vod if not cat or x["category_id"] == cat]))
         if action == "get_series":
@@ -681,6 +683,8 @@ def main() -> None:
     p.add_argument("--posters", type=int, default=360)
     p.add_argument("--backdrops", type=int, default=40)
     p.add_argument("--logos", type=int, default=160)
+    p.add_argument("--catalog-by-category", action="store_true",
+                   help="reject bulk film/series requests so the client must stream category responses")
     p.add_argument("--formats", default="m3u8,ts,rtmp", help="allowed_output_formats, comma separated")
     p.add_argument("--dead-every", type=int, default=37, help="every Nth live channel answers 404")
     p.add_argument("--hls-jump-every", type=int, default=0,

@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
+import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
 import java.util.*
 import javax.inject.Inject
@@ -83,7 +84,13 @@ class PlayerActivity : BaseTvActivity() {
         const val EXTRA_EPISODE_NUMBER = "episode_number"
         
         private const val PROGRESS_SAVE_INTERVAL = 10000L // Save every 10 seconds
+
+        /** The player that holds the stream; a newer player takes it over. */
+        private var playbackOwner: WeakReference<PlayerActivity>? = null
     }
+
+    /** Set once a newer player took over; the newer one owns the playback service. */
+    private var handedOff = false
 
     @Inject
     lateinit var watchHistoryRepository: WatchHistoryRepository
@@ -262,7 +269,7 @@ class PlayerActivity : BaseTvActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // singleTask delivers channel/Watch Next requests to this existing activity.
+        // Requests delivered to the player already on top start a new playback session.
         // Recreate the session with the new request, using the normal release/restore path.
         setIntent(intent)
         recreate()
@@ -270,6 +277,10 @@ class PlayerActivity : BaseTvActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // singleTop lets a request stack a second player over an older one, for example one in
+        // PiP. Only one may hold the stream: single-connection accounts reject a second one.
+        playbackOwner?.get()?.takeIf { it !== this }?.handOffPlayback()
+        playbackOwner = WeakReference(this)
         // TV must never sleep while a movie/series/channel is on screen. Set this BEFORE
         // setContentView so the flag is honored from the first frame.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -304,6 +315,8 @@ class PlayerActivity : BaseTvActivity() {
             startFromBeginning = intent.getBooleanExtra(EXTRA_START_FROM_BEGINNING, false)
         }
         
+        if (isLiveStream) setResult(RESULT_OK, Intent().putExtra(EXTRA_CONTENT_ID, contentId))
+
         // Series episode extras
         seriesId = intent.getStringExtra(EXTRA_SERIES_ID)
         seriesName = intent.getStringExtra(EXTRA_SERIES_NAME)
@@ -361,6 +374,9 @@ class PlayerActivity : BaseTvActivity() {
             }
 
             binding.root.post {
+                // View posts outlive the activity handler: never start a stream for a player
+                // that is already closing or was replaced.
+                if (handedOff || isDestroying || isFinishing) return@post
                 if (useExoPlayerPrimary || liveNeedsMedia3()) {
                     initPlaybackEngine()
                 } else {
@@ -532,6 +548,9 @@ class PlayerActivity : BaseTvActivity() {
         positionMs: Long = currentPlaybackPositionMs(),
         durationMs: Long = currentPlaybackDurationMs()
     ) {
+        // onStop gives a closing player a newer generation; after a handoff that would make
+        // the service take it for the owner and route system media commands to a dead player.
+        if (handedOff) return
         PlaybackService.updateState(
             context = this,
             title = title,
@@ -2303,6 +2322,7 @@ class PlayerActivity : BaseTvActivity() {
         liveRetryCount = 0
         liveRetryScheduled = false
         contentId = channel.channelId
+        setResult(RESULT_OK, Intent().putExtra(EXTRA_CONTENT_ID, contentId))
         streamUrl = channel.streamUrl
         title = channel.name
         binding.tvTitle.text = title
@@ -2652,6 +2672,10 @@ class PlayerActivity : BaseTvActivity() {
             finish()
             return
         }
+        if (isLiveStream) {
+            finish()
+            return
+        }
         if (controlsVisible) {
             hideControls()
             return
@@ -2889,8 +2913,10 @@ class PlayerActivity : BaseTvActivity() {
         releasePlaybackWakeLock()
         saveCurrentProgress()
 
-        // Stop the foreground playback service so notification disappears
-        PlaybackService.stop(this)
+        // Stop the foreground playback service so notification disappears. After a handoff the
+        // service belongs to the newer player and must keep running.
+        if (!handedOff) PlaybackService.stop(this)
+        if (playbackOwner?.get() === this) playbackOwner = null
 
         activityScope.cancel()
         handler.removeCallbacksAndMessages(null)
@@ -2904,6 +2930,23 @@ class PlayerActivity : BaseTvActivity() {
         engineManager?.release()
         engineManager = null
         stopLegacyVlcPlayerAsync(releaseLibVlc = true)
+    }
+
+    /** Release the stream at once and close, because a newer player is starting. */
+    private fun handOffPlayback() {
+        if (handedOff || isDestroying) return
+        saveCurrentProgress()
+        handedOff = true
+        activePlaybackToken++
+        cancelPlaybackOpenTimeout()
+        handler.removeCallbacksAndMessages(null)
+        runCatching { broadcastBridge?.unregister() }
+        broadcastBridge = null
+        engineManager?.release()
+        engineManager = null
+        stopLegacyVlcPlayerAsync(releaseLibVlc = true)
+        releasePlaybackWakeLock()
+        if (!isFinishing) finish()
     }
 
     /** Localised label for the header ("Movies", "Series", "Live") instead of the raw type code. */

@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
+import com.mo.moplayer.ui.player.PlayerActivity
 import com.mo.moplayer.ui.player.engine.LiveStreamRouting
 import android.os.Bundle
 import android.os.Handler
@@ -23,6 +24,7 @@ import android.view.animation.AnimationUtils
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
@@ -55,6 +57,7 @@ import java.text.SimpleDateFormat
 import java.util.*
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -165,7 +168,26 @@ class LiveTvActivity : BaseTvActivity() {
     private val OVERLAY_TIMEOUT = 15000L // Extended timeout for TiviMate style (15 seconds)
     private val CHANNEL_INPUT_TIMEOUT = 2000L
     private var overlayAutoHideEnabled = true // Can be disabled by user
-    private var playbackArmed = false
+    private var browseAfterBack = false
+    private var fullPlayerOpen = false
+    private var directTuneJob: Job? = null
+    private val fullPlayer = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        fullPlayerOpen = false
+        val channelId = result.data?.getStringExtra(PlayerActivity.EXTRA_CONTENT_ID)
+        val returnedChannel = viewModel.filteredChannels.value?.firstOrNull { it.channelId == channelId }
+        if (returnedChannel != null || channelId == null) {
+            returnedChannel?.let { viewModel.selectChannel(it, immediateEpg = false) }
+            showOverlay(fromBack = true)
+        } else {
+            // Zapping in the full player can leave the loaded window or the group. Load the
+            // channel's group first so the guide opens on the channel that was last watched.
+            directTuneJob?.cancel()
+            directTuneJob = lifecycleScope.launch {
+                viewModel.selectChannelById(channelId)
+                showOverlay(fromBack = true)
+            }
+        }
+    }
 
     // Animations
     private lateinit var slideInAnimation: Animation
@@ -187,12 +209,6 @@ class LiveTvActivity : BaseTvActivity() {
         setupTouchSupport()
         setupSearchAndQuickActions()
 
-        // Check for direct channel navigation
-        intent.getStringExtra(EXTRA_CHANNEL_ID)?.let { channelId ->
-            playbackArmed = true
-            viewModel.selectChannelById(channelId)
-        }
-
         // Show hint briefly
         showHint()
 
@@ -200,6 +216,22 @@ class LiveTvActivity : BaseTvActivity() {
         lifecycleScope.launch {
             loadPlayerSettings()
             observeViewModel()
+            val channelId = intent.getStringExtra(EXTRA_CHANNEL_ID)
+            if (channelId == null) showOverlay() else tuneDirectly(channelId)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_CHANNEL_ID)?.let(::tuneDirectly)
+    }
+
+    private fun tuneDirectly(channelId: String) {
+        directTuneJob?.cancel()
+        directTuneJob = lifecycleScope.launch {
+            val channel = viewModel.selectChannelById(channelId)
+            if (channel == null) showOverlay() else tune(channel)
         }
     }
 
@@ -226,8 +258,10 @@ class LiveTvActivity : BaseTvActivity() {
                     override fun onAnimationStart(animation: Animation?) {}
                     override fun onAnimationRepeat(animation: Animation?) {}
                     override fun onAnimationEnd(animation: Animation?) {
-                        binding.fullScreenOverlay.visibility = View.GONE
-                        binding.darkOverlay.visibility = View.GONE
+                        if (!overlayVisible) {
+                            binding.fullScreenOverlay.visibility = View.GONE
+                            binding.darkOverlay.visibility = View.GONE
+                        }
                     }
                 }
         )
@@ -304,9 +338,6 @@ class LiveTvActivity : BaseTvActivity() {
     private var resumeChannelOnForeground = false
     private var openTimeoutRunnable: Runnable? = null
     private var pendingZapPlay: Runnable? = null
-    private var zapPending = false
-
-    private var lastChannelFocusAtMs = 0L
 
     private fun cancelPendingZapPlay() {
         pendingZapPlay?.let(handler::removeCallbacks)
@@ -318,7 +349,7 @@ class LiveTvActivity : BaseTvActivity() {
         val targetId = channel.channelId
         val runnable = Runnable {
             pendingZapPlay = null
-            if (isDestroying || isFinishing || isDestroyed || !playbackArmed) return@Runnable
+            if (!isSurfaceReadyForMain || isDestroying || isFinishing || isDestroyed) return@Runnable
             if (viewModel.currentChannel.value?.channelId == targetId) {
                 playChannel(channel)
             }
@@ -805,10 +836,6 @@ class LiveTvActivity : BaseTvActivity() {
             return
         }
 
-        // Fast scrolling is handled by the PREVIEW_DELAY debounce below (each focus cancels the
-        // pending start). Comparing against lastChannelFocusAtMs here always matched, because the
-        // focus callback sets it just before calling this, so the preview never started.
-
         // Ensure overlay is visible for preview
         if (!overlayVisible) {
             return
@@ -848,7 +875,7 @@ class LiveTvActivity : BaseTvActivity() {
         // Delay preview start to avoid loading on quick scrolling
         previewDelayHandler.postDelayed(
                 {
-                    if (!isPreviewEnabled || !overlayVisible) return@postDelayed
+                    if (!isPreviewEnabled || !canFocusBrowser()) return@postDelayed
                     try {
                         previewChannel = channel
 
@@ -968,7 +995,6 @@ class LiveTvActivity : BaseTvActivity() {
 
     // Keep backward compatibility aliases
     private fun startAudioPreview(channel: ChannelEntity) = startVideoPreview(channel)
-    private fun stopAudioPreview() = stopVideoPreview()
 
     private fun showError(message: String) {
         setLoadingOverlayVisible(false)
@@ -1114,20 +1140,9 @@ class LiveTvActivity : BaseTvActivity() {
         groupAdapter =
                 GroupAdapter(
                         onGroupClick = { category ->
+                            openingFocusPending = true
+                            openingFocusAttempts = 0
                             viewModel.selectCategory(category?.categoryId)
-                            binding.tvCurrentCategory.text =
-                                    category?.name ?: getString(R.string.all_categories)
-                            // Focus on first channel after selecting group with delay for data
-                            // loading
-                            binding.rvChannels.postDelayed(
-                                    {
-                                        if (channelAdapter.itemCount > 0) {
-                                            binding.rvChannels.scrollToPosition(0)
-                                            focusRecyclerChild(binding.rvChannels, 0, R.id.channelContainer)
-                                        }
-                                    },
-                                    150
-                            )
                             resetOverlayTimeout()
                         },
                         onGroupFocused = { resetOverlayTimeout() }
@@ -1160,17 +1175,13 @@ class LiveTvActivity : BaseTvActivity() {
         channelAdapter =
                 ChannelTiviMateAdapter(
                         onChannelClick = { channel ->
-                            // Stop preview before selecting channel
-                            stopAudioPreview()
-                            playbackArmed = true
-                            viewModel.selectChannel(channel)
-                            hideOverlay()
+                            tune(viewModel.selectChannel(channel))
                         },
                         onChannelFocused = { channel ->
-                            lastChannelFocusAtMs = SystemClock.uptimeMillis()
-                            // Update preview panel with focused channel info
-                            updatePreviewPanel(channel)
-                            resetOverlayTimeout()
+                            if (canFocusBrowser()) {
+                                updatePreviewPanel(channel)
+                                resetOverlayTimeout()
+                            }
                         },
                         onFavoriteClick = { channel ->
                             viewModel.toggleFavorite(channel)
@@ -1223,6 +1234,9 @@ class LiveTvActivity : BaseTvActivity() {
                 toggleOverlay()
             }
         }
+        binding.liveIdleBackdrop.setOnClickListener {
+            if (!overlayVisible) showOverlay()
+        }
         binding.vlcVideoLayout.isFocusable = false
         binding.vlcVideoLayout.isFocusableInTouchMode = false
 
@@ -1248,6 +1262,7 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     private fun updatePreviewPanel(channel: ChannelEntity) {
+        if (!canFocusBrowser()) return
         // Update channel logo in preview with optimizations
         if (!channel.streamIcon.isNullOrEmpty()) {
             Glide.with(this)
@@ -1310,10 +1325,12 @@ class LiveTvActivity : BaseTvActivity() {
         // Create new update runnable
         pendingAdapterUpdate = Runnable {
             // Wait if RecyclerView is computing layout
-            val onCommitted = { if (openingFocusPending) binding.rvChannels.post { focusOpeningTarget() } }
+            val onCommitted = { if (openingFocusPending) postOpeningFocus() }
             if (binding.rvChannels.isComputingLayout) {
                 binding.rvChannels.post {
-                    channelAdapter.submitListWithCurrentChannel(list, channelId, onCommitted)
+                    if (!isDestroying && !isDestroyed && !isFinishing) {
+                        channelAdapter.submitListWithCurrentChannel(list, channelId, onCommitted)
+                    }
                 }
             } else {
                 channelAdapter.submitListWithCurrentChannel(list, channelId, onCommitted)
@@ -1367,12 +1384,6 @@ class LiveTvActivity : BaseTvActivity() {
 
         viewModel.categories.observe(this) { categories ->
             groupAdapter.submitGroupList(categories, viewModel.categoryCounts.value.orEmpty())
-
-            if (overlayVisible && !binding.rvGroups.hasFocus() && !binding.rvChannels.hasFocus()) {
-                binding.rvGroups.post {
-                    focusRecyclerChild(binding.rvGroups, 0, R.id.groupContainer)
-                }
-            }
         }
 
         viewModel.categoryChannelTotal.observe(this) { total ->
@@ -1387,8 +1398,9 @@ class LiveTvActivity : BaseTvActivity() {
         }
 
         viewModel.filteredChannels.observe(this) { channels ->
-            // Use safe wrapper to prevent view hierarchy crashes during rapid updates
-            safelyUpdateAdapter(channels, viewModel.currentChannel.value?.channelId)
+            // Use safe wrapper to prevent view hierarchy crashes during rapid updates.
+            // Mark the channel that is really playing, not the guide's selection.
+            safelyUpdateAdapter(channels, currentChannel?.channelId)
 
             val isFiltering = viewModel.favoritesOnly.value == true || !viewModel.searchQuery.value.isNullOrBlank()
             val displayCount = if (isFiltering) channels.size else maxOf(channels.size, viewModel.categoryChannelTotal.value ?: 0)
@@ -1408,36 +1420,11 @@ class LiveTvActivity : BaseTvActivity() {
                 binding.networkErrorView.hide()
             }
 
-            if (overlayVisible && channels.isNotEmpty() && openingFocusPending) {
-                binding.rvChannels.post { focusOpeningTarget() }
-            } else if (overlayVisible && channels.isNotEmpty() && binding.rvChannels.hasFocus()) {
-                val safeIdx = (viewModel.filteredChannelIndex.value ?: 0).coerceIn(0, channels.lastIndex)
-                binding.rvChannels.post {
-                    binding.rvChannels.scrollToPosition(safeIdx)
-                    focusRecyclerChild(binding.rvChannels, safeIdx, R.id.channelContainer)
-                }
-            }
         }
 
         viewModel.currentChannel.observe(this) { channel ->
-            channel?.let {
-                updateChannelInfo(it)
-                if (playbackArmed) {
-                    if (zapPending) {
-                        zapPending = false
-                        scheduleZapPlay(it)
-                    } else {
-                        cancelPendingZapPlay()
-                        playChannel(it)
-                    }
-                } else {
-                    zapPending = false
-                    showOverlay()
-                }
-                // Re-submit list to trigger DiffUtil change detection for playing state
-                // Use safe wrapper to prevent crashes during rapid channel switching
-                safelyUpdateAdapter(viewModel.filteredChannels.value, it.channelId)
-            }
+            if (currentChannel == null) channel?.let(::updateChannelInfo)
+            safelyUpdateAdapter(viewModel.filteredChannels.value, currentChannel?.channelId)
         }
 
         viewModel.selectedCategory.observe(this) { categoryId ->
@@ -1490,6 +1477,7 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     private fun playChannel(channel: ChannelEntity) {
+        if (isFinishing || isDestroying || isDestroyed || fullPlayerOpen) return
         if (channelNeedsMedia3(channel)) {
             openInMedia3Player(channel)
             return
@@ -1505,6 +1493,8 @@ class LiveTvActivity : BaseTvActivity() {
             channelSwitchCount++
             lastChannelSwitchStartedAtMs = SystemClock.uptimeMillis()
             currentChannel = channel
+            updateChannelInfo(channel)
+            safelyUpdateAdapter(viewModel.filteredChannels.value, channel.channelId)
             setLoadingOverlayVisible(true)
             // The idle card ("Press OK to open the channel browser") is only for an empty screen;
             // while a channel opens the loading spinner is shown instead.
@@ -1608,15 +1598,23 @@ class LiveTvActivity : BaseTvActivity() {
                     LiveStreamRouting.needsMedia3(channel.streamUrl, liveAllowedFormats)
 
     private fun openInMedia3Player(channel: ChannelEntity) {
-        startActivity(
-                Intent(this, com.mo.moplayer.ui.player.PlayerActivity::class.java).apply {
-                    putExtra(com.mo.moplayer.ui.player.PlayerActivity.EXTRA_STREAM_URL, channel.streamUrl)
-                    putExtra(com.mo.moplayer.ui.player.PlayerActivity.EXTRA_TITLE, channel.name)
-                    putExtra(com.mo.moplayer.ui.player.PlayerActivity.EXTRA_TYPE, "CHANNEL")
-                    putExtra(com.mo.moplayer.ui.player.PlayerActivity.EXTRA_CONTENT_ID, channel.channelId)
-                    putExtra(com.mo.moplayer.ui.player.PlayerActivity.EXTRA_POSTER_URL, channel.streamIcon)
-                }
-        )
+        if (fullPlayerOpen) return
+        fullPlayerOpen = true
+        // Invalidate native callbacks before handing the stream to the full-screen player.
+        activePlaybackToken = ++activePlayRequestToken
+        cancelLiveOpenTimeout()
+        handler.removeCallbacks(rebufferShowRunnable)
+        hasStartedPlayback = false
+        currentChannel = null
+        stopMainPlayerAsync(releaseLibVlc = false)
+        setLoadingOverlayVisible(false)
+        fullPlayer.launch(Intent(this, PlayerActivity::class.java).apply {
+            putExtra(PlayerActivity.EXTRA_STREAM_URL, channel.streamUrl)
+            putExtra(PlayerActivity.EXTRA_TITLE, channel.name)
+            putExtra(PlayerActivity.EXTRA_TYPE, "CHANNEL")
+            putExtra(PlayerActivity.EXTRA_CONTENT_ID, channel.channelId)
+            putExtra(PlayerActivity.EXTRA_POSTER_URL, channel.streamIcon)
+        })
     }
 
     private fun updateChannelInfo(channel: ChannelEntity) {
@@ -1708,9 +1706,7 @@ class LiveTvActivity : BaseTvActivity() {
                             isFavorite = isFav,
                             details = details,
                             onPlay = {
-                                playbackArmed = true
-                                viewModel.selectChannel(channel)
-                                hideOverlay()
+                                tune(viewModel.selectChannel(channel))
                             },
                             onToggleFavorite = {
                                 lifecycleScope.launch {
@@ -1783,8 +1779,22 @@ class LiveTvActivity : BaseTvActivity() {
     private fun isOverlayInteractive(): Boolean =
             overlayVisible || binding.fullScreenOverlay.visibility == View.VISIBLE
 
-    private fun showOverlay() {
+    private fun canFocusBrowser(): Boolean =
+        overlayVisible && isSurfaceReadyForMain && !fullPlayerOpen && !isFinishing && !isDestroying && !isDestroyed
+
+    private val openingFocusRunnable = Runnable { focusOpeningTarget() }
+
+    private fun postOpeningFocus(delayMs: Long = 0) {
+        handler.removeCallbacks(openingFocusRunnable)
+        handler.postDelayed(openingFocusRunnable, delayMs)
+    }
+
+    private fun showOverlay(fromBack: Boolean = false) {
+        if (isFinishing || isDestroying || isDestroyed) return
+        browseAfterBack = fromBack
         overlayVisible = true
+        binding.fullScreenOverlay.clearAnimation()
+        binding.darkOverlay.clearAnimation()
         binding.tvHint.visibility = View.GONE
         // The glass panels are translucent; never let the idle card show through them.
         binding.liveIdleBackdrop.visibility = View.GONE
@@ -1807,47 +1817,43 @@ class LiveTvActivity : BaseTvActivity() {
         // header's layout button, where OK did nothing.
         openingFocusPending = true
         openingFocusAttempts = 0
-        binding.rvChannels.post { focusOpeningTarget() }
-
-        // Scroll channel list to current channel within the *filtered* list (not global index)
-        val filteredList = viewModel.filteredChannels.value
-        val filteredIdx = viewModel.filteredChannelIndex.value ?: 0
-        val safeIdx =
-                if (filteredList.isNullOrEmpty()) 0
-                else filteredIdx.coerceIn(0, filteredList.size - 1)
-        binding.rvChannels.scrollToPosition(safeIdx)
-
-        // Update preview panel with current channel
-        viewModel.currentChannel.value?.let { updatePreviewPanel(it) }
+        postOpeningFocus()
 
         resetOverlayTimeout()
     }
 
     /** Retried after each list commit until a channel row really holds focus. */
     private fun focusOpeningTarget() {
-        if (!overlayVisible || !openingFocusPending) return
-        if (isFocusInside(binding.rvGroups) || binding.etChannelSearch.hasFocus()) {
-            openingFocusPending = false // the viewer already moved; never steal focus back
+        if (!canFocusBrowser() || !openingFocusPending) return
+        val count = channelAdapter.itemCount
+        if (count == 0) {
+            if (viewModel.isLoading.value != true && binding.rvGroups.adapter?.itemCount != 0) {
+                focusSelectedGroup()
+            }
             return
         }
-        val count = channelAdapter.itemCount
-        if (count <= 0) return
-        val index = (viewModel.filteredChannelIndex.value ?: 0).coerceIn(0, count - 1)
+        val targetId = viewModel.currentChannel.value?.channelId
+        val found = channelAdapter.currentList.indexOfFirst { it.channel.channelId == targetId }
+        if (found < 0 && targetId != null && (viewModel.isLoading.value == true ||
+                viewModel.filteredChannels.value?.any { it.channelId == targetId } == true)) {
+            // The list holding the target is not committed yet; the commit callback retries.
+            return
+        }
+        val index = found.coerceAtLeast(0)
         binding.rvChannels.scrollToPosition(index)
         if (focusRecyclerChild(binding.rvChannels, index, R.id.channelContainer)) {
             openingFocusPending = false
-        } else {
-            // Rows are laid out on the next frame after a scroll or a new list.
-            if (++openingFocusAttempts < 24) {
-                binding.rvChannels.postDelayed({ focusOpeningTarget() }, 48)
-            } else {
-                openingFocusPending = false
-            }
+        } else if (++openingFocusAttempts < 24) {
+            postOpeningFocus(delayMs = 48)
         }
     }
 
     private fun hideOverlay() {
+        if (!overlayVisible) return
         overlayVisible = false
+        browseAfterBack = false
+        openingFocusPending = false
+        handler.removeCallbacks(openingFocusRunnable)
         handler.removeCallbacks(hideOverlayRunnable)
 
         // Stop and clear preview completely to prevent stuck preview
@@ -1870,11 +1876,11 @@ class LiveTvActivity : BaseTvActivity() {
         position: Int,
         focusableChildId: Int
     ): Boolean {
+        if (!canFocusBrowser()) return false
         val holder = recyclerView.findViewHolderForAdapterPosition(position)
         val target = holder?.itemView?.findViewById<View>(focusableChildId) ?: holder?.itemView
         return if (target != null && target.isShown && target.isFocusable) {
             target.requestFocus()
-            true
         } else {
             recyclerView.requestFocus()
             false
@@ -1902,6 +1908,7 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     private fun focusSelectedGroup(): Boolean {
+        if (!canFocusBrowser() || groupAdapter.itemCount == 0) return false
         val selectedCategoryId = viewModel.selectedCategory.value
         val categoryIndex =
                 if (selectedCategoryId == null) {
@@ -1940,17 +1947,16 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     private fun selectChannelAt(position: Int): Boolean {
-        val channels = viewModel.filteredChannels.value.orEmpty()
-        if (channels.isEmpty()) return false
-        val channel = channels.getOrNull(position.coerceIn(0, channels.lastIndex)) ?: return false
+        val channel = channelAdapter.currentList.getOrNull(position)?.channel ?: return false
 
-        stopAudioPreview()
-        zapPending = false
-        cancelPendingZapPlay()
-        playbackArmed = true
-        viewModel.selectChannel(channel)
-        hideOverlay()
+        tune(viewModel.selectChannel(channel))
         return true
+    }
+
+    private fun tune(channel: ChannelEntity, debounce: Boolean = false) {
+        hideOverlay()
+        cancelPendingZapPlay()
+        if (debounce) scheduleZapPlay(channel) else playChannel(channel)
     }
 
     private fun selectFocusedChannel(): Boolean {
@@ -1969,7 +1975,7 @@ class LiveTvActivity : BaseTvActivity() {
         handler.removeCallbacks(hideOverlayRunnable)
         // Only hide the browser over a playing channel; with nothing playing, hiding it would
         // leave the viewer on an empty screen in the middle of choosing a channel.
-        if (overlayAutoHideEnabled && hasStartedPlayback) {
+        if (overlayVisible && !browseAfterBack && overlayAutoHideEnabled && hasStartedPlayback) {
             handler.postDelayed(hideOverlayRunnable, OVERLAY_TIMEOUT)
         }
     }
@@ -2018,8 +2024,7 @@ class LiveTvActivity : BaseTvActivity() {
         channelInputTimeout = Runnable {
             val channelNumber = channelInputBuffer.toString().toIntOrNull()
             if (channelNumber != null) {
-                playbackArmed = true
-                viewModel.selectChannelByNumber(channelNumber)
+                viewModel.selectChannelByNumber(channelNumber)?.let { tune(it) }
             }
             channelInputBuffer.clear()
             binding.channelInputContainer.visibility = View.GONE
@@ -2065,9 +2070,7 @@ class LiveTvActivity : BaseTvActivity() {
             }
             KeyEvent.KEYCODE_DPAD_UP -> {
                 if (!isOverlayInteractive()) {
-                    playbackArmed = true
-                    zapPending = true
-                    viewModel.previousChannel()
+                    viewModel.adjacentChannel(-1)?.let { tune(it, debounce = true) }
                     showChannelInfoBriefly()
                     return true
                 } else {
@@ -2077,9 +2080,7 @@ class LiveTvActivity : BaseTvActivity() {
             }
             KeyEvent.KEYCODE_DPAD_DOWN -> {
                 if (!isOverlayInteractive()) {
-                    playbackArmed = true
-                    zapPending = true
-                    viewModel.nextChannel()
+                    viewModel.adjacentChannel(1)?.let { tune(it, debounce = true) }
                     showChannelInfoBriefly()
                     return true
                 } else {
@@ -2114,16 +2115,12 @@ class LiveTvActivity : BaseTvActivity() {
                 }
             }
             KeyEvent.KEYCODE_CHANNEL_UP -> {
-                playbackArmed = true
-                zapPending = true
-                viewModel.previousChannel()
+                viewModel.adjacentChannel(-1)?.let { tune(it, debounce = true) }
                 showChannelInfoBriefly()
                 return true
             }
             KeyEvent.KEYCODE_CHANNEL_DOWN -> {
-                playbackArmed = true
-                zapPending = true
-                viewModel.nextChannel()
+                viewModel.adjacentChannel(1)?.let { tune(it, debounce = true) }
                 showChannelInfoBriefly()
                 return true
             }
@@ -2142,18 +2139,25 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     override fun handleBackNavigation() {
-        if (isOverlayInteractive()) {
+        if (!overlayVisible && (currentChannel != null || pendingZapPlay != null)) {
+            cancelPendingZapPlay()
+            showOverlay(fromBack = true)
+            return
+        }
+        if (overlayVisible) {
             if (binding.searchBarContainer.visibility == View.VISIBLE) {
                 clearOrCloseChannelSearch()
                 return
             }
-            if (binding.rvChannels.hasFocus()) {
-                // Back moves from channels to groups before dismissing the guide.
-                focusSelectedGroup()
-            } else {
-                hideOverlay()
+            if (binding.rvChannels.hasFocus() && focusSelectedGroup()) {
+                openingFocusPending = false
+                handler.removeCallbacks(openingFocusRunnable)
+                return
             }
-            return
+            if (!browseAfterBack && currentChannel != null) {
+                hideOverlay()
+                return
+            }
         }
         super.handleBackNavigation()
     }
@@ -2172,6 +2176,10 @@ class LiveTvActivity : BaseTvActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && isOverlayInteractive()) {
+            if (event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
+                openingFocusPending = false
+                handler.removeCallbacks(openingFocusRunnable)
+            }
             val isRtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
             val towardChannels = if (isRtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
             val towardGroups = if (isRtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
@@ -2218,6 +2226,9 @@ class LiveTvActivity : BaseTvActivity() {
         isSurfaceReadyForMain = true
         attachMainViewsIfNeeded()
         startClockUpdate()
+        if (openingFocusPending) postOpeningFocus()
+        // onPause dropped the auto-hide timer (Settings, Guide, full player).
+        if (overlayVisible) resetOverlayTimeout()
         if (resumeChannelOnForeground) {
             resumeChannelOnForeground = false
             currentChannel?.let { playChannel(it) }
@@ -2227,6 +2238,8 @@ class LiveTvActivity : BaseTvActivity() {
     override fun onPause() {
         super.onPause()
         isSurfaceReadyForMain = false
+        handler.removeCallbacks(openingFocusRunnable)
+        handler.removeCallbacks(hideOverlayRunnable)
         stopClockUpdate()
         stopVideoPreview()
         if (isFinishing) {
@@ -2239,13 +2252,12 @@ class LiveTvActivity : BaseTvActivity() {
         stopVideoPreview()
         cancelLiveOpenTimeout()
         cancelPendingZapPlay()
-        zapPending = false
         if (isFinishing) {
             resumeChannelOnForeground = false
             activePlaybackToken++
             stopMainPlayerAsync(releaseLibVlc = false)
         } else {
-            resumeChannelOnForeground = playbackArmed && currentChannel != null
+            resumeChannelOnForeground = currentChannel != null && !fullPlayerOpen
             if (resumeChannelOnForeground) {
                 activePlaybackToken++
                 hasStartedPlayback = false
@@ -2260,8 +2272,8 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         isDestroying = true
+        openingFocusPending = false
         cancelLiveOpenTimeout()
         cancelPendingZapPlay()
         handler.removeCallbacksAndMessages(null)
@@ -2272,6 +2284,9 @@ class LiveTvActivity : BaseTvActivity() {
         stopMainPlayerAsync(releaseLibVlc = true)
         stopPreviewPlayerAsync(releaseLibVlc = true)
         previewChannel = null
+        binding.rvChannels.adapter = null
+        binding.rvGroups.adapter = null
+        super.onDestroy()
 
         android.util.Log.i(
                 "LiveTvPerf",
