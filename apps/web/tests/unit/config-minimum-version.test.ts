@@ -42,3 +42,10 @@ it("moves saved public links to the new domain while preserving external links",
   expect(c.privacyUrl).toBe("https://moalfarras.de/privacy");
   expect(c.campaignWidgets).toEqual({ promoUrl: "https://example.org/promo", announcement: true });
 });
+
+it("replaces a saved retired Downloader code with the short link apps can show", async () => {
+  state.value = { downloaderCode: "4608937" };
+  expect((await config()).downloaderCode).toBe("moalfarras.de/mp2");
+  state.value = { downloaderCode: "7654321" };
+  expect((await config()).downloaderCode).toBe("7654321");
+});

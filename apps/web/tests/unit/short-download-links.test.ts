@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { activeDownloaderCode, appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
+import { activeDownloaderCode, appTvInstall, currentAppReleases, tvDownloaderEntry } from "@moalfarras/shared/app-releases";
 
 const state = vi.hoisted(() => ({
   ecosystemError: null as Error | null,
@@ -69,6 +69,14 @@ describe("TV short download links", () => {
     expect(appTvInstall.moplayer2.shortUrl).toBe("moalfarras.de/mp2");
     expect(appTvInstall.moplayer.downloaderCode).toBe("");
     expect(appTvInstall.moplayer2.downloaderCode).toBe("");
+  });
+
+  it("gives apps a Downloader entry that always works: a live code, else the short link", () => {
+    expect(tvDownloaderEntry("moplayer2")).toBe("moalfarras.de/mp2");
+    expect(tvDownloaderEntry("moplayer")).toBe("moalfarras.de/mp");
+    expect(tvDownloaderEntry("moplayer2", "4608937")).toBe("moalfarras.de/mp2");
+    expect(tvDownloaderEntry("moplayer", "2418397")).toBe("moalfarras.de/mp");
+    expect(tvDownloaderEntry("moplayer2", " 7654321 ")).toBe("7654321");
   });
 
   it("accepts new numeric codes and filters legacy or malformed settings", () => {

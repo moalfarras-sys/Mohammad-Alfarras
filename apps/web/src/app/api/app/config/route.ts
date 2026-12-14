@@ -5,7 +5,7 @@ import { readAppEcosystem } from "@/lib/app-ecosystem";
 import { releaseAssetDownloadUrl, selectReleaseAsset } from "@/lib/release-asset-selection";
 import { createSupabaseDataClient, hasSupabasePublicEnv } from "@/lib/supabase/client";
 import { resolveManagedAppSlug } from "@moalfarras/shared/app-products";
-import { activeDownloaderCode, appTvInstall, currentAppReleases } from "@moalfarras/shared/app-releases";
+import { currentAppReleases, tvDownloaderEntry } from "@moalfarras/shared/app-releases";
 
 const classicRelease = currentAppReleases.moplayer;
 const proRelease = currentAppReleases.moplayer2;
@@ -18,7 +18,7 @@ const fallbackConfigs = {
     minimumVersionCode: 18,
     latestVersionName: classicRelease.versionName,
     latestVersionCode: classicRelease.versionCode,
-    downloaderCode: appTvInstall.moplayer.downloaderCode,
+    downloaderCode: tvDownloaderEntry("moplayer"),
     message: "",
     accentColor: "#00e5ff",
     logoUrl: "/images/moplayer-brand-logo-final.png",
@@ -42,7 +42,7 @@ const fallbackConfigs = {
     minimumVersionCode: 50,
     latestVersionName: proRelease.versionName,
     latestVersionCode: proRelease.versionCode,
-    downloaderCode: appTvInstall.moplayer2.downloaderCode,
+    downloaderCode: tvDownloaderEntry("moplayer2"),
     appName: "MoPlayer Pro",
     packageName: "com.moalfarras.moplayerpro",
     message: "",
@@ -107,7 +107,7 @@ const legacyFallbackConfig = {
   minimumVersionCode: 18,
   latestVersionName: classicRelease.versionName,
   latestVersionCode: classicRelease.versionCode,
-  downloaderCode: appTvInstall.moplayer.downloaderCode,
+  downloaderCode: tvDownloaderEntry("moplayer"),
   message: "",
   accentColor: "#00e5ff",
   logoUrl: "/images/moplayer-brand-logo-final.png",
@@ -230,7 +230,8 @@ export async function GET(request: Request) {
         }
       : {}),
   };
-  config.downloaderCode = activeDownloaderCode(config.downloaderCode);
+  // Installed apps print this as their Downloader hint: a live code, else the short link.
+  config.downloaderCode = tvDownloaderEntry(product, config.downloaderCode);
   // Saved app settings can still point to the previous public website.
   config.supportUrl = migratePublicLink(config.supportUrl);
   config.privacyUrl = migratePublicLink(config.privacyUrl);
