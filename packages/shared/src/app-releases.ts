@@ -61,27 +61,27 @@ export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   },
   moplayer2: {
     productSlug: "moplayer2",
-    releaseId: "release-moplayer2-v2-7-6",
-    releaseSlug: "moplayer2-2.7.6",
-    versionName: "2.7.6",
-    versionCode: 76,
-    publishedAt: "2026-12-13T16:50:40Z",
+    releaseId: "release-moplayer2-v2-7-8",
+    releaseSlug: "moplayer2-2.7.8",
+    versionName: "2.7.8",
+    versionCode: 78,
+    publishedAt: "2026-12-14T12:03:49Z",
     minSdk: 23,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Pro 2.7.6 improves HLS and MPEG-TS live video, direct HLS and radio imports, Arabic channel search, TV Home layout, activation and update handling on moalfarras.de.",
+      "MoPlayer Pro 2.7.8: activation and updates follow a signed list of moalfarras.de addresses, so a domain change cannot break them; phones browse groups in a vertical list with group search; faster Arabic and English search with cleaner history; voice search where supported; themes that change colors; steadier zapping on one-connection lines.",
     updateNotes:
-      "MoPlayer Pro 2.7.6 improves HLS and MPEG-TS live video, direct HLS and radio imports, Arabic channel search, TV Home layout, activation and update handling on moalfarras.de.",
+      "MoPlayer Pro 2.7.8: activation and updates follow a signed list of moalfarras.de addresses, so a domain change cannot break them; phones browse groups in a vertical list with group search; faster Arabic and English search with cleaner history; voice search where supported; themes that change colors; steadier zapping on one-connection lines.",
     compatibilityNotes:
       "Recommended universal MoPlayer Pro APK for Android 6.0+ and Android TV devices with ARM 32-bit or 64-bit processors.",
     asset: {
-      id: "asset-moplayer2-v2-7-6-universal",
+      id: "asset-moplayer2-v2-7-8-universal",
       label: "MoPlayer Pro Universal Android TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.6/app-universal-release.apk",
-      fileSizeBytes: 55980231,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.8/app-universal-release.apk",
+      fileSizeBytes: 55988331,
       checksumSha256:
-        "e63daca3566f3b9fb4a95ada36806264799eabafa7e9b5483d248ea1c1288e74",
+        "76b11c096291e03949a85d08e1184c42f4393da1df9e7206c7241f19d0e1b163",
     },
   },
 };

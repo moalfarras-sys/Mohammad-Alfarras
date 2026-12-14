@@ -143,13 +143,13 @@ cd apps/moplayer-pro-android
 .\gradlew.bat assembleSideloadRelease -PincludeX86Abis=false
 ```
 
-For 2.7.6 (code 76), compare the signing certificate against 2.7.5 and
+For 2.7.8 (code 78), compare the signing certificate against 2.7.6 and
 verify an in-place upgrade. Publish the universal and two ARM APKs under
-`moplayer-pro-v2.7.6` on GitHub Releases. Download all three public files
+`moplayer-pro-v2.7.8` on GitHub Releases (not marked Latest). Download all three public files
 and compare their SHA-256 digests and sizes with the signed local outputs.
 
-Apply `20261213160000_moplayer_pro_276_release.sql` in one transaction
-after `20261208071224_moplayer_classic_310_release.sql`. Keep the universal
+Apply `20261214120349_moplayer_pro_278_release.sql` in one transaction
+after `20261213160000_moplayer_pro_276_release.sql`. Keep the universal
 asset in `packages/shared/src/app-releases.ts` synchronized with GitHub.
 Verify `/api/app/config?product=moplayer2` and download from `/mp2` on
 `https://moalfarras.de`. The downloaded bytes must match the runtime checksum.
