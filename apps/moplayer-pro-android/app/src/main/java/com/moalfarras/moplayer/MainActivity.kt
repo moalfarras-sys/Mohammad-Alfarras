@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
@@ -384,7 +385,11 @@ private fun MoPlayerApp(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .safeDrawingPadding(),
+                        // Phones: the cutout/system-bar band takes the app's base color, and
+                        // scaled backdrops can no longer spill a sliver of image into it.
+                        .background(Color(0xFF0A0908))
+                        .safeDrawingPadding()
+                        .clipToBounds(),
                 ) {
                     LoginScreen(
                         settings = state.settings,
@@ -456,7 +461,11 @@ private fun MoPlayerApp(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .safeDrawingPadding(),
+                        // Phones: the cutout/system-bar band takes the app's base color, and
+                        // scaled backdrops can no longer spill a sliver of image into it.
+                        .background(Color(0xFF0A0908))
+                        .safeDrawingPadding()
+                        .clipToBounds(),
                 ) {
                     Box(
                         Modifier
