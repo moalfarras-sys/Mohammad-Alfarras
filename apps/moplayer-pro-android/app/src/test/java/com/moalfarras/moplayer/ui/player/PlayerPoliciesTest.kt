@@ -131,8 +131,10 @@ class PlayerPoliciesTest {
     fun permanentHttpErrorsGetExactlyOneQuickRetry() {
         assertEquals(750L, iptvRetryDelayMs(isLive = true, httpStatus = 404, errorCount = 1))
         assertEquals(C.TIME_UNSET, iptvRetryDelayMs(isLive = true, httpStatus = 404, errorCount = 2))
-        assertEquals(750L, iptvRetryDelayMs(isLive = false, httpStatus = 403, errorCount = 1))
-        assertEquals(C.TIME_UNSET, iptvRetryDelayMs(isLive = false, httpStatus = 403, errorCount = 2))
+        // 403 is the panel's "too many connections": spaced retries outlast a one-connection zap race.
+        assertEquals(listOf(750L, 1_500L, 2_500L, C.TIME_UNSET), (1..4).map { iptvRetryDelayMs(isLive = true, httpStatus = 403, errorCount = it) })
+        assertEquals(1_500L, iptvRetryDelayMs(isLive = false, httpStatus = 403, errorCount = 2))
+        assertEquals(C.TIME_UNSET, iptvRetryDelayMs(isLive = false, httpStatus = 401, errorCount = 2))
     }
 
     @Test

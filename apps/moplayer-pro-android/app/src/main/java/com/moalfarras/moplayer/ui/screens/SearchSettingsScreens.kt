@@ -88,6 +88,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -259,13 +260,15 @@ fun SearchScreen(
             restoredResultOnce = true
         }
     }
-    // On entry focus the search row (keyboard stays closed until OK), unless returning from the
-    // player to a result. Runs once, so clearing the text while typing never steals focus.
-    LaunchedEffect(Unit) {
-        if (restoreFocusItem == null) {
-            delay(120)
-            searchField.focus()
-        }
+    // A previous result can be missing after a catalog refresh or a cold start.
+    // Once the viewer has navigated, a late page must not move focus back to the field.
+    var entryFocusPending by remember { mutableStateOf(tv.isTv) }
+    val refreshDone = results.loadState.refresh !is LoadState.Loading
+    LaunchedEffect(entryFocusPending, refreshDone, restoreIndex, restoreFocusItem) {
+        if (!entryFocusPending || restoreIndex != null) return@LaunchedEffect
+        if (restoreFocusItem != null && !refreshDone && query.isNotBlank()) return@LaunchedEffect
+        delay(120)
+        searchField.focus()
     }
 
     val context = LocalContext.current
@@ -297,15 +300,22 @@ fun SearchScreen(
     val horizontalPadding = if (tv.isTv) max(tv.contentPadding, TV_SCREEN_HORIZONTAL) else tv.contentPadding
     val trimmedQuery = query.trim()
     val queryPending = trimmedQuery != committedQuery.trim()
+    LaunchedEffect(trimmedQuery, searchType) {
+        if (restoreFocusItem == null) resultsState.scrollToItem(0)
+    }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier.fillMaxSize()
+            .onFocusChanged { if (it.hasFocus) entryFocusPending = false }
+            .focusGroup(),
+    ) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xFF0E0A07),
-                        0.3f to Color(0xFF140F0B),
-                        1.0f to Color(0xFF0A0908),
+                        0.0f to visuals.surface,
+                        0.3f to visuals.background,
+                        1.0f to visuals.background,
                     ),
                 ),
             ),
@@ -412,10 +422,14 @@ fun SearchScreen(
                 trimmedQuery.isEmpty() && history.isNotEmpty() -> SearchHistoryPanel(
                     history,
                     { entry ->
+                        if (tv.isTv) searchField.focus()
                         onQuery(entry)
                         onCommitSearch(entry)
                     },
-                    onClearHistory,
+                    onClearHistory = {
+                        if (tv.isTv) searchField.focus()
+                        onClearHistory()
+                    },
                 )
                 trimmedQuery.isEmpty() -> SearchMessagePanel(Icons.Rounded.TravelExplore, search.emptyTitle, search.emptyBody, highlighted = true)
                 !SearchText.isSearchable(trimmedQuery) -> SearchMessagePanel(Icons.Rounded.Search, search.minChars, null, highlighted = false)
@@ -512,7 +526,7 @@ private fun SearchHistoryPanel(history: List<String>, onQuery: (String) -> Unit,
                 contentPadding = PaddingValues(4.dp),
                 modifier = Modifier.fillMaxWidth().focusGroup(),
             ) {
-                items(history.take(6), key = { it }) { entry ->
+                items(history, key = { it }) { entry ->
                     FocusGlow(cornerRadius = 10.dp, onClick = { onQuery(entry) }) {
                         GlassPanel(radius = 10.dp) {
                             Text(
@@ -741,9 +755,9 @@ fun SettingsScreen(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xFF0E0A07),
-                        0.3f to Color(0xFF140F0B),
-                        1.0f to Color(0xFF0A0908),
+                        0.0f to visuals.surface,
+                        0.3f to visuals.background,
+                        1.0f to visuals.background,
                     ),
                 ),
             ),

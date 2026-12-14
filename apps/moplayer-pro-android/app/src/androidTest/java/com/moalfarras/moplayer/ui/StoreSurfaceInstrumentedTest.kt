@@ -109,6 +109,7 @@ class StoreSurfaceInstrumentedTest {
                         description = if (language == "ar") "عرض محلي خاص. التطبيق لا يتضمن أي محتوى." else item.description)) }
                     localized.finish(listOf(ContentType.MOVIE, ContentType.SERIES), emptyList())
                     settings.setLanguage(language)
+                    settings.setThemePreset(if (language == "ar") ThemePreset.CALM else ThemePreset.CITY)
                     settings.setLastNavigationState("HOME", "", "")
                 }
                 ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
@@ -188,14 +189,22 @@ class StoreSurfaceInstrumentedTest {
                     val down = SystemClock.uptimeMillis()
                     for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) assertTrue(instrument.uiAutomation.injectInputEvent(
                         KeyEvent(down, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_DPAD), true))
-                    instrument.uiAutomation.waitForIdle(150, 4_000)
-                    scenario.onActivity { assertEquals("System Back did not leave Settings", AppSection.HOME, model!!.uiState.value.section) }
+                    // Accessibility can be idle before the navigation flow emits on API 29.
+                    // Wait for that one Back action to reach the actual Home surface.
+                    compose.waitUntil(10_000) {
+                        model!!.uiState.value.section == AppSection.HOME &&
+                            compose.onAllNodesWithText(
+                                if (language == "ar") ArStrings.home.rowResumeVod else EnStrings.home.rowResumeVod,
+                                useUnmergedTree = true,
+                            ).fetchSemanticsNodes().any { it.boundsInRoot.width > 0 }
+                    }
                 }
             }
         } finally {
             runBlocking {
                 graph.iptvRepository.deleteServer(source)
                 settings.setLanguage(previous.languageTag)
+                settings.setThemePreset(previous.themePreset)
                 settings.setShowWeatherWidget(previous.showWeatherWidget)
                 settings.setShowFootballWidget(previous.showFootballWidget)
                 settings.setPreviewEnabled(previous.previewEnabled)

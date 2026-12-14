@@ -321,7 +321,7 @@ private fun MoPlayerApp(
         com.moalfarras.moplayer.ui.components.LocalPreviewTrailer provides previewTrailer,
         com.moalfarras.moplayer.ui.components.LocalTrailerErrorReporter provides viewModel::reportTrailerUnplayable,
     ) {
-    MoTheme(accent = accent, uiScale = state.settings.uiScale) {
+    MoTheme(accent = accent, uiScale = state.settings.uiScale, preset = state.settings.themePreset) {
         // Lowest-priority Back: screens and overlays composed below register their own
         // BackHandler and win. Every Back (key or Android 16 back gesture) arrives here through
         // the OnBackPressedDispatcher.

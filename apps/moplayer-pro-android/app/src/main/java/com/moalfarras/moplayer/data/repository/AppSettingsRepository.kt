@@ -178,7 +178,7 @@ class AppSettingsRepository internal constructor(
             autoPlayLastLive = prefs[autoPlayLastLiveKey] ?: false,
             hideEmptyCategories = prefs[hideEmptyCategoriesKey] ?: false,
             hideChannelsWithoutLogo = prefs[hideChannelsWithoutLogoKey] ?: false,
-            searchHistory = prefs[searchHistoryKey]?.split('\n')?.map(String::trim)?.filter(String::isNotBlank) ?: emptyList(),
+            searchHistory = collapseSearchHistory(prefs[searchHistoryKey]?.split('\n').orEmpty()),
             languageTag = prefs[languageKey] ?: "system",
             lastSection = navigation.section,
             lastFocusState = navigation.focusState,
@@ -403,9 +403,7 @@ class AppSettingsRepository internal constructor(
         if (normalized.isBlank()) return
         safeEdit { prefs ->
             val existing = prefs[searchHistoryKey]?.split('\n')?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
-            prefs[searchHistoryKey] = (listOf(normalized) + existing.filterNot { it.equals(normalized, ignoreCase = true) })
-                .take(10)
-                .joinToString("\n")
+            prefs[searchHistoryKey] = mergeSearchHistory(existing, normalized).joinToString("\n")
         }
     }
 

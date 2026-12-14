@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.BlendMode
@@ -612,6 +613,18 @@ private fun SeasonChip(label: String, selected: Boolean, focusRequester: FocusRe
     }
 }
 
+// Only a horizontal remote action should cross from results into the groups rail.
+private fun Modifier.verticalBrowseGroup(isTv: Boolean): Modifier {
+    if (!isTv) return this
+    return focusProperties {
+        onExit = {
+            if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
+                cancelFocusChange()
+            }
+        }
+    }.focusGroup()
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PagingChannelList(
@@ -647,7 +660,7 @@ private fun PagingChannelList(
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides rememberTvBringIntoViewSpec()) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().verticalBrowseGroup(tv.isTv),
             state = listState,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(if (tv.isTv) tv.u(6f) else 8.dp),
@@ -744,7 +757,7 @@ private fun PosterGrid(
                     top = if (tv.isTv) tv.u(10f) else 4.dp,
                     bottom = if (tv.isTv) tv.u(24f) else tv.contentPadding,
                 ),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().verticalBrowseGroup(tv.isTv),
             ) {
                 items(
                     count = items.itemCount,
@@ -862,8 +875,9 @@ fun CategoryRail(
             shown.indexOfFirst { it.id == selectedCategoryId }.takeIf { it >= 0 }?.plus(1) ?: 0
         }
     }
-    LaunchedEffect(selectedIndex) {
-        categoryState.scrollToPivotIfNeeded(selectedIndex)
+    LaunchedEffect(selectedIndex, filter) {
+        if (showFilter && filter.isNotBlank()) categoryState.scrollToItem(0)
+        else categoryState.scrollToPivotIfNeeded(selectedIndex)
     }
     LaunchedEffect(requestInitialFocus) {
         if (requestInitialFocus) {
@@ -872,7 +886,7 @@ fun CategoryRail(
         }
     }
     GlassPanel(modifier = modifier, radius = tv.cardRadius) {
-        Column(Modifier.fillMaxSize().padding(tv.u(10f)), verticalArrangement = Arrangement.spacedBy(tv.u(6f))) {
+        Column(Modifier.fillMaxSize().padding(if (tv.isTv) tv.u(10f) else 6.dp), verticalArrangement = Arrangement.spacedBy(tv.u(6f))) {
             Text(
                 title,
                 color = Color.White,
@@ -935,7 +949,7 @@ private fun CategoryChip(name: String, selected: Boolean, focusRequester: FocusR
     val tv = rememberTvScale()
     val visuals = LocalMoVisuals.current
     FocusGlow(
-        modifier = Modifier.fillMaxWidth().heightIn(min = tv.u(42f)),
+        modifier = Modifier.fillMaxWidth().heightIn(min = if (tv.isTv) tv.u(42f) else 48.dp),
         cornerRadius = tv.u(10f),
         focusRequester = focusRequester,
         onClick = onClick,
@@ -948,8 +962,12 @@ private fun CategoryChip(name: String, selected: Boolean, focusRequester: FocusR
                 .fillMaxWidth()
                 .heightIn(min = tv.u(42f))
                 .clip(RoundedCornerShape(tv.u(8f)))
-                .background(if (focused) Color.White.copy(alpha = 0.94f) else Color.Transparent)
-                .padding(horizontal = tv.u(10f), vertical = tv.u(6f)),
+                .background(when {
+                    focused -> Color.White.copy(alpha = 0.94f)
+                    selected -> visuals.accent.copy(alpha = 0.14f)
+                    else -> Color.Transparent
+                })
+                .padding(horizontal = if (tv.isTv) tv.u(10f) else 6.dp, vertical = tv.u(6f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Selected = accent start bar + accent text; focused = solid light fill (always stronger).

@@ -41,6 +41,16 @@ class PlayerScreenLiveTest {
     }
 
     @Test
+    fun providerHintsSkipPlaylistMetadataAndDoNotConfuseNamesWithManifests() {
+        assertEquals(MimeTypes.APPLICATION_M3U8, inferMimeType("https://example.com/get.php?type=m3u_plus&output=hls"))
+        assertEquals(MimeTypes.VIDEO_MP2T, inferMimeType("https://example.com/live?type=live&output=ts"))
+        assertEquals(MimeTypes.VIDEO_MP2T, inferMimeType("https://manifest.example.com/live/42.ts#news"))
+        assertEquals(MimeTypes.VIDEO_MP4, inferMimeType("https://example.com/movie/Manifest.mp4"))
+        assertEquals(MimeTypes.APPLICATION_SS, inferMimeType("https://example.com/show.ism/Manifest"))
+        assertFalse("https://example.com/42.ts?output=m3u8".hasLiveTsHint())
+    }
+
+    @Test
     fun parseStreamRequestNormalizesHeaders() {
         val request = parseStreamRequest(
             "https://example.com/live/1.m3u8|user-agent=Custom%20UA&http-referrer=https%3A%2F%2Fsite.test&cookie=a%3Db",
