@@ -1,0 +1,64 @@
+# MoPlayer Pro 2.7.7 candidate: domain resilience, search and phone groups (2026-12-14)
+
+Scope: orange Pro only (`moplayer2`, `com.moalfarras.moplayerpro`). Branch
+`feat/pro-search-playback-polish`, which continues the Codex search/playback work on top of the
+published 2.7.6 (`aadcda31`). Tested on emulators only; the physical TCL TV was not used.
+
+## Why
+
+- `moalfarras.space` expired on 2026-11-16 and is parked by the registrar (valid TLS). Pro 2.7.5 and
+  older call it first for config, QR activation, trailers and posters; they still work only because
+  the Vercel alias answers after it fails. Both AFTVnews Downloader codes (2418397, 4608937) also
+  open moalfarras.space pages.
+- 2.7.6 learned a new origin from any config response and trusted it permanently, including http.
+  A host that served the config could therefore move QR activation (and the provider login behind
+  it) anywhere.
+
+## What changed
+
+- **Signed endpoint manifest.** `packages/shared/src/moplayer-endpoints.*` is signed offline with
+  ECDSA P-256 (`scripts/release/moplayer-endpoints.mjs`). The site serves it at
+  `/.well-known/moplayer-endpoints.json`; GitHub raw and jsDelivr mirror it from `main`. Pro verifies
+  it with a shipped key, refuses older serials, and reads it at start, once a day, and whenever every
+  known origin fails (config and activation then retry the newly published origins).
+- **Trust rules.** Only built-in origins, manifest origins and their subdomains are used; https only;
+  retired origins (moalfarras.space) are never contacted. Config may choose among trusted origins
+  and can no longer introduce a host. Redirects to an untrusted host are rejected.
+- **Search.** Each spelling of a query gets its own FTS `MATCH`, combined with `UNION`. Android's
+  FTS4 standard syntax binds `OR` tighter than the implicit `AND`, so 2.7.6's single
+  `"bein* sports* OR بي* ان*"` expression fell back to a full `LIKE` scan. Measured on the QA
+  catalog: "mbc" via both spellings returns 65 hits (52 Latin + 13 Arabic) through the index.
+- **Search layout on phones.** The dock appears only on Home; Search and Settings no longer reserve
+  its height. Landscape phones use an inline heading, so results get the screen (previously one row
+  of 52 matches was visible).
+- **Voice search.** Short-phrase model, Arabic preference for Arabic UI, dictation punctuation
+  stripped, mic shown only when a recognizer exists (many TV boxes have none). The remote's Search
+  key opens MoPlayer search.
+- **Phone groups.** Live, Movies and Series show groups in the vertical rail used on TV, with a
+  "find a group" box that folds Arabic/Latin spellings. The horizontal pill strip is removed.
+
+## Verification
+
+- Unit tests: 435+ sideload, both flavors in `verify:android:pro`, plus Lint for both flavors.
+- Emulator suites (Android 16): TV 45/45. Phone: the store-surface, Room search and first-frame
+  tests pass when run on a quiet machine. Running two lavapipe emulators in parallel on this host
+  (29 GB RAM) hung QEMU and produced timing failures; run one emulator at a time.
+- Manual phone checks with the mock Xtream catalog (1,350 live / 700 films / 420 series / 243
+  groups): vertical rail, group filter ("kids"), group selection, Movies rail grid, search results.
+
+## Release 2.7.7 (code 77) — not yet published
+
+Follow `docs/PRODUCTION_GUIDE.md` (MoPlayer Pro): build `assembleSideloadRelease
+-PincludeX86Abis=false`, confirm the signing certificate equals 2.7.6
+(`97dad776…593d`), publish the universal and two ARM APKs under `moplayer-pro-v2.7.7`, compare the
+public downloads' SHA-256/size, then apply the release migration and update
+`packages/shared/src/app-releases.ts`. Do not merge release metadata before the GitHub assets exist.
+
+## Owner actions
+
+1. Renew `moalfarras.space` at Namecheap while it is in the renewal grace period and point it back
+   to Vercel; the site already 308-redirects it to moalfarras.de. That alone repairs every 2.7.5 and
+   older install and both Downloader codes.
+2. Otherwise register new Downloader codes for `https://moalfarras.de/mp` and `/mp2` and put them in
+   `appTvInstall`; the retired codes are filtered everywhere.
+3. Back up `~/.config/moalfarras/moplayer-endpoints-signing.pem` with the APK keystore.

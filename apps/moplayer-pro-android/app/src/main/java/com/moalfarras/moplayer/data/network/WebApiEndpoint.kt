@@ -2,6 +2,7 @@ package com.moalfarras.moplayer.data.network
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import com.moalfarras.moplayerpro.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -190,7 +191,7 @@ object WebApiEndpoint {
         synchronized(lock) {
             if (candidate.serial <= (manifest?.serial ?: 0L)) return false
             manifest = candidate
-            prefs?.edit()?.putString(KEY_ENVELOPE, text)?.apply()
+            prefs?.edit { putString(KEY_ENVELOPE, text) }
         }
         return true
     }
@@ -220,7 +221,7 @@ object WebApiEndpoint {
         }
         var changed = false
         bodies.filterNotNull().forEach { body -> if (acceptManifest(body)) changed = true }
-        prefs?.edit()?.putLong(KEY_CHECKED_AT, System.currentTimeMillis())?.apply()
+        prefs?.edit { putLong(KEY_CHECKED_AT, System.currentTimeMillis()) }
         return changed
     }
 
