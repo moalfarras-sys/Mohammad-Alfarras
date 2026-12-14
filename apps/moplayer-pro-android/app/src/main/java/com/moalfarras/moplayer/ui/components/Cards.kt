@@ -129,6 +129,28 @@ internal fun qualityBadge(title: String): String = when {
     else -> ""
 }
 
+/** A quality tag at the very end of a title, with its separator: " - FHD", " | 4K", " [HD]", " HEVC". */
+private val TrailingQualityTag = Regex(
+    """[\s\-–|_:]*[\[(]?\s*(?<![\p{L}\p{N}])(?:4K|UHD|2160P?|FHD|FULL\s*HD|1080[PI]?|HD|720P?|SD|HEVC|H\.?265|ᴴᴰ)\s*[\])]?\s*$""",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * A movie or series title without the trailing quality tag its badge already shows
+ * ("Deep Water - FHD" -> "Deep Water"). Live channel names keep it: "MBC HD" and "MBC SD" are
+ * different channels.
+ */
+internal fun displayTitle(title: String, type: ContentType): String {
+    if (type == ContentType.LIVE) return title
+    var current = title.trim()
+    repeat(3) {
+        val stripped = current.replace(TrailingQualityTag, "").trimEnd(' ', '-', '–', '|', '_', ':')
+        if (stripped == current || stripped.length < 2) return current
+        current = stripped
+    }
+    return current
+}
+
 /** Xtream stores tv_archive as "0"/"1"; M3U stores the catchup mode. Only real archives count. */
 internal fun hasCatchup(value: String): Boolean {
     val v = value.trim().lowercase(Locale.ROOT)
@@ -572,7 +594,7 @@ fun MediaPoster(
                 )
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.55f).background(PosterScrimBrush))
                 Text(
-                    item.title,
+                    displayTitle(item.title, item.type),
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, shadow = CardTextShadow),
                     maxLines = 2,

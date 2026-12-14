@@ -96,6 +96,7 @@ import com.moalfarras.moplayer.domain.model.ContentType
 import com.moalfarras.moplayer.domain.model.EpgEntry
 import com.moalfarras.moplayer.domain.model.LiveEpgSnapshot
 import com.moalfarras.moplayer.domain.model.MediaItem
+import com.moalfarras.moplayer.ui.components.displayTitle
 import com.moalfarras.moplayer.ui.components.ArtworkPlaceholder
 import com.moalfarras.moplayer.ui.components.CARD_CLICK_GUARD_MS
 import com.moalfarras.moplayer.ui.components.ChannelLogo
@@ -1284,7 +1285,7 @@ private fun VodPreviewPane(item: MediaItem?, modifier: Modifier, showArt: Boolea
                 )
             }
             Text(
-                item.title,
+                displayTitle(item.title, item.type),
                 color = Color.White,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                 maxLines = 2,
@@ -1308,13 +1309,16 @@ private fun VodPreviewPane(item: MediaItem?, modifier: Modifier, showArt: Boolea
             if (item.genre.isNotBlank()) {
                 Text(item.genre, color = visuals.accent, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(
-                plot.ifBlank { h.previewNoDescription },
-                color = Color(0xCCE3BC78),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // Most provider films have no plot: leave the space empty instead of a filler sentence.
+            if (plot.isNotBlank()) {
+                Text(
+                    plot,
+                    color = visuals.textMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
