@@ -149,6 +149,19 @@ export function activeDownloaderCode(code: unknown): string {
     : "";
 }
 
+/**
+ * What a TV owner types into Downloader for [product]: an active numeric code when one is registered
+ * (a saved admin value first), otherwise the short link, which Downloader accepts in the same
+ * field. Apps show this value as their Downloader hint, so it must never be empty or retired.
+ */
+export function tvDownloaderEntry(product: ManagedAppSlug, savedCode?: unknown): string {
+  return (
+    activeDownloaderCode(savedCode) ||
+    activeDownloaderCode(appTvInstall[product].downloaderCode) ||
+    appTvInstall[product].shortUrl
+  );
+}
+
 const androidVersionByApi: Record<number, string> = {
   21: "5.0",
   22: "5.1",
