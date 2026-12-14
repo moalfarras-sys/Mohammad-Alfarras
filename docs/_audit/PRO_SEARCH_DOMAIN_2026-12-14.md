@@ -62,3 +62,30 @@ public downloads' SHA-256/size, then apply the release migration and update
 2. Otherwise register new Downloader codes for `https://moalfarras.de/mp` and `/mp2` and put them in
    `appTvInstall`; the retired codes are filtered everywhere.
 3. Back up `~/.config/moalfarras/moplayer-endpoints-signing.pem` with the APK keystore.
+
+## Follow-up (same day)
+
+- Phones: the cutout/system-bar inset is now painted with the app's base color and screens are
+  clipped to the safe area, so scaled backdrops no longer spill a sliver of image beside the camera.
+- Store-surface stability A/B on a clean phone emulator (no Gradle running, `am instrument`):
+  Codex's pre-change commit `3e2dd888` passed 2 of 3 runs (one Arabic Search-heading timeout); this
+  branch passed 3 of 3. Earlier failures came from memory pressure: a Gradle daemon (~5 GB) plus
+  the VS Code Java servers left no free RAM and the lavapipe emulator hung.
+- PR CI: the API 29 device jobs failed before any test ran because Maven Central answered 429 while
+  resolving Gradle plugins; the failed jobs were re-run.
+
+## Comparison with IBO Player and IPTV Smarters Pro
+
+Sources are the App Store listings; most other pages about these apps are reseller marketing.
+
+| Capability | IBO Player / ibo Pro Player | IPTV Smarters Pro | MoPlayer Pro |
+| --- | --- | --- | --- |
+| Getting the playlist onto a TV | Upload on the vendor website against a device MAC/key; paid per-device activation | Type Xtream/M3U details | QR on the TV, phone sends a one-time sealed source; nothing stays on the server; Xtream/M3U typing also possible |
+| Players | VLC | Built-in + external | Media3 with FFmpeg audio and LibVLC fallback, external players |
+| EPG / catch-up | Provider dependent | XMLTV EPG; catch-up from the EPG when the provider supports it | XMLTV/short EPG, current/next in the player, catch-up badge |
+| Parental control | Yes | PIN, lock and hide content | PIN, adult filter, settings lock |
+| Multi-screen | Not listed | Listed (up to four channels per guides; unverified) | Not available |
+| Search | Basic | Basic | Arabic/Latin folding, network aliases, type filters, voice |
+
+Gaps worth considering next: a multi-view for two to four live channels (decoder limits on TV boxes
+must be measured first) and hiding or locking individual groups.
