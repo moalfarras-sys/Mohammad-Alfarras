@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.moalfarras.moplayer.data.repository.searchHistoryEntry
 import com.moalfarras.moplayer.data.repository.ActivationExpiry
 import com.moalfarras.moplayer.data.repository.ActivationPollResult
 import com.moalfarras.moplayer.data.repository.AppBlock
@@ -67,6 +68,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -113,6 +115,7 @@ data class UiState(
     val seriesDetailsLoading: Boolean = false,
     val playingItem: MediaItem? = null,
     val searchQuery: String = "",
+    val searchType: ContentType? = null,
     val committedSearchQuery: String = "",
     val showExitDialog: Boolean = false,
     val notice: String? = null,
@@ -159,6 +162,7 @@ private data class SelectedMediaQueryKey(
 )
 
 private data class SearchQueryKey(
+    val type: ContentType?,
     val serverId: Long,
     val query: String,
     val parentalControlsEnabled: Boolean,
@@ -288,12 +292,17 @@ class MainViewModel(
         if (!uiState.value.initialized) startupAttempt.update { it + 1 }
     }
 
+    /** Startup sources that delivered a first value; a release log names the missing ones (no data). */
+    private val startupSourcesSeen: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+
+    private fun <T> Flow<T>.markStartupSource(name: String): Flow<T> = onEach { startupSourcesSeen.add(name) }
+
     private val libraryState: Flow<UiState> = combine(
-        internal,
-        iptv.activeServer,
-        iptv.servers,
-        settingsRepo.settings,
-        subscriptionPrompts,
+        internal.markStartupSource("state"),
+        iptv.activeServer.markStartupSource("activeServer"),
+        iptv.servers.markStartupSource("servers"),
+        settingsRepo.settings.markStartupSource("settings"),
+        subscriptionPrompts.markStartupSource("subscriptionPrompts"),
     ) { state, active, servers, settings, prompts ->
         // Show the expired prompt whenever the active account is inactive, unless the viewer chose
         // "Later" for this account and status in the last day, a re-check is running, or the
@@ -484,6 +493,7 @@ class MainViewModel(
                 null
             } else {
                 SearchQueryKey(
+                    type = state.searchType,
                     serverId = state.libraryServerId(server.id),
                     query = query,
                     parentalControlsEnabled = state.settings.parentalControlsEnabled,
@@ -496,7 +506,7 @@ class MainViewModel(
             if (key == null) {
                 flowOf(PagingData.empty())
             } else {
-                iptv.search(key.serverId, key.query).map { pagingData ->
+                iptv.search(key.serverId, key.query, key.type).map { pagingData ->
                     pagingData.filter { item ->
                         val isParental = key.parentalControlsEnabled && item.isAdultContent()
                         val hiddenLogo = key.hideChannelsWithoutLogo && item.type == ContentType.LIVE && item.posterUrl.isBlank()
@@ -532,6 +542,15 @@ class MainViewModel(
     init {
         refreshRemoteConfig(force = true)
         refreshWidgets()
+        // A start that never leaves "preparing your library" was seen once on a TCL TV without a
+        // reproduction: record which source never answered so the next report has evidence.
+        viewModelScope.launch {
+            delay(STARTUP_DIAGNOSTIC_DELAY_MS)
+            if (!uiState.value.initialized) {
+                val missing = listOf("state", "activeServer", "servers", "settings", "subscriptionPrompts") - synchronized(startupSourcesSeen) { startupSourcesSeen.toSet() }
+                android.util.Log.w("MoPlayerStartup", "Still preparing after ${STARTUP_DIAGNOSTIC_DELAY_MS / 1000}s; waiting for: $missing")
+            }
+        }
         // Keep the match/weather widgets fresh without any user action: every 2 minutes while a
         // match is live (running score/minute), otherwise every 15 minutes — light JSON calls that
         // ride the site's CDN cache, so weak boxes feel nothing.
@@ -612,7 +631,8 @@ class MainViewModel(
             category.isBlank() || category in categoryIdsForSection(section)
         }.orEmpty()
         val validRestoredFocus = restoredFocus?.takeIf { focus ->
-            validRestoredCategory.isBlank() || focus.categoryId == validRestoredCategory
+            (section != AppSection.SEARCH || cur.searchQuery.isNotBlank()) &&
+                (validRestoredCategory.isBlank() || focus.categoryId == validRestoredCategory)
         }
         // A trailer (or a pending resolve) from the previous section must never leak into the new
         // one — clear everything so each section starts from its own fresh dwell.
@@ -1021,7 +1041,8 @@ class MainViewModel(
         val current = internal.value
         if (recordHistory) {
             if (current.section == AppSection.SEARCH) {
-                commitSearchHistory(current.committedSearchQuery.ifBlank { current.searchQuery })
+                // Opening a result while the last word is half typed remembers the title instead.
+                commitSearchHistory(searchHistoryEntry(current.committedSearchQuery.ifBlank { current.searchQuery }, requested.title))
             }
             viewModelScope.launch { iptv.notePlaybackStart(item) }
         }
@@ -1639,6 +1660,10 @@ class MainViewModel(
             internal.value.loading != null ||
             internal.value.backgroundRefresh != null
 
+    fun setSearchType(type: ContentType?) {
+        internal.update { it.copy(searchType = type, restoreFocusItem = null) }
+    }
+
     fun setSearch(query: String) {
         val cur = internal.value
         if (cur.section != AppSection.SEARCH) {
@@ -1655,7 +1680,14 @@ class MainViewModel(
             }
             saveLastSection(AppSection.SEARCH)
         } else {
-            internal.update { it.copy(searchQuery = query) }
+            internal.update {
+                it.copy(
+                    searchQuery = query,
+                    searchType = it.searchType.takeUnless { query.isBlank() },
+                    focusedItem = null,
+                    restoreFocusItem = null,
+                )
+            }
         }
         val normalized = query.trim()
         searchCommitJob?.cancel()
@@ -2837,3 +2869,5 @@ private const val ACTIVATION_CREATE_RETRY_WINDOW_MS = 2L * 60L * 1000L
 private const val WORK_CANCEL_TIMEOUT_MS = 3_000L
 /** An auto-played channel still on screen after this long counts as a successful auto-play. */
 private const val AUTOPLAY_CONFIRM_MS = 20_000L
+
+private const val STARTUP_DIAGNOSTIC_DELAY_MS = 10_000L

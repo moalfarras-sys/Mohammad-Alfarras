@@ -25,6 +25,10 @@
         <package android:name="com.mxtech.videoplayer.ad" />
         <package android:name="com.mxtech.videoplayer.pro" />
         <package android:name="com.brouken.player" />
+        <!-- Voice search: lets the search screen check for a speech recognizer before offering the mic. -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
     </queries>
 
     <application

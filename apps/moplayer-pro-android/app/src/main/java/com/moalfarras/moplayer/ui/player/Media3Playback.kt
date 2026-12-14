@@ -63,7 +63,8 @@ internal class Media3Callbacks(
 
 /**
  * IPTV retry policy: keeps Media3's fatal classification (parser, cleartext, file-not-found),
- * gives permanent HTTP errors a single quick retry, and backs off quickly for everything else.
+ * spaces three retries for a 403 (a one-connection line still counted after a zap), gives the
+ * other permanent HTTP errors a single quick retry, and backs off quickly for everything else.
  */
 private class IptvLoadErrorPolicy(private val isLive: Boolean) : DefaultLoadErrorHandlingPolicy() {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
@@ -312,7 +313,10 @@ private fun buildMediaSource(
             .setLiveMinSpeed(liveProfile.minPlaybackSpeed)
             .setLiveMaxSpeed(liveProfile.maxPlaybackSpeed)
     }
-    val hlsFactory = HlsMediaSource.Factory(httpFactory)
+    val localManifest = request.uri.startsWith("file:", ignoreCase = true) ||
+        request.uri.startsWith("content:", ignoreCase = true)
+    val hlsDataSource = if (localManifest) DefaultDataSource.Factory(context, httpFactory) else httpFactory
+    val hlsFactory = HlsMediaSource.Factory(hlsDataSource)
         .setAllowChunklessPreparation(true)
         .setExtractorFactory(DefaultHlsExtractorFactory(tsExtractorFlags, true))
     return IptvMediaSourceFactory(hlsFactory, defaultFactory)

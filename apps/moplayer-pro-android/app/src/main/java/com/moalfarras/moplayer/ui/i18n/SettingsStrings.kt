@@ -176,9 +176,11 @@ data class SettingsStrings(
 )
 
 data class SearchStrings(
+    val clearQuery: String,
     val placeholder: String,
     val voicePrompt: String,
     val voiceSearch: String,
+    val voiceUnavailable: String,
     val recent: String,
     val clear: String,
     val emptyTitle: String,
@@ -519,9 +521,11 @@ private val ArSettingsStrings = SettingsStrings(
 )
 
 private val EnSearchStrings = SearchStrings(
+    clearQuery = "Clear search text",
     placeholder = "Search channels, movies, series and episodes",
     voicePrompt = "Say what you want to watch",
     voiceSearch = "Voice search",
+    voiceUnavailable = "Voice search is not available on this device. Type to search instead.",
     recent = "Recent searches",
     clear = "Clear",
     emptyTitle = "Search your whole library",
@@ -536,9 +540,11 @@ private val EnSearchStrings = SearchStrings(
 )
 
 private val ArSearchStrings = SearchStrings(
+    clearQuery = "مسح نص البحث",
     placeholder = "ابحث عن القنوات والأفلام والمسلسلات والحلقات",
     voicePrompt = "قل ما تريد مشاهدته",
     voiceSearch = "البحث الصوتي",
+    voiceUnavailable = "البحث الصوتي غير متاح على هذا الجهاز. اكتب للبحث بدلًا من ذلك.",
     recent = "عمليات البحث الأخيرة",
     clear = "مسح",
     emptyTitle = "ابحث في مكتبتك كاملة",

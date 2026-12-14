@@ -330,15 +330,10 @@ class IptvRepository(
         pagingData.map { entity -> entity.toDomain() }
     }
 
-    fun search(serverId: Long, query: String): Flow<PagingData<MediaItem>> = Pager(
+    fun search(serverId: Long, query: String, type: ContentType? = null): Flow<PagingData<MediaItem>> = Pager(
         config = largeLibraryPagingConfig(LIBRARY_SEARCH_PAGE_SIZE, maxPages = 8),
         pagingSourceFactory = {
-            val normalized = query.trim().escapeLike()
-            database.mediaDao().searchPaging(
-                serverId = serverId,
-                containsQuery = "%$normalized%",
-                prefixQuery = "$normalized%",
-            )
+            database.mediaDao().searchPaging(serverId, query, type)
         },
     ).flow.map { pagingData ->
         pagingData.map { entity -> entity.toDomain() }
@@ -2254,37 +2249,46 @@ internal fun publicDeviceId(): String {
 
 private val runtimeDeviceId: String by lazy { publicDeviceId() }
 
+/**
+ * Runs [block] against each activation origin until one answers. When every origin failed in a way
+ * another host could fix (the site moved, a domain lapsed), the signed endpoint manifest is
+ * re-read from its mirrors once and any newly published origins are tried before giving up.
+ */
 private suspend fun <T> withActivationFallback(
     endpoint: ActivationEndpoint,
     block: suspend (origin: String) -> T,
 ): T {
-    val origins = activationOriginCandidates()
+    val tried = mutableSetOf<String>()
     var lastError: Throwable? = null
-    origins.forEachIndexed { index, origin ->
-        try {
-            return block(origin)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Throwable) {
-            lastError = failure
-            val hasNext = index < origins.lastIndex
-            if (!hasNext || !shouldTryFallbackActivationEndpoint(failure, endpoint)) {
-                throw failure
+    var refreshed = false
+    while (true) {
+        val origins = activationOriginCandidates().filterNot { it in tried }
+        for (origin in origins) {
+            tried += origin
+            try {
+                return block(origin)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Throwable) {
+                lastError = failure
+                if (!shouldTryFallbackActivationEndpoint(failure, endpoint)) throw failure
             }
         }
+        if (refreshed || !WebApiEndpoint.refreshManifest(force = true)) break
+        refreshed = true
     }
     throw lastError ?: IllegalStateException("Activation API unavailable")
 }
 
+/**
+ * Origins for the activation API, best first. Only trusted, non-retired origins are used (built-in,
+ * signed manifest or a trusted one that answered before), so a stale build setting or a config
+ * from an unknown host can never send the QR session, and the provider login behind it, elsewhere.
+ */
 private fun activationOriginCandidates(): List<String> {
-    val configuredOrigin = WebApiEndpoint.normalizeOrigin(WebApiEndpoint.activationUrl(BuildConfig.APP_PRODUCT_SLUG))
-    val buildOrigin = WebApiEndpoint.normalizeOrigin(BuildConfig.ACTIVATION_URL)
-    val webOrigins = WebApiEndpoint.candidateUrls("/").map { it.removeSuffix("/") }
-    return (if (WebApiEndpoint.hasRuntimeOrigin()) {
-        webOrigins + listOfNotNull(configuredOrigin, buildOrigin)
-    } else {
-        listOfNotNull(configuredOrigin, buildOrigin) + webOrigins
-    }).distinct()
+    val usable = WebApiEndpoint.origins()
+    val activationOrigin = WebApiEndpoint.normalizeOrigin(WebApiEndpoint.activationUrl(BuildConfig.APP_PRODUCT_SLUG))
+    return (listOfNotNull(activationOrigin?.takeIf { it in usable }) + usable).distinct()
 }
 
 private fun activationApiUrl(
@@ -2307,16 +2311,6 @@ private fun String.withQueryParameter(key: String, value: String): String {
 
 private fun String.urlEncode(): String =
     URLEncoder.encode(this, StandardCharsets.UTF_8.name())
-
-private fun String.escapeLike(): String =
-    buildString(length) {
-        for (char in this@escapeLike) {
-            when (char) {
-                '\\', '%', '_' -> append('\\').append(char)
-                else -> append(char)
-            }
-        }
-    }
 
 private fun WebProviderSourceDto.toActivatedProfile(
     sourceId: String = "",

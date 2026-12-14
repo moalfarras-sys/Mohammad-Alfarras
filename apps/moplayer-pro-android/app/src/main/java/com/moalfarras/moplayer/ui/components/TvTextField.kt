@@ -131,7 +131,7 @@ class TvTextFieldController internal constructor() {
     internal var editing by mutableStateOf(false)
 
     /** Moves D-pad focus to the row without opening the keyboard. */
-    fun focus(): Boolean = runCatching { rowFocus.requestFocus() }.isSuccess
+    fun focus(): Boolean = runCatching { rowFocus.requestFocus() }.getOrDefault(false)
 
     /** Moves focus to the row and opens the keyboard (IME "Next" chains). */
     fun edit() {
@@ -248,21 +248,21 @@ fun TvTextField(
         when {
             editing -> accent
             active -> Color.White
-            else -> Color(0x40E3BC78)
+            else -> visuals.line
         },
         label = "tv-field-border",
     )
     val background by animateColorAsState(
         when {
-            editing -> Color(0x802A2118)
-            active -> Color(0x66302619)
-            else -> Color(0x4D1E1914)
+            editing -> visuals.surfaceHigh.copy(alpha = 0.94f)
+            active -> visuals.surfaceHigh.copy(alpha = 0.86f)
+            else -> visuals.surface.copy(alpha = 0.72f)
         },
         label = "tv-field-bg",
     )
     val scale by animateFloatAsState(if (active && tvMode) 1.02f else 1f, label = "tv-field-scale")
     val labelSize = 12.sp
-    val mutedText = Color(0xB3E3BC78)
+    val mutedText = visuals.textMuted
     val displayValue = when {
         value.isEmpty() -> ""
         password && !passwordVisible -> "•".repeat(value.length.coerceAtMost(24))

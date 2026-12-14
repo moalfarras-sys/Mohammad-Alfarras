@@ -49,10 +49,23 @@ class AppRemoteConfigService {
      * on null instead of falling back to defaults.
      */
     suspend fun fetchConfig(): AppRemoteConfig? = withContext(Dispatchers.IO) {
+        val tried = mutableSetOf<String>()
+        val config = fetchFromOrigins(tried)
+            // Every known origin failed: a newer signed manifest may name the site's new home.
+            ?: if (WebApiEndpoint.refreshManifest(force = true)) fetchFromOrigins(tried) else null
+        config?.also { latestConfig.value = it }
+    }
+
+    /** The first valid config from an origin not yet in [tried]; adds every origin it asks. */
+    private fun fetchFromOrigins(tried: MutableSet<String>): AppRemoteConfig? {
         for (url in WebApiEndpoint.candidateUrls(CONFIG_PATH)) {
             val fallbackBaseUrl = url.substringBefore(CONFIG_PATH_PREFIX)
+            if (!tried.add(fallbackBaseUrl)) continue
             val config = try {
                 val (body, resolvedBaseUrl) = fetchBody(url, fallbackBaseUrl)
+                // A signed manifest inside the response is read first, so an origin it introduces
+                // is already trusted when the config below names it.
+                WebApiEndpoint.acceptManifest(embeddedEndpointManifest(body))
                 parseRemoteConfig(body, baseUrl = resolvedBaseUrl)?.also { parsed ->
                     val learnedOrigin = parsed.webBaseUrl.ifBlank { resolvedBaseUrl }
                     WebApiEndpoint.rememberWorkingOrigin(learnedOrigin)
@@ -66,12 +79,9 @@ class AppRemoteConfigService {
                 if (BuildConfig.DEBUG) Log.w(TAG, "Config request failed: ${error.javaClass.simpleName}")
                 null
             }
-            if (config != null) {
-                latestConfig.value = config
-                return@withContext config
-            }
+            if (config != null) return config
         }
-        null
+        return null
     }
 
     private fun fetchBody(url: String, fallbackBaseUrl: String): Pair<String, String> {
@@ -83,9 +93,11 @@ class AppRemoteConfigService {
         client.newCall(request).execute().use { response ->
             // An error page (HTML or {"error": ...}) must never parse into "everything enabled".
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val resolvedOrigin = WebApiEndpoint.normalizeOrigin(response.request.url.toString()) ?: fallbackBaseUrl
+            // A trusted origin that redirects to an unknown host does not get to configure the app.
+            if (!WebApiEndpoint.isUsableOrigin(resolvedOrigin)) throw IOException("Config redirected to an untrusted host")
             val body = response.body
             if (body.contentLength() > MAX_CONFIG_BYTES) throw IOException("Config body too large")
-            val resolvedOrigin = WebApiEndpoint.normalizeOrigin(response.request.url.toString()) ?: fallbackBaseUrl
             return body.string() to resolvedOrigin
         }
     }
@@ -96,6 +108,12 @@ class AppRemoteConfigService {
         private val CONFIG_PATH = "$CONFIG_PATH_PREFIX?product=${BuildConfig.APP_PRODUCT_SLUG}"
         private const val MAX_CONFIG_BYTES = 512L * 1024L
     }
+}
+
+/** The signed endpoint manifest a config response carries next to `config`, as JSON text. */
+internal fun embeddedEndpointManifest(body: String): String? {
+    val root = runCatching { Json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return null
+    return (root["endpoints"] as? JsonObject)?.toString()
 }
 
 data class AppRemoteConfig(

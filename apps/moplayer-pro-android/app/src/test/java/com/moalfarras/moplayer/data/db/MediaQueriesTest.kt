@@ -134,6 +134,25 @@ class MediaQueriesTest {
     }
 
     @Test
+    fun aliasQueriesUnionOneMatchPerSpellingInsteadOfAnOrExpression() {
+        val query = MediaQueries.search(3, "بي ان سبورت 1")
+        assertEquals(query.sql, query.placeholders(), query.args.size)
+        assertTrue(query.args.contains("bein* sports* 1*"))
+        assertTrue(query.args.contains("بي* ان* سبورت* 1*"))
+        // Android's FTS4 standard syntax binds OR tighter than AND: never mix spellings in one MATCH.
+        assertFalse(query.args.any { it is String && it.contains(" OR ") })
+        assertTrue(query.sql.contains(" UNION SELECT docid FROM media_search_fts"))
+        assertTrue(query.sql.contains(" UNION SELECT 1 FROM media_search_fts"))
+    }
+
+    @Test
+    fun plainQueriesKeepASingleMatch() {
+        val query = MediaQueries.search(3, "journey")
+        assertEquals(2, query.args.count { it == "journey*" })
+        assertFalse(query.sql.contains(" UNION SELECT docid"))
+    }
+
+    @Test
     fun searchInMergedLibraryHasNoServerFilter() {
         val query = MediaQueries.search(0, "bein")
         assertFalse(query.sql.contains("serverId = ?"))

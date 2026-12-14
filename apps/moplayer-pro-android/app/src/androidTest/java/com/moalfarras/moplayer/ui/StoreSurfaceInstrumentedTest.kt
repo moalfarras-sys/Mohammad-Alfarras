@@ -8,6 +8,9 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToLog
 import androidx.lifecycle.ViewModelProvider
@@ -21,6 +24,7 @@ import com.moalfarras.moplayer.data.db.ServerEntity
 import com.moalfarras.moplayer.data.db.SyncStateEntity
 import com.moalfarras.moplayer.ui.i18n.ArStrings
 import com.moalfarras.moplayer.ui.i18n.EnStrings
+import com.moalfarras.moplayer.ui.i18n.search
 import com.moalfarras.moplayer.ui.i18n.home
 import com.moalfarras.moplayer.data.repository.CatalogWriter
 import com.moalfarras.moplayer.domain.model.*
@@ -105,6 +109,7 @@ class StoreSurfaceInstrumentedTest {
                         description = if (language == "ar") "عرض محلي خاص. التطبيق لا يتضمن أي محتوى." else item.description)) }
                     localized.finish(listOf(ContentType.MOVIE, ContentType.SERIES), emptyList())
                     settings.setLanguage(language)
+                    settings.setThemePreset(if (language == "ar") ThemePreset.CALM else ThemePreset.CITY)
                     settings.setLastNavigationState("HOME", "", "")
                 }
                 ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
@@ -121,7 +126,7 @@ class StoreSurfaceInstrumentedTest {
                     assertTrue("App shell never loaded its local library: $language", ready)
                     for (section in listOf(AppSection.HOME, AppSection.MOVIES, AppSection.SERIES, AppSection.FAVORITES, AppSection.SEARCH, AppSection.SETTINGS)) {
                         scenario.onActivity {
-                            if (section == AppSection.SEARCH) model!!.setSearch(names.first()) else model!!.select(section)
+                            if (section == AppSection.SEARCH) model!!.setSearch(names.first().dropLast(1)) else model!!.select(section)
                         }
                         // Model state can precede Compose's committed frame. Assert the
                         // actual screen semantics before capturing or accepting this case.
@@ -147,6 +152,14 @@ class StoreSurfaceInstrumentedTest {
                             if (section in listOf(AppSection.MOVIES, AppSection.SERIES, AppSection.FAVORITES, AppSection.SEARCH)) {
                                 compose.waitUntil(10_000) {
                                     compose.onAllNodesWithText(names.first(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                                }
+                            }
+                            if (section == AppSection.SEARCH) {
+                                compose.onNode(hasText(strings.search.sectionSeries) and isSelectable()).performClick()
+                                compose.waitUntil(5_000) {
+                                    model!!.uiState.value.searchType == ContentType.SERIES &&
+                                        compose.onAllNodesWithText(names.first(), useUnmergedTree = true)
+                                            .fetchSemanticsNodes().size == 1
                                 }
                             }
                             compose.waitForIdle()
@@ -176,14 +189,22 @@ class StoreSurfaceInstrumentedTest {
                     val down = SystemClock.uptimeMillis()
                     for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) assertTrue(instrument.uiAutomation.injectInputEvent(
                         KeyEvent(down, SystemClock.uptimeMillis(), action, KeyEvent.KEYCODE_BACK, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, KeyEvent.FLAG_FROM_SYSTEM, InputDevice.SOURCE_DPAD), true))
-                    instrument.uiAutomation.waitForIdle(150, 4_000)
-                    scenario.onActivity { assertEquals("System Back did not leave Settings", AppSection.HOME, model!!.uiState.value.section) }
+                    // Accessibility can be idle before the navigation flow emits on API 29.
+                    // Wait for that one Back action to reach the actual Home surface.
+                    compose.waitUntil(10_000) {
+                        model!!.uiState.value.section == AppSection.HOME &&
+                            compose.onAllNodesWithText(
+                                if (language == "ar") ArStrings.home.rowResumeVod else EnStrings.home.rowResumeVod,
+                                useUnmergedTree = true,
+                            ).fetchSemanticsNodes().any { it.boundsInRoot.width > 0 }
+                    }
                 }
             }
         } finally {
             runBlocking {
                 graph.iptvRepository.deleteServer(source)
                 settings.setLanguage(previous.languageTag)
+                settings.setThemePreset(previous.themePreset)
                 settings.setShowWeatherWidget(previous.showWeatherWidget)
                 settings.setShowFootballWidget(previous.showFootballWidget)
                 settings.setPreviewEnabled(previous.previewEnabled)

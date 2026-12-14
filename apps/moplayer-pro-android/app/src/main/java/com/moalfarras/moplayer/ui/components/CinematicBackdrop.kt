@@ -170,10 +170,10 @@ fun CinematicBackdrop(
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0.00f to Color(0x28080706),
+                            0.00f to visuals.background.copy(alpha = 0.16f),
                             0.40f to Color(0x18050403),
                             0.72f to Color(0x45050403),
-                            1.00f to Color(0x8C0A0908),
+                            1.00f to visuals.background.copy(alpha = 0.56f),
                         ),
                     ),
                 ),

@@ -240,13 +240,21 @@ internal fun PlayerStrings.issueText(issue: PlaybackIssue): String {
 }
 
 /**
+ * Waits before re-requesting a stream the panel answered with 403. Xtream panels send 403 for
+ * "maximum connections reached", and right after a zap a one-connection line is still counted for
+ * the channel just closed: on a real TCL TV a 403 after 750 ms played fine moments later.
+ */
+private val CONNECTION_LIMIT_RETRY_DELAYS_MS = longArrayOf(750L, 1_500L, 2_500L)
+
+/**
  * Loader retry delay for IPTV sources, or [C.TIME_UNSET] to fail the load now. Media3's own rule
  * (parser/cleartext/file-not-found are fatal) is applied by the caller before this.
- * Permanent HTTP statuses get exactly one quick retry, which absorbs the connection-limit race
- * right after a zap (the previous socket may still be closing) without hammering a dead link.
+ * A 403 gets three spaced retries (~4.75 s) for the connection-limit race after a zap; the other
+ * permanent HTTP statuses get exactly one quick retry so a dead link is not hammered.
  */
 internal fun iptvRetryDelayMs(isLive: Boolean, httpStatus: Int?, errorCount: Int): Long {
     val attempt = errorCount.coerceAtLeast(1)
+    if (httpStatus == 403) return CONNECTION_LIMIT_RETRY_DELAYS_MS.getOrNull(attempt - 1) ?: C.TIME_UNSET
     if (httpStatus != null && httpStatus in PERMANENT_HTTP_STATUSES) {
         return if (attempt <= 1) 750L else C.TIME_UNSET
     }
@@ -826,19 +834,29 @@ internal fun normalizeStreamHeaders(headers: Map<String, String>): Map<String, S
 
 private val OUTPUT_HINT = Regex("""[?&](?:output|type|format|extension)=([^&#]+)""")
 
+// A provider can send both type=m3u_plus and output=ts. Skip playlist metadata.
+private val streamHints = setOf("m3u8", "hls", "mpd", "dash", "ism", "smoothstreaming", "ts", "mpegts")
+
 private fun String.outputHint(): String =
-    OUTPUT_HINT.find(this)?.groupValues?.getOrNull(1)?.substringBefore('&')?.substringBefore('#').orEmpty()
+    OUTPUT_HINT.findAll(substringBefore('#'))
+        .map { it.groupValues[1] }
+        .firstOrNull { it in streamHints }.orEmpty()
 
 internal fun inferMimeType(url: String): String? {
     val normalizedFull = url.lowercase(Locale.US)
-    val normalized = normalizedFull.substringBefore('?')
+    val normalized = normalizedFull.substringBefore('?').substringBefore('#')
     val outputHint = normalizedFull.outputHint()
     return when {
         normalized.startsWith("rtsp://") -> null
-        normalized.contains(".m3u8") || normalized.endsWith(".m3u") || outputHint == "m3u8" -> MimeTypes.APPLICATION_M3U8
-        normalized.contains(".mpd") || outputHint == "mpd" || outputHint == "dash" -> MimeTypes.APPLICATION_MPD
-        normalized.contains(".ism") || normalized.contains("manifest") || outputHint == "ism" || outputHint == "smoothstreaming" -> MimeTypes.APPLICATION_SS
-        normalized.endsWith(".ts") || normalized.endsWith(".m2ts") || outputHint == "ts" || outputHint == "mpegts" -> MimeTypes.VIDEO_MP2T
+        outputHint == "m3u8" || outputHint == "hls" -> MimeTypes.APPLICATION_M3U8
+        outputHint == "mpd" || outputHint == "dash" -> MimeTypes.APPLICATION_MPD
+        outputHint == "ism" || outputHint == "smoothstreaming" -> MimeTypes.APPLICATION_SS
+        outputHint == "ts" || outputHint == "mpegts" -> MimeTypes.VIDEO_MP2T
+        normalized.contains(".m3u8") || normalized.endsWith(".m3u") -> MimeTypes.APPLICATION_M3U8
+        normalized.contains(".mpd") -> MimeTypes.APPLICATION_MPD
+        normalized.endsWith(".ism") || normalized.endsWith(".isml") ||
+            normalized.endsWith("/manifest") || normalized.contains(".ism/manifest(") -> MimeTypes.APPLICATION_SS
+        normalized.endsWith(".ts") || normalized.endsWith(".m2ts") -> MimeTypes.VIDEO_MP2T
         normalized.endsWith(".mp4") || normalized.endsWith(".m4v") -> MimeTypes.VIDEO_MP4
         normalized.endsWith(".mov") -> MimeTypes.VIDEO_QUICK_TIME
         normalized.endsWith(".mkv") -> MimeTypes.VIDEO_MATROSKA
@@ -853,15 +871,7 @@ internal fun inferMimeType(url: String): String? {
     }
 }
 
-internal fun String.hasLiveTsHint(): Boolean {
-    val normalizedFull = lowercase(Locale.US)
-    val normalized = normalizedFull.substringBefore('?').substringBefore('#')
-    val outputHint = normalizedFull.outputHint()
-    return normalized.endsWith(".ts") ||
-        normalized.endsWith(".m2ts") ||
-        outputHint == "ts" ||
-        outputHint == "mpegts"
-}
+internal fun String.hasLiveTsHint(): Boolean = inferMimeType(this) == MimeTypes.VIDEO_MP2T
 
 /**
  * Maps where a live ".ts" link really ended up (after redirects) to the request to reopen. Only a

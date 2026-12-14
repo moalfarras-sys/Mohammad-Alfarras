@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
@@ -320,7 +321,7 @@ private fun MoPlayerApp(
         com.moalfarras.moplayer.ui.components.LocalPreviewTrailer provides previewTrailer,
         com.moalfarras.moplayer.ui.components.LocalTrailerErrorReporter provides viewModel::reportTrailerUnplayable,
     ) {
-    MoTheme(accent = accent, uiScale = state.settings.uiScale) {
+    MoTheme(accent = accent, uiScale = state.settings.uiScale, preset = state.settings.themePreset) {
         // Lowest-priority Back: screens and overlays composed below register their own
         // BackHandler and win. Every Back (key or Android 16 back gesture) arrives here through
         // the OnBackPressedDispatcher.
@@ -384,7 +385,11 @@ private fun MoPlayerApp(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .safeDrawingPadding(),
+                        // Phones: the cutout/system-bar band takes the app's base color, and
+                        // scaled backdrops can no longer spill a sliver of image into it.
+                        .background(Color(0xFF0A0908))
+                        .safeDrawingPadding()
+                        .clipToBounds(),
                 ) {
                     LoginScreen(
                         settings = state.settings,
@@ -456,7 +461,11 @@ private fun MoPlayerApp(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .safeDrawingPadding(),
+                        // Phones: the cutout/system-bar band takes the app's base color, and
+                        // scaled backdrops can no longer spill a sliver of image into it.
+                        .background(Color(0xFF0A0908))
+                        .safeDrawingPadding()
+                        .clipToBounds(),
                 ) {
                     Box(
                         Modifier
@@ -466,6 +475,12 @@ private fun MoPlayerApp(
                                 // dispatcher Android 16 uses: overlays with their own BackHandler
                                 // win, a held key does not cascade, and Compose never turns the
                                 // key into a focus exit.
+                                if (event.key == Key.Search) {
+                                    // The remote's search key opens MoPlayer's own search, outside playback.
+                                    val canSearch = state.activeServer != null && state.section != AppSection.PLAYER
+                                    if (canSearch && event.type == KeyEventType.KeyUp) viewModel.select(AppSection.SEARCH)
+                                    return@onPreviewKeyEvent canSearch
+                                }
                                 if (event.key != Key.Back) return@onPreviewKeyEvent false
                                 when (event.type) {
                                     KeyEventType.KeyDown -> {
@@ -512,7 +527,21 @@ private fun MoPlayerApp(
                                     LaunchedEffect(Unit) { viewModel.navigateBack() }
                                 }
                             }
-                            AppSection.SEARCH -> SearchScreen(state.searchQuery, state.settings.searchHistory, viewModel.searchResults, state.restoreFocusItem, viewModel::setSearch, viewModel::clearSearchHistory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, onCommitSearch = viewModel::commitSearchHistory)
+                            AppSection.SEARCH -> SearchScreen(
+                                query = state.searchQuery,
+                                committedQuery = state.committedSearchQuery,
+                                history = state.settings.searchHistory,
+                                resultsFlow = viewModel.searchResults,
+                                restoreFocusItem = state.restoreFocusItem,
+                                searchType = state.searchType,
+                                onSearchType = viewModel::setSearchType,
+                                onQuery = viewModel::setSearch,
+                                onClearHistory = viewModel::clearSearchHistory,
+                                onFocus = viewModel::focusItem,
+                                onPlay = viewModel::play,
+                                onFavorite = viewModel::toggleFavorite,
+                                onCommitSearch = viewModel::commitSearchHistory,
+                            )
                             AppSection.SETTINGS -> SettingsScreen(state.settings, performancePolicy, devicePerformance, state.settingsUnlocked, state.activeServer, state.servers, viewModel::setPreviewEnabled, viewModel::setParentalEnabled, viewModel::setAutoPlayLastLive, viewModel::setHideEmptyCategories, viewModel::setHideChannelsWithoutLogo, viewModel::setPreferredPlayer, viewModel::setVideoSizeMode, viewModel::setLibraryMode, viewModel::setLanguage, viewModel::setDefaultSort, viewModel::setAccentMode, viewModel::setAccentColor, viewModel::setBackgroundMode, viewModel::setCustomBackgroundUrl, viewModel::setThemePreset, viewModel::setMotionLevel, viewModel::setPerformanceMode, viewModel::setShowWeatherWidget, viewModel::setShowClockWidget, viewModel::setShowFootballWidget, viewModel::setWeatherMode, viewModel::setManualWeatherEffect, viewModel::setWeatherCityOverride, viewModel::setFootballMaxMatches, viewModel::refreshWidgets, viewModel::refreshServer, viewModel::testServerConnection, viewModel::clearWatchHistory, viewModel::clearEpgCache, viewModel::unlockSettings, viewModel::lockSettings, viewModel::setParentalPin, viewModel::changeParentalPin, viewModel::removeParentalPin, viewModel::logoutActiveServer, viewModel::activateServer, viewModel::deleteServer, viewModel::setShowTrailerPreviews, providerAccountCreatedAt = viewModel::providerAccountCreatedAt, pinError = state.pinError, onUiScale = viewModel::setUiScale)
                             AppSection.PLAYER -> LaunchedEffect(Unit) { viewModel.closePlayer() }
                         }

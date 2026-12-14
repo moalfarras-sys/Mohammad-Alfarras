@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.moalfarras.moplayer.core.Adaptive
+import com.moalfarras.moplayer.domain.model.ThemePreset
 import com.moalfarras.moplayer.domain.model.UiScale
 import com.moalfarras.moplayerpro.R
 
@@ -127,19 +128,19 @@ private val BodyFamily = LatinFamily
 private val ArabicDisplayFamily = ArabicFamily
 private val ArabicBodyFamily = ArabicFamily
 
-private fun colors(accent: Color): ColorScheme = darkColorScheme(
-    primary            = accent,
-    secondary          = MoSurfaceHigh,
+private fun colors(visuals: MoVisuals): ColorScheme = darkColorScheme(
+    primary            = visuals.accent,
+    secondary          = visuals.surfaceHigh,
     tertiary           = Color(0xFF2A1D15),
-    background         = MidnightBlack,
-    surface            = MoSurface,
+    background         = visuals.background,
+    surface            = visuals.surface,
     surfaceVariant     = Color(0x22FFFFFF),
     onPrimary          = Color(0xFF0A0908),
     onSecondary        = MoTextPrimary,
     onBackground       = MoTextPrimary,
     onSurface          = MoTextPrimary,
     onSurfaceVariant   = MoTextMuted,
-    outline            = Color(0x33F1CC83),
+    outline            = visuals.line,
     error              = Color(0xFFFF4D6D),
 )
 
@@ -220,13 +221,14 @@ val LocalMoVisuals = staticCompositionLocalOf { MoVisuals() }
 fun MoTheme(
     accent: Color = GlassChampagne,
     uiScale: UiScale = UiScale.STANDARD,
+    preset: ThemePreset = ThemePreset.CINEMATIC_AUTO,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val isTv = remember(context) { Adaptive.isTv(context) }
     // First the TV grid, so the type scale below reads the normalized configuration.
     TvDisplayScale(isTv, uiScale) {
-        MoThemeContent(accent, isTv, content)
+        MoThemeContent(accent, isTv, preset, content)
     }
 }
 
@@ -234,6 +236,7 @@ fun MoTheme(
 private fun MoThemeContent(
     accent: Color,
     isTv: Boolean,
+    preset: ThemePreset,
     content: @Composable () -> Unit,
 ) {
     val configuration = LocalConfiguration.current
@@ -241,33 +244,30 @@ private fun MoThemeContent(
     val heightDp = configuration.screenHeightDp
     val typeScale = remember(isTv, widthDp, heightDp) { typeScaleFor(isTv, widthDp, heightDp) }
 
-    val clamped = accent
-    val visuals = MoVisuals(
-        accent  = clamped,
-        glass   = Color(0x66221C1B),
-        frosted = Color(0x0DFFFFFF),
-        line    = Color(0x33F1CC83),
-        glow    = clamped.copy(alpha = 0.50f),
-        accentB = FieryOrange,
-        accentC = WarmAmber,
-        accentWarm = LuxuryAmber,
-        background = MidnightBlack,
-        surface = MoSurface,
-        surfaceHigh = MoSurfaceHigh,
-        textPrimary = MoTextPrimary,
-        textMuted = MoTextMuted,
-        live = MoLiveRed,
-        success = MoSuccess,
-        error = EmberRose,
-    )
-    
+    val visuals = remember(accent, preset) { themedVisuals(accent, preset) }
     val arabic = LocalLayoutDirection.current == LayoutDirection.Rtl
     val typography = remember(typeScale, arabic, isTv) { appTypography(typeScale, arabic, isTv) }
     androidx.compose.runtime.CompositionLocalProvider(LocalMoVisuals provides visuals) {
-        MaterialTheme(
-            colorScheme = colors(clamped),
-            typography  = typography,
-            content     = content,
+        MaterialTheme(colorScheme = colors(visuals), typography = typography, content = content)
+    }
+}
+
+/** Presets style surfaces independently of the viewer’s chosen highlight color. */
+internal fun themedVisuals(accent: Color, preset: ThemePreset): MoVisuals {
+    val base = MoVisuals(
+        accent = accent,
+        line = accent.copy(alpha = 0.26f),
+        glow = accent.copy(alpha = 0.50f),
+    )
+    return when (preset) {
+        ThemePreset.CINEMATIC_AUTO -> base
+        ThemePreset.CITY -> base.copy(
+            background = Color(0xFF060C1B), surface = Color(0xFF101F39),
+            surfaceHigh = Color(0xFF213959), accentB = Color(0xFF78BFFF),
+        )
+        ThemePreset.CALM -> base.copy(
+            background = Color(0xFF051412), surface = Color(0xFF102824),
+            surfaceHigh = Color(0xFF21413A), accentB = Color(0xFF7BDCC1),
         )
     }
 }
