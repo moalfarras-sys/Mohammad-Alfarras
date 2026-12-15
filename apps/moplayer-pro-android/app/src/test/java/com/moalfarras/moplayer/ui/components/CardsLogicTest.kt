@@ -165,4 +165,25 @@ class CardsLogicTest {
         org.junit.Assert.assertEquals("MBC 1 HD", displayTitle("MBC 1 HD", live))
         org.junit.Assert.assertEquals("Ice Cream Man", displayTitle("Ice Cream Man - FHD", movie))
     }
+
+    @Test
+    fun weatherMoodFollowsRealAndManualConditionText() {
+        assertEquals(WeatherMood.STORM, weatherMood("Thunderstorm"))
+        assertEquals(WeatherMood.RAIN, weatherMood("Light rain showers"))
+        assertEquals(WeatherMood.SNOW, weatherMood("Snow"))
+        assertEquals(WeatherMood.FOG, weatherMood("Mist"))
+        assertEquals(WeatherMood.CLOUDY, weatherMood("Overcast clouds"))
+        assertEquals(WeatherMood.CLEAR, weatherMood("Sunny"))
+        assertEquals(WeatherMood.NONE, weatherMood(""))
+    }
+
+    @Test
+    fun weatherNightFollowsTheWeatherCityClock() {
+        // 18:30 UTC is 19:30 in Berlin (winter) and 21:30 in Riyadh, but still day in New York.
+        val evening = java.time.Instant.parse("2026-12-14T18:30:00Z")
+        assertTrue(isLocalNight("Europe/Berlin", evening))
+        assertTrue(isLocalNight("Asia/Riyadh", evening))
+        assertFalse(isLocalNight("America/New_York", evening))
+        assertFalse(isLocalNight("Europe/Berlin", java.time.Instant.parse("2026-12-14T11:00:00Z")))
+    }
 }

@@ -62,6 +62,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,10 +110,12 @@ import com.moalfarras.moplayer.ui.components.LivePulseDot
 import com.moalfarras.moplayer.ui.components.LocalFocusGlowFocused
 import com.moalfarras.moplayer.ui.components.LocalReduceMotion
 import com.moalfarras.moplayer.ui.components.MediaLane
+import com.moalfarras.moplayer.ui.components.WeatherAmbience
 import com.moalfarras.moplayer.ui.components.WeatherGlyph
 import com.moalfarras.moplayer.ui.components.addedAtLabel
 import com.moalfarras.moplayer.ui.components.backdropUrlFrom
 import com.moalfarras.moplayer.ui.components.campaignTitle
+import com.moalfarras.moplayer.ui.components.isLocalNight
 import com.moalfarras.moplayer.ui.components.rememberDecorativeMotion
 import com.moalfarras.moplayer.ui.components.rememberHomeNotificationPhase
 import com.moalfarras.moplayer.ui.components.rememberTvBringIntoViewSpec
@@ -301,6 +304,14 @@ fun HomeScreen(
         MotionLevel.RICH -> 1f
     }
     val showParticles = performancePolicy.enableParticles && settings.motionLevel != MotionLevel.LOW
+    // The weather layer reacts to the real reading or the manual preview; night skips the sun glow.
+    // Re-checked every few minutes so an evening left on Home turns to night without a restart.
+    val weatherNight by produceState(isLocalNight(weather.timeZoneId), weather.timeZoneId) {
+        while (true) {
+            value = isLocalNight(weather.timeZoneId)
+            delay(5 * 60_000L)
+        }
+    }
     val footballMatches = remember(football, settings.footballMaxMatches, settings.showFootballWidget, performancePolicy.enableWidgets) {
         if (settings.showFootballWidget && performancePolicy.enableWidgets) {
             val now = System.currentTimeMillis()
@@ -337,6 +348,7 @@ fun HomeScreen(
                     imageSize = performancePolicy.backdropImageSize,
                     imageAlpha = backdropAlpha,
                 )
+                WeatherAmbience(weather.condition, animate = showParticles, night = weatherNight)
                 LazyColumn(
                     state = mobileListState,
                     modifier = Modifier.fillMaxSize().padding(top = tv.contentPadding),
@@ -426,6 +438,7 @@ fun HomeScreen(
                 imageSize = performancePolicy.backdropImageSize,
                 imageAlpha = backdropAlpha,
             )
+            WeatherAmbience(weather.condition, animate = showParticles, night = weatherNight)
             Box(Modifier.fillMaxSize().background(HomeReadabilityScrim))
             Column(Modifier.fillMaxSize()) {
                 HomeHero(

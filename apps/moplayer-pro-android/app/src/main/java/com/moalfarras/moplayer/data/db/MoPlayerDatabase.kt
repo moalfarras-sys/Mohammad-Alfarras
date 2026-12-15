@@ -250,6 +250,10 @@ interface MediaDao {
     suspend fun liveCategoryCounts(serverId: Long, hideNoLogo: Boolean): List<LiveCategoryCountRow> =
         liveCategoryCountRows(MediaQueries.liveCategoryCounts(serverId, hideNoLogo).toQuery())
 
+    /** Items per category id for [type]; see [MediaQueries.categoryCounts]. */
+    suspend fun categoryCounts(serverId: Long, type: ContentType, hideNoLogo: Boolean): List<LiveCategoryCountRow> =
+        liveCategoryCountRows(MediaQueries.categoryCounts(serverId, type, hideNoLogo).toQuery())
+
     /** Live channels with one provider number; see [MediaQueries.liveByNumber]. */
     suspend fun liveByNumber(serverId: Long, number: Int, hideNoLogo: Boolean): List<MediaListRow> =
         mediaRowsOnce(MediaQueries.liveByNumber(serverId, number, hideNoLogo).toQuery())

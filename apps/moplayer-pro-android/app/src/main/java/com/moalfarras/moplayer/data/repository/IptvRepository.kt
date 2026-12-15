@@ -275,6 +275,11 @@ class IptvRepository(
     }
 
     /** Live channels per category id of [serverId] (0: the merged library), for the player's group list. */
+    /** Items per category id of [type], for the counts beside each group. */
+    suspend fun categoryCounts(serverId: Long, type: ContentType, hideNoLogo: Boolean): Map<String, Int> = withContext(Dispatchers.IO) {
+        database.mediaDao().categoryCounts(serverId, type, hideNoLogo).associate { it.categoryId to it.channels }
+    }
+
     suspend fun liveCategoryCounts(serverId: Long, hideNoLogo: Boolean): Map<String, Int> = withContext(Dispatchers.IO) {
         database.mediaDao().liveCategoryCounts(serverId, hideNoLogo).associate { it.categoryId to it.channels }
     }

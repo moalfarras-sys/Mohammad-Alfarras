@@ -1535,7 +1535,6 @@ private fun AppearanceSettingsCard(
             items = listOf(
                 BackgroundMode.AUTO to strings.bgAutoCity,
                 BackgroundMode.DYNAMIC_CONTENT to strings.bgDynamicPoster,
-                BackgroundMode.CITY_ROTATION to strings.bgDailyCity,
                 BackgroundMode.CUSTOM_URL to strings.bgUrl,
                 BackgroundMode.NONE to strings.bgNoImage,
             ),

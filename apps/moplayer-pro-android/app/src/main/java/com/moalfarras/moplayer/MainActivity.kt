@@ -15,6 +15,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -113,6 +114,7 @@ import com.moalfarras.moplayer.ui.theme.LocalMoVisuals
 import com.moalfarras.moplayer.ui.theme.MoTheme
 import com.moalfarras.moplayer.ui.theme.rememberTvScale
 import com.moalfarras.moplayerpro.BuildConfig
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -240,6 +242,7 @@ private fun MoPlayerApp(
     val media = viewModel.selectedMedia.collectAsLazyPagingItems()
     val favorites = viewModel.favorites.collectAsLazyPagingItems()
     val searchResults = viewModel.searchResults.collectAsLazyPagingItems()
+    val categoryCounts by viewModel.categoryCounts.collectAsState()
     // The 5 Home shelves (continueWatching/recentLive/latestLive/latestMovies/latestSeries) are
     // collected INSIDE the HOME branch below, not here — so a cold start restored into Live/Movies/
     // Series/Favorites/Search fires zero home-shelf Room queries. cachedIn(viewModelScope) makes the
@@ -366,7 +369,16 @@ private fun MoPlayerApp(
                                         focusRequester = focus, accent = true) {
                                         retryReady = false
                                         attempt++
-                                        viewModel.retryLibraryStartup()
+                                        if (attempt >= 2) {
+                                            // Recreate the task and its ViewModel without killing the
+                                            // process that Android may reuse for the new activity.
+                                            val launch = Intent(context, MainActivity::class.java).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                            }
+                                            context.startActivity(launch)
+                                        } else {
+                                            viewModel.retryLibraryStartup()
+                                        }
                                     }
                                     LaunchedEffect(focus) { focus.requestFocus() }
                                 }
@@ -505,9 +517,9 @@ private fun MoPlayerApp(
                                 val latestSeries = viewModel.latestSeries.collectAsLazyPagingItems()
                                 HomeScreen(weather, football, continueWatching.snapshotItems(), latestMovies.snapshotItems(), latestSeries.snapshotItems(), state.activeServer, state.settings, performancePolicy, if (state.dockFocusSection == null) state.restoreFocusItem else null, state.dockFocusSection == null, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, accent, { viewModel.select(AppSection.LIVE) }, state.backgroundRefresh != null || state.loading != null, favoriteLive = favorites.itemSnapshotList.items.filter { it.type == com.moalfarras.moplayer.domain.model.ContentType.LIVE }.take(30), contentFocusRequester = homeContentFocus)
                             }
-                            AppSection.LIVE -> LiveScreen(liveCategories, viewModel.selectedMedia, state.focusedItem, state.restoreFocusItem, focusedLiveEpg, state.selectedCategoryId, performancePolicy.enablePreviewPane, performancePolicy, viewModel::selectCategory, viewModel::clearCategory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite)
-                            AppSection.MOVIES -> PosterScreen(LocalStrings.current.navMovies, movieCategories, viewModel.selectedMedia, state.focusedItem, state.restoreFocusItem, state.selectedCategoryId, performancePolicy.enablePreviewPane, performancePolicy, viewModel::selectCategory, viewModel::clearCategory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite)
-                            AppSection.SERIES -> PosterScreen(LocalStrings.current.navSeries, seriesCategories, viewModel.selectedMedia, state.focusedItem, state.restoreFocusItem, state.selectedCategoryId, performancePolicy.enablePreviewPane, performancePolicy, viewModel::selectCategory, viewModel::clearCategory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite)
+                            AppSection.LIVE -> LiveScreen(liveCategories, viewModel.selectedMedia, state.focusedItem, state.restoreFocusItem, focusedLiveEpg, state.selectedCategoryId, performancePolicy.enablePreviewPane, performancePolicy, viewModel::selectCategory, viewModel::clearCategory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, categoryCounts = categoryCounts)
+                            AppSection.MOVIES -> PosterScreen(LocalStrings.current.navMovies, movieCategories, viewModel.selectedMedia, state.focusedItem, state.restoreFocusItem, state.selectedCategoryId, performancePolicy.enablePreviewPane, performancePolicy, viewModel::selectCategory, viewModel::clearCategory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, categoryCounts = categoryCounts)
+                            AppSection.SERIES -> PosterScreen(LocalStrings.current.navSeries, seriesCategories, viewModel.selectedMedia, state.focusedItem, state.restoreFocusItem, state.selectedCategoryId, performancePolicy.enablePreviewPane, performancePolicy, viewModel::selectCategory, viewModel::clearCategory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, categoryCounts = categoryCounts)
                             AppSection.FAVORITES -> FavoritesScreen(viewModel.favorites, state.focusedItem, state.restoreFocusItem, performancePolicy.enablePreviewPane, performancePolicy, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite)
                             AppSection.SERIES_DETAIL -> {
                                 val series = state.seriesDetail
@@ -585,8 +597,8 @@ private fun MoPlayerApp(
                             RefreshStatusChip(
                                 progress = progress,
                                 modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 18.dp, end = 22.dp),
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp, start = 24.dp, end = 24.dp),
                             )
                         }
                         // Blocks (maintenance, forced update) render as AppBlockScreen above everything,
@@ -610,40 +622,66 @@ private class BackKeyTracker {
     var pressed = false
 }
 
+/** How long the "your library stays playable" line shows before the refresh chip shrinks to one line. */
+private const val REFRESH_HINT_MS = 4_000L
+
+/**
+ * A one-line pill while the library refreshes in the background: a progress ring, the phase and the
+ * percentage. The reassurance line shows only at the start, so a long refresh of a large catalog
+ * does not keep a card over the clock, the weather or a preview.
+ */
 @Composable
 private fun RefreshStatusChip(progress: LoadProgress, modifier: Modifier = Modifier) {
     val visuals = LocalMoVisuals.current
+    var showHint by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(REFRESH_HINT_MS)
+        showHint = false
+    }
+    val fraction = progress.percent.coerceIn(0f, 1f)
     GlassPanel(
-        modifier = modifier.widthIn(min = 260.dp, max = 380.dp),
+        modifier = modifier.widthIn(max = 460.dp),
         radius = 999.dp,
-        highlighted = true,
-        glow = visuals.accent.copy(alpha = 0.18f),
+        glow = visuals.accent.copy(alpha = 0.14f),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 7.dp, bottom = 7.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = progress.phase,
-                color = Color.White,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            CircularProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.size(18.dp),
+                color = visuals.accent,
+                trackColor = Color(0x33FFFFFF),
+                strokeWidth = 2.5.dp,
             )
-            Text(
-                text = LocalStrings.current.app.refreshChipHint,
-                color = Color(0xB8E3BC78),
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(modifier = Modifier.weight(1f, fill = false).animateContentSize()) {
+                Text(
+                    text = progress.phase,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                AnimatedVisibility(visible = showHint) {
+                    Text(
+                        text = LocalStrings.current.app.refreshChipHint,
+                        color = Color(0xB8E3BC78),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             if (progress.total > 0) {
                 Text(
-                    text = "${progress.loaded} / ${progress.total}".ltr(),
+                    text = "${(fraction * 100).roundToInt()}%".ltr(),
                     color = Color(0xCCE3BC78),
                     style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }

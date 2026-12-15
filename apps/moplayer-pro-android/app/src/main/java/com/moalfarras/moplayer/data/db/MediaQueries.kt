@@ -109,13 +109,17 @@ internal object MediaQueries {
      * Live channels per category id, for the group list of the player's channel panel. The
      * (serverId, type, categoryId, serverOrder) index covers it unless [hideNoLogo] needs the row.
      */
-    fun liveCategoryCounts(serverId: Long, hideNoLogo: Boolean): MediaSql {
+    fun liveCategoryCounts(serverId: Long, hideNoLogo: Boolean): MediaSql =
+        categoryCounts(serverId, ContentType.LIVE, hideNoLogo)
+
+    /** Items per category id for one content type: one grouped pass over the category index. */
+    fun categoryCounts(serverId: Long, type: ContentType, hideNoLogo: Boolean): MediaSql {
         val args = mutableListOf<Any>()
         val where = buildString {
             append(serverFilter(serverId, args))
             append(" AND media.type = ?")
-            args += ContentType.LIVE.name
-            if (hideNoLogo) append(" AND media.posterUrl != ''")
+            args += type.name
+            if (hideNoLogo && type == ContentType.LIVE) append(" AND media.posterUrl != ''")
         }
         return MediaSql(
             "SELECT media.categoryId AS categoryId, COUNT(*) AS channels FROM media WHERE $where GROUP BY media.categoryId",

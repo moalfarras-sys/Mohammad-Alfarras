@@ -158,6 +158,8 @@ fun LiveScreen(
     onFocus: (MediaItem) -> Unit,
     onPlay: (MediaItem) -> Unit,
     onFavorite: (MediaItem) -> Unit,
+    /** Items per group id, shown beside each group in the rail. */
+    categoryCounts: Map<String, Int> = emptyMap(),
 ) {
     val tv = rememberTvScale()
     val strings = LocalStrings.current
@@ -189,7 +191,7 @@ fun LiveScreen(
                         .focusGroup(),
                     horizontalArrangement = Arrangement.spacedBy(tv.u(12f)),
                 ) {
-                    CategoryRail(strings.navLive, categories, selectedCategoryId, onCategory, onAllCategories, Modifier.fillMaxHeight().weight(0.23f))
+                    CategoryRail(strings.navLive, categories, selectedCategoryId, onCategory, onAllCategories, Modifier.fillMaxHeight().weight(0.23f), counts = categoryCounts)
                     GlassPanel(Modifier.fillMaxHeight().weight(0.49f), radius = tv.cardRadius) {
                         Column(Modifier.fillMaxSize().padding(tv.u(10f)), verticalArrangement = Arrangement.spacedBy(tv.u(8f))) {
                             LiveListHeader(categoryTitle)
@@ -228,6 +230,7 @@ fun LiveScreen(
                         onAllCategories,
                         Modifier.fillMaxHeight().weight(0.34f),
                         filterable = true,
+                        counts = categoryCounts,
                     )
                     Column(Modifier.fillMaxHeight().weight(0.66f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         LiveListHeader(categoryTitle)
@@ -297,6 +300,8 @@ fun PosterScreen(
     onFocus: (MediaItem) -> Unit,
     onPlay: (MediaItem) -> Unit,
     onFavorite: (MediaItem) -> Unit,
+    /** Items per group id, shown beside each group in the rail. */
+    categoryCounts: Map<String, Int> = emptyMap(),
 ) {
     val tv = rememberTvScale()
     val items = itemsFlow.collectAsLazyPagingItems()
@@ -329,6 +334,7 @@ fun PosterScreen(
                         onAllCategories,
                         Modifier.fillMaxHeight().weight(0.22f),
                         requestInitialFocus = entryFocusPending && gridEmpty,
+                        counts = categoryCounts,
                     )
                     PosterGrid(items, restoreFocusItem, onFocus, onPlay, onFavorite, Modifier.fillMaxHeight().weight(0.52f), entryFocus = entryFocusPending)
                     PreviewPane(focused ?: firstItem, Modifier.fillMaxHeight().weight(0.26f), live = false, previewEnabled = previewEnabled, performancePolicy = performancePolicy)
@@ -346,6 +352,7 @@ fun PosterScreen(
                         onAllCategories,
                         Modifier.fillMaxHeight().weight(0.3f),
                         filterable = true,
+                        counts = categoryCounts,
                     )
                     PosterGrid(items, restoreFocusItem, onFocus, onPlay, onFavorite, Modifier.fillMaxHeight().weight(0.7f))
                 }
@@ -859,7 +866,11 @@ fun CategoryRail(
     requestInitialFocus: Boolean = false,
     /** Touch layouts: a "find a group" box once there are enough groups to need one. */
     filterable: Boolean = false,
+    /** Items per group id; "All" shows the sum of the listed groups. Empty while counts load. */
+    counts: Map<String, Int> = emptyMap(),
 ) {
+    // Only listed groups: groups hidden by parental control must not add to "All".
+    val total = remember(counts, categories) { categories.sumOf { counts[it.id] ?: 0 } }
     val tv = rememberTvScale()
     val h = LocalStrings.current.home
     val categoryState = rememberLazyListState()
@@ -923,6 +934,7 @@ fun CategoryRail(
                             h.allCategories,
                             selected = selectedCategoryId.isBlank(),
                             focusRequester = if (selectedIndex == 0) selectedFocus else null,
+                            count = total.takeIf { it > 0 },
                             onClick = onAllCategories,
                         )
                     }
@@ -937,6 +949,7 @@ fun CategoryRail(
                             cat.name,
                             selected = selectedCategoryId == cat.id,
                             focusRequester = if (selectedIndex == index + 1) selectedFocus else null,
+                            count = counts[cat.id],
                         ) { onCategory(cat) }
                     }
                 }
@@ -946,7 +959,7 @@ fun CategoryRail(
 }
 
 @Composable
-private fun CategoryChip(name: String, selected: Boolean, focusRequester: FocusRequester?, onClick: () -> Unit) {
+private fun CategoryChip(name: String, selected: Boolean, focusRequester: FocusRequester?, count: Int? = null, onClick: () -> Unit) {
     val tv = rememberTvScale()
     val visuals = LocalMoVisuals.current
     FocusGlow(
@@ -992,7 +1005,17 @@ private fun CategoryChip(name: String, selected: Boolean, focusRequester: FocusR
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            if (count != null) {
+                Spacer(Modifier.width(tv.u(8f)))
+                Text(
+                    count.toString().ltr(),
+                    color = if (focused) Color(0xFF15110D).copy(alpha = 0.7f) else Color.White.copy(alpha = 0.5f),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
