@@ -66,8 +66,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -889,10 +891,20 @@ internal fun ChannelLogo(item: AppMediaItem, modifier: Modifier, accent: Color) 
             .background(Color(0x33111111)),
         contentAlignment = Alignment.Center,
     ) {
-        if (item.posterUrl.isNotBlank()) {
-            AsyncImage(model = item.posterUrl, contentDescription = item.title, modifier = Modifier.fillMaxSize())
+        // A logo that fails to load (dead provider link) shows the same initials as cards, not an empty box.
+        var logoFailed by remember(item.posterUrl) { mutableStateOf(false) }
+        if (item.posterUrl.isNotBlank() && !logoFailed) {
+            AsyncImage(
+                model = item.posterUrl,
+                contentDescription = item.title,
+                modifier = Modifier.fillMaxSize(),
+                onError = { logoFailed = true },
+            )
         } else {
-            Text(item.title.take(1).uppercase(Locale.getDefault()), color = accent, fontWeight = FontWeight.ExtraBold)
+            val initials = remember(item.title) {
+                com.moalfarras.moplayer.ui.components.monogramFor(item.title).ifBlank { item.title.take(1).uppercase(Locale.getDefault()) }
+            }
+            Text(initials, color = accent, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
     }
 }

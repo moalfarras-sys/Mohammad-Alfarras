@@ -103,6 +103,15 @@ class MediaQueriesTest {
     }
 
     @Test
+    fun moviesAndSeriesCountPerGroupWithoutTheLiveLogoFilter() {
+        val movies = MediaQueries.categoryCounts(4, ContentType.MOVIE, hideNoLogo = true)
+        assertEquals(listOf<Any>(4L, "MOVIE"), movies.args)
+        assertFalse("logo filter is for live channels only", movies.sql.contains("posterUrl"))
+        assertTrue(movies.sql.endsWith("GROUP BY media.categoryId"))
+        assertEquals(MediaQueries.liveCategoryCounts(4, hideNoLogo = false).sql, MediaQueries.categoryCounts(4, ContentType.LIVE, hideNoLogo = false).sql)
+    }
+
+    @Test
     fun channelNumberLookupBindsTheNumberAndReadsAFewRows() {
         val query = MediaQueries.liveByNumber(6, 205, hideNoLogo = false)
         assertTrue(query.sql, query.sql.startsWith("SELECT ${MediaQueries.ROW_COLUMNS} FROM media"))

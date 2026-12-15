@@ -149,4 +149,41 @@ class CardsLogicTest {
         assertTrue(addedAtLabel(item, Locale.forLanguageTag("ar"))!!.contains("سبتمبر"))
         assertNull(addedAtLabel(item.copy(addedAt = 0, lastModifiedAt = 0), Locale.ENGLISH))
     }
+
+    @Test
+    fun displayTitleDropsTheTrailingQualityTagTheBadgeAlreadyShows() {
+        val movie = com.moalfarras.moplayer.domain.model.ContentType.MOVIE
+        val series = com.moalfarras.moplayer.domain.model.ContentType.SERIES
+        val live = com.moalfarras.moplayer.domain.model.ContentType.LIVE
+        org.junit.Assert.assertEquals("Deep Water", displayTitle("Deep Water - FHD", movie))
+        org.junit.Assert.assertEquals("صقر وكناريا", displayTitle("صقر وكناريا - FHD", movie))
+        org.junit.Assert.assertEquals("Hokum", displayTitle("Hokum | 4K HEVC", movie))
+        org.junit.Assert.assertEquals("The Show", displayTitle("The Show [HD]", series))
+        // Part of a word or the whole title is never cut; live channel names keep their quality.
+        org.junit.Assert.assertEquals("Mohd", displayTitle("Mohd", movie))
+        org.junit.Assert.assertEquals("HD", displayTitle("HD", movie))
+        org.junit.Assert.assertEquals("MBC 1 HD", displayTitle("MBC 1 HD", live))
+        org.junit.Assert.assertEquals("Ice Cream Man", displayTitle("Ice Cream Man - FHD", movie))
+    }
+
+    @Test
+    fun weatherMoodFollowsRealAndManualConditionText() {
+        assertEquals(WeatherMood.STORM, weatherMood("Thunderstorm"))
+        assertEquals(WeatherMood.RAIN, weatherMood("Light rain showers"))
+        assertEquals(WeatherMood.SNOW, weatherMood("Snow"))
+        assertEquals(WeatherMood.FOG, weatherMood("Mist"))
+        assertEquals(WeatherMood.CLOUDY, weatherMood("Overcast clouds"))
+        assertEquals(WeatherMood.CLEAR, weatherMood("Sunny"))
+        assertEquals(WeatherMood.NONE, weatherMood(""))
+    }
+
+    @Test
+    fun weatherNightFollowsTheWeatherCityClock() {
+        // 18:30 UTC is 19:30 in Berlin (winter) and 21:30 in Riyadh, but still day in New York.
+        val evening = java.time.Instant.parse("2026-12-14T18:30:00Z")
+        assertTrue(isLocalNight("Europe/Berlin", evening))
+        assertTrue(isLocalNight("Asia/Riyadh", evening))
+        assertFalse(isLocalNight("America/New_York", evening))
+        assertFalse(isLocalNight("Europe/Berlin", java.time.Instant.parse("2026-12-14T11:00:00Z")))
+    }
 }

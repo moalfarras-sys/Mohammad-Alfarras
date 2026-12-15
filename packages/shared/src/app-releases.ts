@@ -61,27 +61,27 @@ export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   },
   moplayer2: {
     productSlug: "moplayer2",
-    releaseId: "release-moplayer2-v2-7-8",
-    releaseSlug: "moplayer2-2.7.8",
-    versionName: "2.7.8",
-    versionCode: 78,
-    publishedAt: "2026-12-14T12:03:49Z",
+    releaseId: "release-moplayer2-v2-7-9",
+    releaseSlug: "moplayer2-2.7.9",
+    versionName: "2.7.9",
+    versionCode: 79,
+    publishedAt: "2026-12-15T22:15:58Z",
     minSdk: 23,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Pro 2.7.8: activation and updates follow a signed list of moalfarras.de addresses, so a domain change cannot break them; phones browse groups in a vertical list with group search; faster Arabic and English search with cleaner history; voice search where supported; themes that change colors; steadier zapping on one-connection lines.",
+      "MoPlayer Pro 2.7.9 improves library startup recovery, shows item counts for live TV, movie and series groups, and adds a compact refresh indicator. Movie titles are cleaner, channels without logos show initials, and the home screen has updated themes and weather effects.",
     updateNotes:
-      "MoPlayer Pro 2.7.8: activation and updates follow a signed list of moalfarras.de addresses, so a domain change cannot break them; phones browse groups in a vertical list with group search; faster Arabic and English search with cleaner history; voice search where supported; themes that change colors; steadier zapping on one-connection lines.",
+      "MoPlayer Pro 2.7.9 improves library startup recovery, shows item counts for live TV, movie and series groups, and adds a compact refresh indicator. Movie titles are cleaner, channels without logos show initials, and the home screen has updated themes and weather effects.",
     compatibilityNotes:
       "Recommended universal MoPlayer Pro APK for Android 6.0+ and Android TV devices with ARM 32-bit or 64-bit processors.",
     asset: {
-      id: "asset-moplayer2-v2-7-8-universal",
+      id: "asset-moplayer2-v2-7-9-universal",
       label: "MoPlayer Pro Universal Android TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.8/app-universal-release.apk",
-      fileSizeBytes: 55988331,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.9/app-universal-release.apk",
+      fileSizeBytes: 56000387,
       checksumSha256:
-        "76b11c096291e03949a85d08e1184c42f4393da1df9e7206c7241f19d0e1b163",
+        "38a68bff464be646d3047a729beb081ca33f6db7c852c8f8cc203ca04277b8f6",
     },
   },
 };

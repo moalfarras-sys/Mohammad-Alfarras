@@ -155,7 +155,8 @@ class AppSettingsRepository internal constructor(
             showTrailerPreviews = prefs[showTrailerPreviewsKey] ?: true,
             accentColor = prefs[accentKey] ?: 0xFFFF9248,
             accentMode = AccentMode.CUSTOM,
-            backgroundMode = prefs[backgroundModeKey].toEnum(BackgroundMode.AUTO),
+            // "Daily city" showed the same photo as Auto; saved choices fold into Auto.
+            backgroundMode = prefs[backgroundModeKey].toEnum(BackgroundMode.AUTO).let { if (it == BackgroundMode.CITY_ROTATION) BackgroundMode.AUTO else it },
             customBackgroundUrl = prefs[customBackgroundUrlKey].orEmpty(),
             remoteBackgroundUrl = prefs[remoteBackgroundUrlKey].orEmpty(),
             themePreset = prefs[themePresetKey].toEnum(ThemePreset.CINEMATIC_AUTO),

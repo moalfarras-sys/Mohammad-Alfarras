@@ -161,6 +161,13 @@ private data class SelectedMediaQueryKey(
     val parentalControlsEnabled: Boolean,
 )
 
+private data class CategoryCountKey(
+    val serverId: Long,
+    val type: ContentType,
+    val hideNoLogo: Boolean,
+    val syncedAt: Long,
+)
+
 private data class SearchQueryKey(
     val type: ContentType?,
     val serverId: Long,
@@ -357,6 +364,42 @@ class MainViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Items per group for the open Live, Movies or Series screen; reloaded after each library sync. */
+    val categoryCounts: StateFlow<Map<String, Int>> = uiState
+        .map { state ->
+            val type = when (state.section) {
+                AppSection.LIVE -> ContentType.LIVE
+                AppSection.MOVIES -> ContentType.MOVIE
+                AppSection.SERIES -> ContentType.SERIES
+                else -> null
+            }
+            val server = state.activeServer
+            if (type == null || server == null) {
+                null
+            } else {
+                CategoryCountKey(state.libraryServerId(server.id), type, state.settings.hideChannelsWithoutLogo, server.lastSyncAt)
+            }
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { key ->
+            kotlinx.coroutines.flow.flow {
+                if (key == null) {
+                    emit(emptyMap())
+                } else {
+                    val counts = try {
+                        iptv.categoryCounts(key.serverId, key.type, key.hideNoLogo)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        Log.w(TAG, "Group counts unavailable", failure)
+                        emptyMap()
+                    }
+                    emit(counts)
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val movieCategories = uiState
         .map { state ->
             state.activeServer?.let { server ->
@@ -545,10 +588,20 @@ class MainViewModel(
         // A start that never leaves "preparing your library" was seen once on a TCL TV without a
         // reproduction: record which source never answered so the next report has evidence.
         viewModelScope.launch {
-            delay(STARTUP_DIAGNOSTIC_DELAY_MS)
-            if (!uiState.value.initialized) {
-                val missing = listOf("state", "activeServer", "servers", "settings", "subscriptionPrompts") - synchronized(startupSourcesSeen) { startupSourcesSeen.toSet() }
-                android.util.Log.w("MoPlayerStartup", "Still preparing after ${STARTUP_DIAGNOSTIC_DELAY_MS / 1000}s; waiting for: $missing")
+            var waited = 0L
+            while (!uiState.value.initialized && waited < STARTUP_DIAGNOSTIC_LIMIT_MS) {
+                delay(STARTUP_DIAGNOSTIC_DELAY_MS)
+                waited += STARTUP_DIAGNOSTIC_DELAY_MS
+                if (!uiState.value.initialized) {
+                    val missing = listOf("state", "activeServer", "servers", "settings", "subscriptionPrompts") - synchronized(startupSourcesSeen) { startupSourcesSeen.toSet() }
+                    android.util.Log.w("MoPlayerStartup", "Still preparing after ${waited / 1000}s; waiting for: $missing")
+                }
+            }
+        }
+        // Records every change of the startup gate, so a return to "preparing" leaves evidence.
+        viewModelScope.launch {
+            uiState.map { it.initialized }.distinctUntilChanged().collect { ready ->
+                android.util.Log.i("MoPlayerStartup", "initialized=$ready")
             }
         }
         // Keep the match/weather widgets fresh without any user action: every 2 minutes while a
@@ -2871,3 +2924,4 @@ private const val WORK_CANCEL_TIMEOUT_MS = 3_000L
 private const val AUTOPLAY_CONFIRM_MS = 20_000L
 
 private const val STARTUP_DIAGNOSTIC_DELAY_MS = 10_000L
+private const val STARTUP_DIAGNOSTIC_LIMIT_MS = 120_000L

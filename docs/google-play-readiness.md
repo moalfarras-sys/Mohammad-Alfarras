@@ -1,7 +1,7 @@
 # MoPlayer Google Play readiness
 
-Last reviewed: 2026-11-13. Pro 2.7.6/76 closed Alpha and TV opt-in were submitted to Google for review;
-Classic remains a separate candidate. Current Console state is recorded in
+Play Console snapshot from 2026-11-13. Pro 2.7.6/76 closed Alpha and TV opt-in were submitted to Google for review;
+Classic remains a separate candidate. The historical Console state is recorded in
 `artifacts/google-play/pro-2026-11-12/console-progress.json`. Neither a local build
 nor an accepted draft is a published Play Store app.
 
@@ -10,8 +10,9 @@ nor an accepted draft is a published Play Store app.
 | MoPlayer Classic | `com.mo.moplayer` | 3.1.0 / 36 | 36 | `bundlePlayRelease` AAB (built and preflighted locally; no Console app record observed yet) |
 | MoPlayer Pro | `com.moalfarras.moplayerpro` | 2.7.6 / 76 | 36 | `bundlePlayRelease` AAB |
 
-The public sideload releases are Classic 3.0.0/34 (published 2026-12-06) and Pro
-2.7.5/75. A Play upload needs its own qualified bundle. Do not change the public version
+On 2026-12-15 the public sideload releases were [Classic 3.1.0/38](https://moalfarras.de/api/app/releases/latest?product=moplayer)
+and [Pro 2.7.9/79](https://moalfarras.de/api/app/releases/latest?product=moplayer2).
+The table above records the earlier Play candidates. A Play upload needs its own qualified bundle. Do not change the public version
 constants or release rows just because a local AAB was built. Inspect Console's
 existing version codes and signing history before uploading either candidate.
 
