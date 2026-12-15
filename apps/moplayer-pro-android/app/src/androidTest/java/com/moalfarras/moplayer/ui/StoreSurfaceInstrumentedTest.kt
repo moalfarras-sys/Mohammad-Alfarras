@@ -2,6 +2,7 @@ package com.moalfarras.moplayer.ui
 
 import android.content.Intent
 import android.graphics.*
+import android.os.Build
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyCharacterMap
@@ -36,6 +37,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Actual app shell + Room catalog, not a screenshot of a standalone preview component. */
 @RunWith(AndroidJUnit4::class)
@@ -179,6 +182,23 @@ class StoreSurfaceInstrumentedTest {
                             assertTrue(activity.hasWindowFocus())
                         }
                         if (InstrumentationRegistry.getArguments().getString("screenshots") == "true") {
+                            // Semantics can already contain the first poster while the display still
+                            // shows the loading frame. Allow one more submitted frame for presentation.
+                            if (Build.VERSION.SDK_INT >= 29) {
+                                repeat(2) {
+                                    val committed = CountDownLatch(1)
+                                    scenario.onActivity { activity ->
+                                        val view = activity.window.decorView
+                                        if (view.isHardwareAccelerated) {
+                                            view.viewTreeObserver.registerFrameCommitCallback { committed.countDown() }
+                                            view.postInvalidateOnAnimation()
+                                        } else {
+                                            view.postOnAnimation { committed.countDown() }
+                                        }
+                                    }
+                                    assertTrue("No frame submitted for $section/$language", committed.await(5, TimeUnit.SECONDS))
+                                }
+                            }
                             val image = instrument.uiAutomation.takeScreenshot()
                             File(context.getExternalFilesDir(null), "pro-${section.name.lowercase()}-$language.png").outputStream().use {
                                 image.compress(Bitmap.CompressFormat.PNG, 100, it)
