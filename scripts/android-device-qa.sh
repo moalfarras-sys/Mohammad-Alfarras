@@ -80,4 +80,21 @@ fi
 "$sdk/platform-tools/adb" -s "$serial" logcat -c >/dev/null 2>&1 || true
 "$sdk/platform-tools/adb" -s "$serial" logcat -v threadtime > "$logcat_file" 2>&1 &
 logcat_pid=$!
-ANDROID_SERIAL="$serial" node scripts/run-gradle.mjs "$product" "$connected_task" --max-workers=2
+# Parallel cold builds can fail to fetch the KSP marker during configuration.
+# Retry only that failure, before any device tests run. Never retry a failed test.
+gradle_log="${RUNNER_TEMP:-/tmp}/$name-gradle.log"
+run_device_tests() {
+  ANDROID_SERIAL="$serial" node scripts/run-gradle.mjs "$product" "$connected_task" --max-workers=2
+}
+if run_device_tests 2>&1 | tee "$gradle_log"; then
+  exit 0
+else
+  status=$?
+  if ! grep -Fq "could not resolve plugin artifact 'com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:" "$gradle_log" ||
+     grep -q '^> Task ' "$gradle_log"; then
+    exit "$status"
+  fi
+  echo "KSP plugin lookup failed before Gradle ran any tasks. Retrying once in 20 seconds." >&2
+  sleep 20
+  run_device_tests
+fi

@@ -30,8 +30,8 @@ const copy = {
     lead:
       "The newer MoPlayer for Android TV, Google TV and Fire TV: a Jetpack Compose interface in warm amber glass, a fast indexed library and a player that keeps up when you zap — for your own Xtream or M3U source.",
     activate: "Activate with QR",
-    chip: (v: string) => `New in ${v}`,
-    chipBody: "Same size on every TV",
+    chip: "Since 2.7.9",
+    chipBody: "Item counts by group",
     strip: ["Android TV · Google TV · Fire TV", "Adaptive phone and tablet layouts", "Xtream · M3U · XMLTV", "English · العربية"],
     featuresEyebrow: "What makes it Pro",
     featuresTitle: "Faster to browse, calmer to watch.",
@@ -90,8 +90,8 @@ const copy = {
     lead:
       "الجيل الأحدث من MoPlayer لأجهزة Android TV و Google TV و Fire TV: واجهة Jetpack Compose بزجاج كهرماني دافئ، ومكتبة مفهرسة سريعة، ومشغّل يواكبك حين تتنقل بين القنوات، لمصدر Xtream أو M3U الخاص بك.",
     activate: "فعّل عبر QR",
-    chip: (v: string) => `جديد في ${v}`,
-    chipBody: "الحجم نفسه على كل تلفزيون",
+    chip: "منذ 2.7.9",
+    chipBody: "عدد العناصر في كل مجموعة",
     strip: ["Android TV · Google TV · Fire TV", "تخطيطات متكيفة للهاتف والجهاز اللوحي", "Xtream · M3U · XMLTV", "العربية · English"],
     featuresEyebrow: "ما الذي يجعله Pro",
     featuresTitle: "تصفّح أسرع، ومشاهدة أهدأ.",
@@ -191,7 +191,7 @@ export function MoPlayerProPage({
             <div className={cx(styles.floatChip, "end-[2%] top-[-4%] hidden sm:inline-flex")}>
               <span className={styles.statusDot} aria-hidden />
               <span>
-                <span className="block text-[11px] uppercase tracking-[0.12em] text-white/50">{t.chip(facts.version)}</span>
+                <span className="block text-[11px] uppercase tracking-[0.12em] text-white/50">{t.chip}</span>
                 {t.chipBody}
               </span>
             </div>
