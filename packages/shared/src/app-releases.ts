@@ -61,27 +61,27 @@ export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   },
   moplayer2: {
     productSlug: "moplayer2",
-    releaseId: "release-moplayer2-v2-7-9",
-    releaseSlug: "moplayer2-2.7.9",
-    versionName: "2.7.9",
-    versionCode: 79,
-    publishedAt: "2026-12-15T22:15:58Z",
+    releaseId: "release-moplayer2-v2-7-10",
+    releaseSlug: "moplayer2-2.7.10",
+    versionName: "2.7.10",
+    versionCode: 80,
+    publishedAt: "2026-12-16T08:51:43Z",
     minSdk: 23,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Pro 2.7.9 improves library startup recovery, shows item counts for live TV, movie and series groups, and adds a compact refresh indicator. Movie titles are cleaner, channels without logos show initials, and the home screen has updated themes and weather effects.",
+      "MoPlayer Pro 2.7.10 fixes a startup race that could leave Android TV and phone users on the Preparing your library screen when the network connected during launch. On lower-powered TVs, selection stays immediate while large previews wait for scrolling to settle. On TV, Down from the empty search bar now leads to recent searches before Clear. Install over the previous version to keep your library and settings.",
     updateNotes:
-      "MoPlayer Pro 2.7.9 improves library startup recovery, shows item counts for live TV, movie and series groups, and adds a compact refresh indicator. Movie titles are cleaner, channels without logos show initials, and the home screen has updated themes and weather effects.",
+      "MoPlayer Pro 2.7.10 fixes a startup race that could leave Android TV and phone users on the Preparing your library screen when the network connected during launch. On lower-powered TVs, selection stays immediate while large previews wait for scrolling to settle. On TV, Down from the empty search bar now leads to recent searches before Clear. Install over the previous version to keep your library and settings.",
     compatibilityNotes:
       "Recommended universal MoPlayer Pro APK for Android 6.0+ and Android TV devices with ARM 32-bit or 64-bit processors.",
     asset: {
-      id: "asset-moplayer2-v2-7-9-universal",
+      id: "asset-moplayer2-v2-7-10-universal",
       label: "MoPlayer Pro Universal Android TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.9/app-universal-release.apk",
-      fileSizeBytes: 56000387,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.10/app-universal-release.apk",
+      fileSizeBytes: 56001335,
       checksumSha256:
-        "38a68bff464be646d3047a729beb081ca33f6db7c852c8f8cc203ca04277b8f6",
+        "fc4325b1ebd79e39642bde1b1cd7d5358375104dadd71543c9a47b1f9d12c220",
     },
   },
 };

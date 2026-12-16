@@ -162,7 +162,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        registerNetworkCallback()
+        // Resolve the activity delegate on main before the first network event. A
+        // connectivity thread racing the first Compose frame can otherwise create
+        // a second ViewModel and clear the one still observed by the splash screen.
+        registerNetworkCallback(viewModel)
     }
 
     override fun onStop() {
@@ -188,12 +191,13 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Lets a QR activation waiting out a network back-off retry as soon as the network is back. */
-    private fun registerNetworkCallback() {
+    private fun registerNetworkCallback(model: MainViewModel) {
         if (networkCallback != null) return
         val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                viewModel.onNetworkAvailable()
+                // Only emit to the existing model's thread-safe SharedFlow here.
+                model.onNetworkAvailable()
             }
         }
         try {

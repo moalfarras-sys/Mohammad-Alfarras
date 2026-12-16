@@ -110,6 +110,7 @@ import com.moalfarras.moplayer.ui.components.GlassPanel
 import com.moalfarras.moplayer.ui.components.LocalFocusGlowFocused
 import com.moalfarras.moplayer.ui.components.LocalPreviewTrailer
 import com.moalfarras.moplayer.ui.components.LocalReduceMotion
+import com.moalfarras.moplayer.ui.components.LocalReduceControlMotion
 import com.moalfarras.moplayer.ui.components.LocalTrailerErrorReporter
 import com.moalfarras.moplayer.ui.components.MediaPoster
 import com.moalfarras.moplayer.ui.components.PreviewTrailerHost
@@ -315,7 +316,11 @@ fun PosterScreen(
 
     CompositionLocalProvider(LocalReduceMotion provides performancePolicy.reduceMotion) {
         Box(Modifier.fillMaxSize()) {
-            CinematicBackdrop(backdrop, showParticles = performancePolicy.enableParticles, imageSize = performancePolicy.backdropImageSize)
+            CinematicBackdrop(
+                backdrop, showParticles = performancePolicy.enableParticles,
+                imageSize = performancePolicy.backdropImageSize,
+                imageAlpha = if (tv.isTv) 0.62f else 1f,
+            )
             if (tv.isTv) {
                 val gridEmpty = items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading
                 Row(
@@ -337,7 +342,7 @@ fun PosterScreen(
                         counts = categoryCounts,
                     )
                     PosterGrid(items, restoreFocusItem, onFocus, onPlay, onFavorite, Modifier.fillMaxHeight().weight(0.52f), entryFocus = entryFocusPending)
-                    PreviewPane(focused ?: firstItem, Modifier.fillMaxHeight().weight(0.26f), live = false, previewEnabled = previewEnabled, performancePolicy = performancePolicy)
+                    PreviewPane(rememberPosterPreview(focused ?: firstItem, performancePolicy.reduceMotion), Modifier.fillMaxHeight().weight(0.26f), live = false, previewEnabled = previewEnabled, performancePolicy = performancePolicy)
                 }
             } else {
                 Row(
@@ -385,7 +390,11 @@ fun FavoritesScreen(
 
     CompositionLocalProvider(LocalReduceMotion provides performancePolicy.reduceMotion) {
         Box(Modifier.fillMaxSize()) {
-            CinematicBackdrop(backdrop, showParticles = performancePolicy.enableParticles, imageSize = performancePolicy.backdropImageSize)
+            CinematicBackdrop(
+                backdrop, showParticles = performancePolicy.enableParticles,
+                imageSize = performancePolicy.backdropImageSize,
+                imageAlpha = if (tv.isTv) 0.62f else 1f,
+            )
             if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
                 EmptyState(
                     title = strings.noFavoritesTitle,
@@ -421,7 +430,7 @@ fun FavoritesScreen(
                         entryFocus = entryFocusPending,
                         showFavoriteMark = false,
                     )
-                    PreviewPane(focused ?: firstItem, Modifier.fillMaxHeight().weight(0.26f), live = false, previewEnabled = previewEnabled, performancePolicy = performancePolicy)
+                    PreviewPane(rememberPosterPreview(focused ?: firstItem, performancePolicy.reduceMotion), Modifier.fillMaxHeight().weight(0.26f), live = false, previewEnabled = previewEnabled, performancePolicy = performancePolicy)
                 }
             } else {
                 Column(
@@ -434,6 +443,21 @@ fun FavoritesScreen(
             }
         }
     }
+}
+
+// Keep D-pad selection and clicks immediate. Only the large preview waits for
+// a pause, so fast repeats do not start a full poster decode for every row.
+@Composable
+private fun rememberPosterPreview(item: MediaItem?, calm: Boolean): MediaItem? {
+    if (!calm || item == null) return item
+    var visible by remember(item.serverId, item.type, item.categoryId) { mutableStateOf(item) }
+    LaunchedEffect(item.id) {
+        if (visible.id != item.id) {
+            delay(220L)
+            visible = item
+        }
+    }
+    return if (visible.id == item.id) item else visible
 }
 
 /**
@@ -725,6 +749,7 @@ private fun PosterGrid(
         )
         return
     }
+    val calmGrid = tv.isTv && LocalReduceMotion.current
     val gridState = rememberLazyGridState()
     val targetKey = restoreFocusItem?.let(::mediaKey)
     val restoreIndex = remember(items.itemCount, targetKey) {
@@ -753,7 +778,10 @@ private fun PosterGrid(
         val usable = maxWidth - horizontalPadding * 2
         val columns = ((usable + spacing) / (tv.posterWidth + spacing)).toInt().coerceAtLeast(2)
         val cellWidth: Dp = (usable - spacing * (columns - 1)) / columns
-        CompositionLocalProvider(LocalBringIntoViewSpec provides rememberTvBringIntoViewSpec()) {
+        CompositionLocalProvider(
+            LocalBringIntoViewSpec provides rememberTvBringIntoViewSpec(),
+            LocalReduceControlMotion provides (calmGrid || LocalReduceControlMotion.current),
+        ) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
                 horizontalArrangement = Arrangement.spacedBy(spacing),

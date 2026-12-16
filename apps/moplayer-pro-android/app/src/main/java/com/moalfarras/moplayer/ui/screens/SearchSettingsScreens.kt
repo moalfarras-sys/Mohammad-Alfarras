@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -91,6 +92,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -300,6 +302,15 @@ fun SearchScreen(
     val horizontalPadding = if (tv.isTv) max(tv.contentPadding, TV_SCREEN_HORIZONTAL) else tv.contentPadding
     val trimmedQuery = query.trim()
     val queryPending = trimmedQuery != committedQuery.trim()
+    // Down from either end of the search bar should reach the newest query in
+    // both layout directions. Never aim at an off-screen lazy item or bypass filters.
+    val newestQuery = remember { FocusRequester() }
+    val historyState = rememberLazyListState()
+    val historyNavigation = if (tv.isTv && trimmedQuery.isEmpty() && history.isNotEmpty() && searchType == null) {
+        Modifier.focusProperties {
+            if (historyState.firstVisibleItemIndex == 0) down = newestQuery
+        }
+    } else Modifier
     LaunchedEffect(trimmedQuery, searchType) {
         if (restoreFocusItem == null) resultsState.scrollToItem(0)
     }
@@ -384,7 +395,7 @@ fun SearchScreen(
                         keyboard?.hide()
                         focusManager.moveFocus(FocusDirection.Down)
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(historyNavigation),
                 )
                 if (query.isNotBlank()) {
                     FocusGlow(cornerRadius = 999.dp, onClick = {
@@ -397,7 +408,7 @@ fun SearchScreen(
                     }
                 }
                 if (voiceAvailable) {
-                    FocusGlow(cornerRadius = 999.dp, onClick = startVoiceSearch) {
+                    FocusGlow(modifier = historyNavigation, cornerRadius = 999.dp, onClick = startVoiceSearch) {
                         Box(
                             Modifier
                                 .size(48.dp)
@@ -426,6 +437,8 @@ fun SearchScreen(
                         onQuery(entry)
                         onCommitSearch(entry)
                     },
+                    historyState = historyState,
+                    newestQuery = newestQuery,
                     onClearHistory = {
                         if (tv.isTv) searchField.focus()
                         onClearHistory()
@@ -494,7 +507,13 @@ private fun SearchSectionHeader(row: SearchRow.Header, search: SearchStrings) {
 }
 
 @Composable
-private fun SearchHistoryPanel(history: List<String>, onQuery: (String) -> Unit, onClearHistory: () -> Unit) {
+private fun SearchHistoryPanel(
+    history: List<String>,
+    onQuery: (String) -> Unit,
+    historyState: LazyListState,
+    newestQuery: FocusRequester,
+    onClearHistory: () -> Unit,
+) {
     val tv = rememberTvScale()
     val visuals = LocalMoVisuals.current
     val search = LocalStrings.current.search
@@ -512,22 +531,20 @@ private fun SearchHistoryPanel(history: List<String>, onQuery: (String) -> Unit,
                     Icon(Icons.Rounded.History, null, tint = visuals.accent)
                     Text(search.recent, color = Color.White, style = MaterialTheme.typography.titleMedium)
                 }
-                FocusGlow(cornerRadius = 999.dp, onClick = onClearHistory) {
-                    Text(
-                        search.clear,
-                        color = visuals.accent,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
+                if (!tv.isTv) ClearSearchHistory(onClearHistory)
             }
             LazyRow(
+                state = historyState,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(4.dp),
                 modifier = Modifier.fillMaxWidth().focusGroup(),
             ) {
                 items(history, key = { it }) { entry ->
-                    FocusGlow(cornerRadius = 10.dp, onClick = { onQuery(entry) }) {
+                    FocusGlow(
+                        cornerRadius = 10.dp,
+                        focusRequester = if (entry == history.first()) newestQuery else null,
+                        onClick = { onQuery(entry) },
+                    ) {
                         GlassPanel(radius = 10.dp) {
                             Text(
                                 entry.isolate(),
@@ -541,7 +558,20 @@ private fun SearchHistoryPanel(history: List<String>, onQuery: (String) -> Unit,
                     }
                 }
             }
+            if (tv.isTv) ClearSearchHistory(onClearHistory)
         }
+    }
+}
+
+@Composable
+private fun ClearSearchHistory(onClearHistory: () -> Unit) {
+    FocusGlow(cornerRadius = 999.dp, onClick = onClearHistory) {
+        Text(
+            LocalStrings.current.search.clear,
+            color = LocalMoVisuals.current.accent,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
     }
 }
 

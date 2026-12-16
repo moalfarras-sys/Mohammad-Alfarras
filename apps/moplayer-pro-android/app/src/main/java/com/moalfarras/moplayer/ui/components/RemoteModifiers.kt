@@ -3,7 +3,6 @@ package com.moalfarras.moplayer.ui.components
 import android.os.SystemClock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -137,9 +136,9 @@ fun FocusGlow(
         pressed -> PRESSED_SCALE
         else -> 1f
     }
-    val scale by animateFloatAsState(
+    val animatedScale = if (reduceMotion) null else animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.88f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
         label = "focus-scale",
     )
 
@@ -175,11 +174,12 @@ fun FocusGlow(
             .let { m -> if (focusRequester != null) m.focusRequester(focusRequester) else m }
             .focusProperties { canFocus = focusable }
             .graphicsLayer {
+                val scale = animatedScale?.value ?: targetScale
                 scaleX = scale
                 scaleY = scale
             }
             .shadow(
-                elevation = if (focused) glowElevation else 0.dp,
+                elevation = if (focused && !reduceMotion) glowElevation else 0.dp,
                 shape = shape,
                 clip = false,
                 ambientColor = if (focused) visuals.accent.copy(alpha = 0.55f) else Color.Transparent,
