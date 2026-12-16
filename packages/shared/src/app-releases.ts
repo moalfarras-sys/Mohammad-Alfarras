@@ -61,27 +61,27 @@ export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   },
   moplayer2: {
     productSlug: "moplayer2",
-    releaseId: "release-moplayer2-v2-7-13",
-    releaseSlug: "moplayer2-2.7.13",
-    versionName: "2.7.13",
-    versionCode: 83,
-    publishedAt: "2026-12-16T20:23:31Z",
+    releaseId: "release-moplayer2-v2-7-14",
+    releaseSlug: "moplayer2-2.7.14",
+    versionName: "2.7.14",
+    versionCode: 84,
+    publishedAt: "2026-12-16T22:49:14Z",
     minSdk: 23,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Pro 2.7.13 adds TS and HLS switching on compatible live channels, better buffering and smart recovery. TV grids follow the same column during vertical remote navigation.",
+      "MoPlayer Pro 2.7.14 adds TS and HLS switching on compatible live channels, better buffering and smart recovery. Repeated vertical remote presses now follow the selected column even when moving beyond the visible rows.",
     updateNotes:
-      "MoPlayer Pro 2.7.13 adds TS and HLS switching on compatible live channels, better buffering and smart recovery. TV grids follow the same column during vertical remote navigation.",
+      "MoPlayer Pro 2.7.14 adds TS and HLS switching on compatible live channels, better buffering and smart recovery. Repeated vertical remote presses now follow the selected column even when moving beyond the visible rows.",
     compatibilityNotes:
       "Recommended universal MoPlayer Pro APK for Android 6.0+ and Android TV devices with ARM 32-bit or 64-bit processors.",
     asset: {
-      id: "asset-moplayer2-v2-7-13-universal",
+      id: "asset-moplayer2-v2-7-14-universal",
       label: "MoPlayer Pro Universal Android TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.13/app-universal-release.apk",
-      fileSizeBytes: 56013021,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.14/app-universal-release.apk",
+      fileSizeBytes: 56012021,
       checksumSha256:
-        "cd68d1acf574df152358d27d7e8807a3d9cafbe8c5e0678a9b73853b01efc559",
+        "ff47b65e8cd0a2a4161237e1fd9170b5a9700e372f5866e20b0ae8bf2d7d770f",
     },
   },
 };

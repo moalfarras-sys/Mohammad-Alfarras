@@ -31,7 +31,7 @@ class HomeBrowseInstrumentedTest {
     @get:Rule val compose = createComposeRule()
     @Test fun rtlPosterGridKeepsTheColumnOnVerticalMoves() {
         if (!Adaptive.isTv(InstrumentationRegistry.getInstrumentation().targetContext)) return
-        val list = (0 until 36).map {
+        val list = (0 until 64).map {
             MediaItem(it.toString(), 1, ContentType.MOVIE, "grid", title = "Poster $it", streamUrl = "")
         }
         val catalog = flowOf(PagingData.from(list))
@@ -51,6 +51,13 @@ class HomeBrowseInstrumentedTest {
             compose.onNodeWithText("Poster $i").assertIsFocused()
             if (i == 21) descending = true
         }
+        // Repeat without waiting for Compose to settle between remote presses.
+        compose.onNode(isFocused()).performKeyInput { repeat(12) { pressKey(Key.DirectionDown) } }
+        compose.onNodeWithText("Poster 49").assertIsFocused()
+        compose.onNode(isFocused()).performKeyInput { repeat(13) { pressKey(Key.DirectionUp) } }
+        compose.onNodeWithText("Poster 1").assertIsFocused()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.onNodeWithText("Poster 2").assertIsFocused()
     }
 
     @Test fun homeWithoutShelvesCanOpenLiveWithRemote() {

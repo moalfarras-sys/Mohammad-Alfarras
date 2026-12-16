@@ -55,6 +55,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,6 +73,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -133,7 +139,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 
 /** Focus must rest this long on a title before the full-screen backdrop follows it. */
@@ -761,8 +769,9 @@ internal fun PosterGrid(
     }
     val calmGrid = tv.isTv && LocalReduceMotion.current
     val gridState = rememberLazyGridState()
-    // Hold only attached cells. Focus properties are evaluated on each key event, so
-    // a rapid vertical repeat can target its logical column during a scroll animation.
+    val gridScope = rememberCoroutineScope()
+    // Hold only attached cells. A spatial search during a scroll may pick another
+    // column, especially when an RTL row has only just entered the viewport.
     val mounted = remember(items) { mutableMapOf<Int, FocusRequester>() }
     val targetKey = restoreFocusItem?.let(::mediaKey)
     val restoreIndex = remember(items.itemCount, targetKey) {
@@ -830,11 +839,24 @@ internal fun PosterGrid(
                         }
                         MediaPoster(
                             item = item,
-                            modifier = if (!tv.isTv) Modifier else Modifier.focusProperties {
-                                // LazyGrid owns offscreen composition and paging. The group
-                                // still blocks vertical exits at the first and last rows.
-                                up = mounted[index - columns] ?: FocusRequester.Default
-                                down = mounted[index + columns] ?: FocusRequester.Default
+                            modifier = if (!tv.isTv) Modifier else Modifier.onPreviewKeyEvent { event ->
+                                val next = when (event.key) {
+                                    Key.DirectionUp -> index - columns
+                                    Key.DirectionDown -> index + columns
+                                    else -> return@onPreviewKeyEvent false
+                                }
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                if (next in 0 until items.itemCount) {
+                                    // Place the next row before requesting focus. Starting inline
+                                    // keeps successive key presses on the newly selected card.
+                                    gridScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                        gridState.scrollToPivotIfNeeded(next)
+                                        if (index < items.itemCount && mounted[index] === focusRequester && items.peek(index) == item) {
+                                            mounted[next]?.requestFocus()
+                                        }
+                                    }
+                                }
+                                true
                             },
                             onFocus = onFocus,
                             onClick = onPlay,
