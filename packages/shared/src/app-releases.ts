@@ -61,27 +61,27 @@ export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   },
   moplayer2: {
     productSlug: "moplayer2",
-    releaseId: "release-moplayer2-v2-7-10",
-    releaseSlug: "moplayer2-2.7.10",
-    versionName: "2.7.10",
-    versionCode: 80,
-    publishedAt: "2026-12-16T08:51:43Z",
+    releaseId: "release-moplayer2-v2-7-11",
+    releaseSlug: "moplayer2-2.7.11",
+    versionName: "2.7.11",
+    versionCode: 81,
+    publishedAt: "2026-12-16T13:03:21Z",
     minSdk: 23,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Pro 2.7.10 fixes a startup race that could leave Android TV and phone users on the Preparing your library screen when the network connected during launch. On lower-powered TVs, selection stays immediate while large previews wait for scrolling to settle. On TV, Down from the empty search bar now leads to recent searches before Clear. Install over the previous version to keep your library and settings.",
+      "MoPlayer Pro 2.7.11 streamlines Home and keeps Favorites in its own tab. History now waits for playback. TV grids use fewer layers on lower-power devices. Small growing sections refresh sooner, large libraries sync in smaller batches, search can find programmes on air and suggest recent spellings, and the player remembers a working alternate live format. Direct installs can prepare verified updates on unmetered connections. Installation remains manual.",
     updateNotes:
-      "MoPlayer Pro 2.7.10 fixes a startup race that could leave Android TV and phone users on the Preparing your library screen when the network connected during launch. On lower-powered TVs, selection stays immediate while large previews wait for scrolling to settle. On TV, Down from the empty search bar now leads to recent searches before Clear. Install over the previous version to keep your library and settings.",
+      "MoPlayer Pro 2.7.11 streamlines Home and keeps Favorites in its own tab. History now waits for playback. TV grids use fewer layers on lower-power devices. Small growing sections refresh sooner, large libraries sync in smaller batches, search can find programmes on air and suggest recent spellings, and the player remembers a working alternate live format. Direct installs can prepare verified updates on unmetered connections. Installation remains manual.",
     compatibilityNotes:
       "Recommended universal MoPlayer Pro APK for Android 6.0+ and Android TV devices with ARM 32-bit or 64-bit processors.",
     asset: {
-      id: "asset-moplayer2-v2-7-10-universal",
+      id: "asset-moplayer2-v2-7-11-universal",
       label: "MoPlayer Pro Universal Android TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.10/app-universal-release.apk",
-      fileSizeBytes: 56001335,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.11/app-universal-release.apk",
+      fileSizeBytes: 56007424,
       checksumSha256:
-        "fc4325b1ebd79e39642bde1b1cd7d5358375104dadd71543c9a47b1f9d12c220",
+        "52f943c576fd90eea9e0c8c9c2a8d0cce967f07a66d66bc8870db13b597872d1",
     },
   },
 };

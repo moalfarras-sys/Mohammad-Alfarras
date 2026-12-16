@@ -100,10 +100,6 @@ private const val BULK_FETCH_BACKOFF_MS = 1_500L
 private const val VOD_DETAIL_STALE_MS = 7L * 24L * 60L * 60L * 1000L
 private const val SERIES_DETAIL_STALE_MS = 15L * 60L * 1000L
 private const val HOUR_MS = 60L * 60L * 1000L
-/** Background syncs skip sections refreshed within this window. */
-private const val BACKGROUND_SECTION_STALE_MS = 3L * HOUR_MS
-/** While someone is watching, background syncs only continue for data older than this. */
-private const val PLAYBACK_OVERRIDE_STALE_MS = 24L * HOUR_MS
 private const val FULL_EPG_STALE_MS = 6L * HOUR_MS
 private const val EPG_WINDOW_PAST_MS = 2L * HOUR_MS
 private const val EPG_WINDOW_FUTURE_MS = 36L * HOUR_MS
@@ -334,6 +330,11 @@ class IptvRepository(
     ).flow.map { pagingData ->
         pagingData.map { entity -> entity.toDomain() }
     }
+
+    suspend fun onAir(serverId: Long, query: String): List<MediaItem> =
+        database.epgDao().onAir(serverId, query.trim(), System.currentTimeMillis()).map {
+            it.channel.toDomain().copy(onAirTitle = it.programTitle)
+        }
 
     fun search(serverId: Long, query: String, type: ContentType? = null): Flow<PagingData<MediaItem>> = Pager(
         config = largeLibraryPagingConfig(LIBRARY_SEARCH_PAGE_SIZE, maxPages = 8),
@@ -852,6 +853,7 @@ class IptvRepository(
             if (sources.isEmpty()) return 0
             val now = System.currentTimeMillis()
             if (!force) {
+                if (PlaybackActivity.isLikelyActive()) return 0
                 val state = withContext(Dispatchers.IO) { database.syncStateDao().get(current.id) }
                 val meta = SyncMeta.decode(state?.rawJson)
                 if (!sectionNeedsSync(state?.epgSyncedAt ?: 0L, meta.epgFailure, now, FULL_EPG_STALE_MS, respectBackoff = true)) return 0
@@ -1037,9 +1039,9 @@ class IptvRepository(
 
     /**
      * Whether a background library refresh is due: a section (or the playlist) is older than
-     * [staleAfterMs] and not waiting out a recent failure. Empty libraries always need one.
+     * its adaptive refresh window and not waiting out a recent failure. Empty libraries always need one.
      */
-    suspend fun needsLibraryRefresh(server: ServerProfile, staleAfterMs: Long): Boolean = withContext(Dispatchers.IO) {
+    suspend fun needsLibraryRefresh(server: ServerProfile): Boolean = withContext(Dispatchers.IO) {
         if (server.id <= 0) return@withContext true
         repairLegacyCatchup()
         if (database.mediaDao().countForServer(server.id) <= 0) return@withContext true
@@ -1048,10 +1050,10 @@ class IptvRepository(
         val now = System.currentTimeMillis()
         if (server.kind == LoginKind.M3U) {
             if (isLocalPlaylist(server)) return@withContext false
-            return@withContext sectionNeedsSync(state.lastSyncAt, meta.failures[PLAYLIST_SECTION], now, staleAfterMs, respectBackoff = true)
+            return@withContext sectionNeedsSync(state.lastSyncAt, meta.failures[PLAYLIST_SECTION], now, meta.refreshWindowMs(PLAYLIST_SECTION), respectBackoff = true)
         }
         XTREAM_SECTIONS.any { section ->
-            sectionNeedsSync(state.syncedAt(section.type), meta.failures[section.type.name], now, staleAfterMs, respectBackoff = true)
+            sectionNeedsSync(state.syncedAt(section.type), meta.failures[section.type.name], now, meta.refreshWindowMs(section.type.name), respectBackoff = true)
         }
     }
 
@@ -1463,9 +1465,9 @@ class IptvRepository(
             if (mode == SyncMode.BACKGROUND) {
                 val now = System.currentTimeMillis()
                 val syncedAt = state?.syncedAt(section.type) ?: 0L
-                if (!sectionNeedsSync(syncedAt, meta.failures[section.type.name], now, BACKGROUND_SECTION_STALE_MS, respectBackoff = true)) continue
-                // The viewer started watching: leave the rest for a later run unless it is very old.
-                if (executed > 0 && PlaybackActivity.isLikelyActive() && !isStale(syncedAt, now, PLAYBACK_OVERRIDE_STALE_MS)) break
+                if (!sectionNeedsSync(syncedAt, meta.failures[section.type.name], now, meta.refreshWindowMs(section.type.name), respectBackoff = true)) continue
+                // Let an active write finish, then leave unstarted sections due for the next pass.
+                if (PlaybackActivity.isLikelyActive()) break
             }
             executed++
             try {
@@ -1564,7 +1566,7 @@ class IptvRepository(
                                 LoadProgress(
                                     strings.withCount(section.loadingLabel(strings), writer.accepted),
                                     section.percentFor(counted.count, total),
-                                    100,
+                                    if (total > 0L) 100 else 0,
                                 ),
                             )
                         }
@@ -1710,10 +1712,10 @@ class IptvRepository(
                 state?.lastSyncAt ?: 0L,
                 meta.failures[PLAYLIST_SECTION],
                 System.currentTimeMillis(),
-                BACKGROUND_SECTION_STALE_MS,
+                meta.refreshWindowMs(PLAYLIST_SECTION),
                 respectBackoff = true,
             )
-            if (!due) return SyncOutcome(partial = false)
+            if (!due || PlaybackActivity.isLikelyActive()) return SyncOutcome(partial = false)
         }
         var failure: SyncException? = null
         httpUrlCandidates(server.playlistUrl).forEachIndexed { index, url ->
@@ -1817,7 +1819,7 @@ class IptvRepository(
     ) {
         val strings = I18n.strings.sync
         progress(LoadProgress(strings.readingPlaylist, 30, 100))
-        val session = parser.newSession(server.id, manifestUrl, server.name)
+        val session = parser.newSession(server.id, manifestUrl, server.name, deduplicate = false)
         val writer = CatalogWriter(database, server.id)
         var playable = 0
         var reported = 0
@@ -1838,8 +1840,9 @@ class IptvRepository(
             if (writer.accepted - reported >= CATALOG_WRITE_BATCH_SIZE) {
                 reported = writer.accepted
                 currentCoroutineContext().ensureActive()
-                val percent = 30 + ((readFraction() ?: 0f).coerceIn(0f, 1f) * 60).toInt()
-                progress(LoadProgress(strings.withCount(strings.readingPlaylist, writer.accepted), percent, 100))
+                val fraction = readFraction()
+                val percent = 30 + ((fraction ?: 0f).coerceIn(0f, 1f) * 60).toInt()
+                progress(LoadProgress(strings.withCount(strings.readingPlaylist, writer.accepted), percent, if (fraction == null) 0 else 100))
             }
         }
         if (playable == 0) {

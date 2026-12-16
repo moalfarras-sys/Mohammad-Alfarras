@@ -38,4 +38,10 @@ class TvScaleTest {
         val reserve = mobileDockReserve(factor = 1.12f, lowHeightLandscape = true, compact = true).value
         assertTrue("reserve $reserve should cover the ~80dp dock", reserve in 80f..100f)
     }
+
+    @Test fun phonePosterSizingRespectsShortLandscapeScreens() {
+        assert(mobilePosterWidth(930, 320) in 72f..79f)
+        assert(mobilePosterWidth(880, 400) in 80f..95f)
+        assert(mobilePosterWidth(1200, 800) in 98f..112f)
+    }
 }

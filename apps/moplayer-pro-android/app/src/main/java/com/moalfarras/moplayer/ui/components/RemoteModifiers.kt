@@ -151,7 +151,7 @@ fun FocusGlow(
         onClick != null || onLongClick != null -> Modifier
             // Surface clips its content inside the passed modifier, so the ripple needs its own
             // clip; it sits after the shadow so the glow itself is never clipped.
-            .clip(shape)
+            .then(if (touchMode) Modifier.clip(shape) else Modifier)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = if (touchMode) ripple(color = visuals.accent) else null,
@@ -173,11 +173,13 @@ fun FocusGlow(
             .zIndex(if (focused) 1f else 0f)
             .let { m -> if (focusRequester != null) m.focusRequester(focusRequester) else m }
             .focusProperties { canFocus = focusable }
-            .graphicsLayer {
-                val scale = animatedScale?.value ?: targetScale
-                scaleX = scale
-                scaleY = scale
-            }
+            .then(
+                if (reduceMotion && targetScale == 1f) Modifier else Modifier.graphicsLayer {
+                    val scale = animatedScale?.value ?: targetScale
+                    scaleX = scale
+                    scaleY = scale
+                },
+            )
             .shadow(
                 elevation = if (focused && !reduceMotion) glowElevation else 0.dp,
                 shape = shape,

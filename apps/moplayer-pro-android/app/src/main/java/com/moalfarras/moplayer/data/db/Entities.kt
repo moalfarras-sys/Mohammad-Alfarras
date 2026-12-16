@@ -114,6 +114,8 @@ data class MediaEntity(
     val updatedAt: Long,
     /** [addedAt], or [lastModifiedAt] when the provider sends no added date (Xtream series). Indexed for "Latest". */
     val sortAddedAt: Long,
+    // Last stream import that supplied this row. User progress must never change this marker.
+    @ColumnInfo(defaultValue = "0") val catalogPass: Long = 0,
 )
 
 data class MediaListRow(

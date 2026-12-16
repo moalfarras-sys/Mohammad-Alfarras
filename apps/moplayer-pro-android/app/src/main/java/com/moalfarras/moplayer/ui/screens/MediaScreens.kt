@@ -316,11 +316,7 @@ fun PosterScreen(
 
     CompositionLocalProvider(LocalReduceMotion provides performancePolicy.reduceMotion) {
         Box(Modifier.fillMaxSize()) {
-            CinematicBackdrop(
-                backdrop, showParticles = performancePolicy.enableParticles,
-                imageSize = performancePolicy.backdropImageSize,
-                imageAlpha = if (tv.isTv) 0.62f else 1f,
-            )
+            CatalogBackdrop(backdrop, tv.isTv, performancePolicy)
             if (tv.isTv) {
                 val gridEmpty = items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading
                 Row(
@@ -390,11 +386,7 @@ fun FavoritesScreen(
 
     CompositionLocalProvider(LocalReduceMotion provides performancePolicy.reduceMotion) {
         Box(Modifier.fillMaxSize()) {
-            CinematicBackdrop(
-                backdrop, showParticles = performancePolicy.enableParticles,
-                imageSize = performancePolicy.backdropImageSize,
-                imageAlpha = if (tv.isTv) 0.62f else 1f,
-            )
+            CatalogBackdrop(backdrop, tv.isTv, performancePolicy)
             if (items.itemCount == 0 && items.loadState.refresh is LoadState.NotLoading) {
                 EmptyState(
                     title = strings.noFavoritesTitle,
@@ -442,6 +434,23 @@ fun FavoritesScreen(
                 }
             }
         }
+    }
+}
+
+/** Avoid compositing several full-screen photos and scrims behind every grid frame. */
+@Composable
+private fun CatalogBackdrop(url: String?, isTv: Boolean, policy: PerformancePolicy) {
+    if (isTv && policy.reduceMotion) {
+        val theme = LocalMoVisuals.current
+        val wash = remember(theme.background, theme.surfaceHigh) {
+            Brush.linearGradient(listOf(theme.surfaceHigh, theme.background, theme.surfaceHigh))
+        }
+        Box(Modifier.fillMaxSize().background(wash))
+    } else {
+        CinematicBackdrop(
+            url, showParticles = policy.enableParticles, imageSize = policy.backdropImageSize,
+            imageAlpha = if (isTv) 0.62f else 1f,
+        )
     }
 }
 

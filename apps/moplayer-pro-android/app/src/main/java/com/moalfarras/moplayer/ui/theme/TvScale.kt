@@ -107,7 +107,8 @@ fun rememberTvScale(): TvScale {
         } else {
             val compact = shortest < 600
             val lowHeightLandscape = isLandscape && shortest < 430
-            val factor = (longest / 640f).coerceIn(0.78f, 1.12f)
+            // Very wide phones still have little vertical room. Use both dimensions.
+            val factor = minOf(longest / 640f, shortest / 380f).coerceIn(0.82f, 1.10f)
             TvScale(
                 factor = factor,
                 contentPadding = when {
@@ -126,11 +127,7 @@ fun rememberTvScale(): TvScale {
                     compact -> 22.dp
                     else -> 26.dp
                 },
-                posterWidth = when {
-                    lowHeightLandscape -> 72.dp
-                    compact -> 92.dp
-                    else -> 108.dp
-                },
+                posterWidth = mobilePosterWidth(w, h).dp,
                 panelPadding = when {
                     lowHeightLandscape -> 12.dp
                     compact -> 14.dp
@@ -165,3 +162,12 @@ internal fun mobileDockReserve(factor: Float, lowHeightLandscape: Boolean, compa
 /** Dock metrics shared by [mobileDockReserve] and the dock itself. */
 internal const val DOCK_BUTTON_HEIGHT = 46f
 internal const val DOCK_ROW_VERTICAL_PADDING = 8f
+
+
+internal fun mobilePosterWidth(width: Int, height: Int): Float {
+    val short = minOf(width, height)
+    val available = (width - if (short < 430) 20 else 32).coerceAtLeast(1)
+    val target = (short * 0.215f).coerceIn(72f, 108f)
+    val count = (available / (target + 10f)).toInt().coerceAtLeast(3)
+    return ((available + 10f) / count - 10f).coerceIn(72f, minOf(112f, target + 6f))
+}

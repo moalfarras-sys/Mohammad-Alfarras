@@ -238,7 +238,8 @@ fun SearchScreen(
     onCommitSearch: (String) -> Unit = {},
     committedQuery: String,
     searchType: ContentType?,
-    onSearchType: (ContentType?) -> Unit,
+    guideSearch: Boolean,
+    onSearchType: (ContentType?, Boolean) -> Unit,
 ) {
     val tv = rememberTvScale()
     val visuals = LocalMoVisuals.current
@@ -311,7 +312,7 @@ fun SearchScreen(
             if (historyState.firstVisibleItemIndex == 0) down = newestQuery
         }
     } else Modifier
-    LaunchedEffect(trimmedQuery, searchType) {
+    LaunchedEffect(trimmedQuery, searchType, guideSearch) {
         if (restoreFocusItem == null) resultsState.scrollToItem(0)
     }
 
@@ -423,10 +424,16 @@ fun SearchScreen(
 
             if (SearchText.isSearchable(trimmedQuery) || searchType != null) {
                 ChoiceChips(
-                    items = listOf(null to strings.home.allCategories, ContentType.LIVE to search.sectionLive,
-                        ContentType.MOVIE to search.sectionMovies, ContentType.SERIES to search.sectionSeries),
-                    selected = searchType,
-                    onSelect = onSearchType,
+                    items = listOf(
+                        (null to false) to strings.home.allCategories,
+                        (ContentType.LIVE to false) to search.sectionLive,
+                        (ContentType.MOVIE to false) to search.sectionMovies,
+                        (ContentType.SERIES to false) to search.sectionSeries,
+                        (ContentType.LIVE to true) to search.onAir,
+                    ),
+                    selected = searchType to guideSearch,
+                    onSelect = { (type, guide) -> onSearchType(type, guide) },
+                    containEnds = tv.isTv,
                 )
             }
             when {
@@ -452,8 +459,21 @@ fun SearchScreen(
                     FocusGlow(cornerRadius = 10.dp, onClick = results::retry) {
                         Text(strings.retry, modifier = Modifier.padding(12.dp), color = visuals.accent)
                     }
-                results.itemCount == 0 && results.loadState.refresh is LoadState.NotLoading ->
-                    SearchMessagePanel(Icons.Rounded.SearchOff, search.noResults(trimmedQuery), null, highlighted = false)
+                results.itemCount == 0 && results.loadState.refresh is LoadState.NotLoading -> {
+                    val suggestion = remember(trimmedQuery, history) { closestRecentQuery(trimmedQuery, history) }
+                    if (suggestion != null && !guideSearch) {
+                        FocusGlow(cornerRadius = 12.dp, onClick = {
+                            if (tv.isTv) searchField.focus()
+                            onQuery(suggestion)
+                            onCommitSearch(suggestion)
+                        }) {
+                            Text(search.didYouMean(suggestion), modifier = Modifier.padding(14.dp), color = visuals.accent)
+                        }
+                    } else {
+                        SearchMessagePanel(Icons.Rounded.SearchOff,
+                            if (guideSearch) search.noOnAir else search.noResults(trimmedQuery), null, highlighted = false)
+                    }
+                }
             }
 
             LazyColumn(
@@ -1323,16 +1343,20 @@ private fun SettingsHeader() {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> ChoiceChips(items: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+private fun <T> ChoiceChips(items: List<Pair<T, String>>, selected: T, containEnds: Boolean = false, onSelect: (T) -> Unit) {
     val visuals = LocalMoVisuals.current
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().focusGroup(),
     ) {
-        items.forEach { (value, label) ->
+        items.forEachIndexed { index, (value, label) ->
             val isSelected = selected == value
-            FocusGlow(modifier = Modifier.semantics { this.selected = isSelected }, cornerRadius = 10.dp, onClick = { onSelect(value) }) {
+            val filterFocus = if (containEnds) Modifier.focusProperties {
+                if (index == 0) start = FocusRequester.Cancel
+                if (index == items.lastIndex) end = FocusRequester.Cancel
+            } else Modifier
+            FocusGlow(modifier = filterFocus.semantics { this.selected = isSelected }, cornerRadius = 10.dp, onClick = { onSelect(value) }) {
                 GlassPanel(radius = 10.dp, highlighted = isSelected) {
                     Text(
                         label,
@@ -2191,7 +2215,7 @@ private fun SectionHeader(title: String) {
 }
 
 @Composable
-private fun SettingSwitch(title: String, value: Boolean, icon: ImageVector? = null, onValue: (Boolean) -> Unit) {
+internal fun SettingSwitch(title: String, value: Boolean, icon: ImageVector? = null, onValue: (Boolean) -> Unit) {
     val tv = rememberTvScale()
     val visuals = LocalMoVisuals.current
     val accent = visuals.accent

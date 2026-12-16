@@ -140,4 +140,56 @@ class CatalogPersistenceInstrumentedTest {
         createdAt = 1, lastSyncAt = 0, host = "127.0.0.1", accountStatus = "", expiryDate = 0,
         activeConnections = 0, maxConnections = 0, allowedOutputFormats = "", timezone = "",
         serverMessage = "", lastSyncSource = "", epgUrl = "", sourceKey = "local-qa")
+
+    @Test fun duplicateAcrossBatchesAndMissingDatesAreStableOnReimport() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, MoPlayerDatabase::class.java).build()
+        try {
+            val serverId = db.serverDao().upsert(server())
+            fun movie(id: String) = MediaItem(id, serverId, ContentType.MOVIE, "films",
+                title = "Movie $id", streamUrl = "http://127.0.0.1/$id.mp4")
+            suspend fun load(vararg ids: String): Int {
+                val writer = CatalogWriter(db, serverId, batchSize = 1)
+                ids.forEach { writer.add(movie(it)) }
+                writer.add(movie(ids.first()).copy(title = "Duplicate"))
+                writer.finish(listOf(ContentType.MOVIE), null)
+                return writer.accepted
+            }
+            assertEquals(2, load("old", "gone"))
+            assertEquals(2, load("new", "old"))
+            val dao = db.mediaDao()
+            val discovery = requireNotNull(dao.get(serverId, "new", ContentType.MOVIE))
+            assertTrue(discovery.sortAddedAt > 0)
+            assertEquals(0L, discovery.addedAt)
+            assertEquals("Movie new", discovery.title)
+            assertNull(dao.get(serverId, "gone", ContentType.MOVIE))
+            assertTrue(dao.searchRowsOnce(serverId, "gone").isEmpty())
+            load("new", "old")
+            assertEquals(discovery.sortAddedAt, dao.get(serverId, "new", ContentType.MOVIE)?.sortAddedAt)
+            val latest = dao.latestForServer(serverId, listOf(ContentType.MOVIE))
+                .load(PagingSource.LoadParams.Refresh(null, 5, false))
+            assertEquals("new", (latest as PagingSource.LoadResult.Page).data.first().id)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun onAirSearchMatchesOnlyLocalCurrentProgrammesInTheChosenSource() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, MoPlayerDatabase::class.java).build()
+        try {
+            val serverId = db.serverDao().upsert(server())
+            CatalogWriter(db, serverId).apply {
+                add(MediaItem("live", serverId, ContentType.LIVE, "qa", title = "News",
+                    streamUrl = "http://127.0.0.1/live", tvgId = "guide"))
+                finish(listOf(ContentType.LIVE), null)
+            }
+            db.epgDao().insertAll(listOf(com.moalfarras.moplayer.data.db.EpgProgramEntity(
+                serverId, "guide", "نشرة الأخبار", "", 100, 200, "", "", 100,
+            )))
+            assertEquals("live", db.epgDao().onAir(serverId, "نشرة", 100).single().channel.id)
+            assertTrue(db.epgDao().onAir(serverId, "نشرة", 200).isEmpty())
+            assertTrue(db.epgDao().onAir(serverId + 1, "نشرة", 150).isEmpty())
+        } finally {
+            db.close()
+        }
+    }
 }

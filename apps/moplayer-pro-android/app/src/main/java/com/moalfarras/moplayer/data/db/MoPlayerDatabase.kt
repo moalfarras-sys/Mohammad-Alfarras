@@ -31,6 +31,12 @@ class MoConverters {
     @TypeConverter fun stringToContentType(value: String): ContentType = ContentType.valueOf(value)
 }
 
+internal val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE media ADD COLUMN catalogPass INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 data class MediaStateSnapshot(
     val id: String,
     val type: ContentType,
@@ -38,6 +44,8 @@ data class MediaStateSnapshot(
     val watchPositionMs: Long,
     val watchDurationMs: Long,
     val lastPlayedAt: Long,
+    val catalogPass: Long = 0,
+    val sortAddedAt: Long = 0,
 )
 
 private fun userStateKey(type: ContentType, id: String) = "${type.name}:$id"
@@ -459,7 +467,7 @@ interface MediaDao {
     // defaults need nothing restored, and skipping them keeps a 100k-row snapshot out of the heap.
     @Query(
         """
-        SELECT id, type, isFavorite, watchPositionMs, watchDurationMs, lastPlayedAt FROM media
+        SELECT id, type, isFavorite, watchPositionMs, watchDurationMs, lastPlayedAt, catalogPass, sortAddedAt FROM media
         WHERE serverId = :serverId
             AND (isFavorite = 1 OR watchPositionMs > 0 OR watchDurationMs > 0 OR lastPlayedAt > 0)
         """
@@ -468,7 +476,7 @@ interface MediaDao {
 
     @Query(
         """
-        SELECT id, type, isFavorite, watchPositionMs, watchDurationMs, lastPlayedAt FROM media
+        SELECT id, type, isFavorite, watchPositionMs, watchDurationMs, lastPlayedAt, catalogPass, sortAddedAt FROM media
         WHERE serverId = :serverId AND type IN (:types)
             AND (isFavorite = 1 OR watchPositionMs > 0 OR watchDurationMs > 0 OR lastPlayedAt > 0)
         """
@@ -541,15 +549,17 @@ interface MediaDao {
     @Query("SELECT COUNT(*) FROM media WHERE serverId = :serverId")
     suspend fun countForServer(serverId: Long): Int
 
-    /** User state of the given rows, only for rows that have any (keep [ids] under ~500 per call). */
+    /** Only the current batch is held in memory. Existing import markers also identify duplicates. */
     @Query(
         """
-        SELECT id, type, isFavorite, watchPositionMs, watchDurationMs, lastPlayedAt FROM media
+        SELECT id, type, isFavorite, watchPositionMs, watchDurationMs, lastPlayedAt, catalogPass, sortAddedAt FROM media
         WHERE serverId = :serverId AND type = :type AND id IN (:ids)
-            AND (isFavorite = 1 OR watchPositionMs > 0 OR watchDurationMs > 0 OR lastPlayedAt > 0)
         """
     )
     suspend fun userStateForIds(serverId: Long, type: ContentType, ids: List<String>): List<MediaStateSnapshot>
+
+    @Query("DELETE FROM media WHERE serverId = :serverId AND type = :type AND catalogPass != :pass")
+    suspend fun deleteUnseen(serverId: Long, type: ContentType, pass: Long)
 
     @Query("SELECT id FROM media WHERE serverId = :serverId AND type = :type")
     suspend fun idsForServerType(serverId: Long, type: ContentType): List<String>
@@ -592,7 +602,7 @@ interface MediaDao {
 
     @Query(
         """
-        SELECT id, type, isFavorite, watchPositionMs, watchDurationMs, lastPlayedAt FROM media
+        SELECT id, type, isFavorite, watchPositionMs, watchDurationMs, lastPlayedAt, catalogPass, sortAddedAt FROM media
         WHERE serverId = :serverId AND seriesId = :seriesId AND type = 'EPISODE'
         """
     )
@@ -618,6 +628,13 @@ interface MediaSearchDao {
     // conflict deletes the old row without firing the index sync triggers.
     @Upsert
     suspend fun insertAll(items: List<MediaSearchEntity>)
+
+    @Query("""
+        DELETE FROM media_search WHERE serverId = :serverId AND type = :type AND id IN (
+            SELECT id FROM media WHERE serverId = :serverId AND type = :type AND catalogPass != :pass
+        )
+    """)
+    suspend fun deleteUnseen(serverId: Long, type: ContentType, pass: Long)
 
     @Query("DELETE FROM media_search WHERE serverId = :serverId")
     suspend fun deleteForServer(serverId: Long)
@@ -704,8 +721,28 @@ interface SeasonDao {
     suspend fun cachedAt(serverId: Long, seriesId: String): Long?
 }
 
+data class OnAirMatch(
+    @androidx.room.Embedded val channel: MediaEntity,
+    val programTitle: String,
+)
+
 @Dao
 interface EpgDao {
+    /** Explicit guide search only. The bounded result never loads the entire schedule into memory. */
+    @Query("""
+        SELECT m.*, e.title AS programTitle
+        FROM media AS m JOIN epg_programs AS e
+            ON e.serverId = m.serverId AND e.channelKey = m.tvgId
+        WHERE (:serverId <= 0 OR m.serverId = :serverId)
+            AND m.serverId IN (SELECT id FROM servers) AND m.type = 'LIVE' AND m.tvgId != ''
+            AND e.startAt <= :now AND e.endAt > :now
+            AND instr(lower(e.title), lower(:query)) > 0
+        GROUP BY m.serverId, m.id
+        ORDER BY m.isFavorite DESC, m.lastPlayedAt DESC, m.serverOrder, m.id
+        LIMIT 80
+    """)
+    suspend fun onAir(serverId: Long, query: String, now: Long): List<OnAirMatch>
+
     @Query("SELECT * FROM epg_programs WHERE serverId = :serverId AND channelKey = :channelKey AND endAt >= :now ORDER BY startAt ASC LIMIT :limit")
     suspend fun upcoming(serverId: Long, channelKey: String, now: Long, limit: Int): List<EpgProgramEntity>
 
@@ -749,7 +786,7 @@ interface SyncStateDao {
         EpgProgramEntity::class,
         SyncStateEntity::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = true,
 )
 @TypeConverters(MoConverters::class)
@@ -871,7 +908,7 @@ abstract class MoPlayerDatabase : RoomDatabase() {
         fun get(context: Context): MoPlayerDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(context, MoPlayerDatabase::class.java, "moplayer.db")
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { instance = it }

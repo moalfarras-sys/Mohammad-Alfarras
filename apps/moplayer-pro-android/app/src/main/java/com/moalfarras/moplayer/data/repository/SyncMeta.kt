@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -39,6 +40,7 @@ internal data class SyncMeta(
     val failures: Map<String, FailureRecord> = emptyMap(),
     val epgFailure: FailureRecord? = null,
     val counts: Map<String, Int> = emptyMap(),
+    val growing: Set<String> = emptySet(),
 ) {
     fun withFailure(section: String, kind: SyncErrorKind, now: Long): SyncMeta {
         val previous = failures[section]
@@ -46,8 +48,19 @@ internal data class SyncMeta(
         return copy(failures = failures + (section to record))
     }
 
-    fun withSuccess(section: String, count: Int): SyncMeta =
-        copy(failures = failures - section, counts = counts + (section to count))
+    fun withSuccess(section: String, count: Int): SyncMeta {
+        val previous = counts[section]
+        return copy(
+            failures = failures - section,
+            counts = counts + (section to count),
+            growing = if (previous != null && count > previous) growing + section else growing - section,
+        )
+    }
+
+    // Only increase polling for a small section which actually grew on the previous pass.
+    // The first import establishes the baseline. Unchanged and large lists keep the 3 h window.
+    fun refreshWindowMs(section: String): Long =
+        if (section in growing && (counts[section] ?: 0) in 1..10_000) 60 * 60_000L else 3 * 60 * 60_000L
 
     fun withEpgFailure(kind: SyncErrorKind, now: Long): SyncMeta =
         copy(epgFailure = FailureRecord(count = (epgFailure?.count ?: 0) + 1, at = now, kind = kind.name))
@@ -59,6 +72,7 @@ internal data class SyncMeta(
             put("fail", JsonObject(failures.mapValues { (_, record) -> record.toJson() }))
         }
         epgFailure?.let { put("epgFail", it.toJson()) }
+        if (growing.isNotEmpty()) put("growing", JsonArray(growing.map { JsonPrimitive(it) }))
         if (counts.isNotEmpty()) put("counts", JsonObject(counts.mapValues { (_, value) -> JsonPrimitive(value) }))
     }.toString()
 
@@ -73,6 +87,7 @@ internal data class SyncMeta(
                     (value as? JsonObject)?.toFailure()?.let { key to it }
                 }?.toMap().orEmpty(),
                 epgFailure = (root["epgFail"] as? JsonObject)?.toFailure(),
+                growing = (root["growing"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content }?.toSet().orEmpty(),
                 counts = (root["counts"] as? JsonObject)?.mapNotNull { (key, value) ->
                     (value as? JsonPrimitive)?.intOrNull?.let { key to it }
                 }?.toMap().orEmpty(),

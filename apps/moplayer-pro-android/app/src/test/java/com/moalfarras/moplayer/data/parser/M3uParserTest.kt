@@ -163,4 +163,14 @@ class M3uParserTest {
         assertTrue(second.streamUrl.contains("Cookie=session%3Dabc"))
         assertTrue(second.streamUrl.contains("User-Agent=Json%20Agent"))
     }
+
+    @Test fun importedDateIsDifferentFromTheFilmReleaseYear() {
+        val movie = M3uParser().parse(1, """
+            #EXTM3U
+            #EXTINF:-1 added="1735000000000000" year="1999",Film
+            https://test.invalid/movie.mp4
+        """.trimIndent()).media.single()
+        org.junit.Assert.assertEquals(1735000000000L, movie.addedAt)
+        org.junit.Assert.assertEquals("1999", movie.releaseDate)
+    }
 }

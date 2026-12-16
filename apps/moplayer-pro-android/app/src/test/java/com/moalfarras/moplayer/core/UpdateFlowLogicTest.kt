@@ -80,4 +80,15 @@ class UpdateFlowLogicTest {
         assertFalse(isImportablePlaylistLink("content://downloads/list.m3u", own))
         assertFalse(isImportablePlaylistLink("not a link", own))
     }
+
+    @Test fun automaticPreparationRequiresAnUnmeteredTrustedSizedAndSignedUpdate() {
+        val update = info.copy(apkSizeBytes = 56_000_000L, checksumSha256 = "ab".repeat(32))
+        assertTrue(canPrepareUpdate(update, true, true))
+        assertFalse(canPrepareUpdate(update, true, false))
+        assertFalse(canPrepareUpdate(update, false, true))
+        assertFalse(canPrepareUpdate(update.copy(downloadUrl = "https://other.invalid/api/app/download/latest"), true, true))
+        assertFalse(canPrepareUpdate(update.copy(checksumSha256 = ""), true, true))
+        assertFalse(canPrepareUpdate(update.copy(apkSizeBytes = null), true, true))
+        assertFalse(canPrepareUpdate(update.copy(currentVersionCode = 70), true, true))
+    }
 }

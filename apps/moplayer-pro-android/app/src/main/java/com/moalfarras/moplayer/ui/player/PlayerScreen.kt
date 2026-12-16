@@ -111,6 +111,7 @@ private val PlayerToggleKeys = setOf(
 fun PlayerScreen(
     item: AppMediaItem,
     onBack: (positionMs: Long, durationMs: Long) -> Unit,
+    onStarted: (AppMediaItem) -> Unit,
     onProgress: (item: AppMediaItem, positionMs: Long, durationMs: Long) -> Unit,
     relatedItems: List<AppMediaItem>,
     onPlayItem: (AppMediaItem) -> Unit,
@@ -159,9 +160,9 @@ fun PlayerScreen(
     }
     // Where a cancelled player picker returns when it was opened from playback (null: leave the player).
     var routeBeforePicker by remember(item.id) { mutableStateOf<String?>(null) }
-    // A live channel whose other Xtream format worked earlier in this app session opens in that one.
-    val rememberedLiveFormat = remember(item.id, streamRequest) {
-        if (isLive) LiveFormatMemory.get(item.liveRecoveryKey()) else null
+    // Rebuild a confirmed alternate format from the current source, even after restart.
+    val rememberedLiveFormat = remember(item.serverId, item.id, streamRequest) {
+        if (isLive) LiveFormatMemory.get(item, streamRequest) else null
     }
     var internalEngine by remember(item.id, route, streamRequest.uri, performancePolicy.mode) {
         mutableStateOf(
@@ -178,6 +179,15 @@ fun PlayerScreen(
             item.watchPositionMs.coerceAtLeast(0),
             rememberedLiveFormat,
         )
+    }
+    val saveProgress: (AppMediaItem, Long, Long) -> Unit = { media, position, duration ->
+        if (attempt.wasPlaying) onProgress(media, position, duration)
+    }
+    if (isLive && attempt.wasPlaying && !attempt.isBuffering && session.isPlaying && attempt.playbackError == null) {
+        LaunchedEffect(attempt, attempt.liveFormatRequest) {
+            delay(6_000)
+            LiveFormatMemory.confirm(item, streamRequest, attempt.liveFormatRequest)
+        }
     }
     var selectedVideoSizeMode by remember(item.id, videoSizeMode) { mutableStateOf(videoSizeMode) }
     var liveQualityMode by remember(performancePolicy.mode) {
@@ -272,7 +282,7 @@ fun PlayerScreen(
     }
 
     fun markPlaying() {
-        if (isLive && !attempt.wasPlaying) LiveFormatMemory.remember(item.liveRecoveryKey(), attempt.liveFormatRequest)
+        if (!attempt.wasPlaying) onStarted(item)
         attempt.liveFormatTrial = null
         attempt.wasPlaying = true
         attempt.liveOpeningGuard = false
@@ -514,7 +524,7 @@ fun PlayerScreen(
         if (ui.duration > 1) {
             // Watched: later saves (leaving, the next episode) must not store an earlier position.
             attempt.resumePositionMs = ui.duration
-            onProgress(item, ui.duration, ui.duration)
+            saveProgress(item, ui.duration, ui.duration)
         }
         // An episode with a next one offers it (with a countdown) instead of the Replay controls.
         // A cancel stands until Replay (the stream re-opened on return from Home ends again), and
@@ -613,7 +623,7 @@ fun PlayerScreen(
     }
 
     fun saveLibVlcProgress() {
-        if (!isLive && ui.duration > 1L && attempt.resumePositionMs > 0L) onProgress(item, attempt.resumePositionMs, ui.duration)
+        if (!isLive && ui.duration > 1L && attempt.resumePositionMs > 0L) saveProgress(item, attempt.resumePositionMs, ui.duration)
     }
 
     fun handleMedia3Error(error: PlaybackException) {
@@ -763,10 +773,10 @@ fun PlayerScreen(
         callbacks = media3Callbacks(),
     )
     val exoPlayer = engine?.player
-    Media3LoadEffect(engine, item, playbackRequest, isLive, performancePolicy, attempt, ui, session, onProgress)
+    Media3LoadEffect(engine, item, playbackRequest, isLive, performancePolicy, attempt, ui, session, saveProgress)
 
     Media3LifecycleBinding(exoPlayer = exoPlayer, isLive = isLive) { position, duration ->
-        onProgress(item, position, duration)
+        saveProgress(item, position, duration)
     }
 
     // Keyed on the item's state holders as well: the player outlives them across zaps.
@@ -800,7 +810,7 @@ fun PlayerScreen(
             if (exoPlayer == null) {
                 saveLibVlcProgress()
             } else if (exoPlayer.duration > 0 && exoPlayer.currentPosition > 0) {
-                onProgress(item, exoPlayer.currentPosition, exoPlayer.duration)
+                saveProgress(item, exoPlayer.currentPosition, exoPlayer.duration)
             }
         }
     }

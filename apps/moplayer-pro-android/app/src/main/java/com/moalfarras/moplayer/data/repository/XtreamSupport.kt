@@ -672,12 +672,18 @@ internal object XtreamSupport {
         val trimmed = value.orEmpty().trim()
         if (trimmed.isBlank()) return 0
         trimmed.toLongOrNull()?.let { numeric ->
-            return if (numeric > 1_000_000_000_000L) numeric else numeric * 1000L
+            return when {
+                numeric <= 0L -> 0L
+                numeric >= 100_000_000_000_000_000L -> numeric / 1_000_000L
+                numeric >= 100_000_000_000_000L -> numeric / 1_000L
+                numeric >= 100_000_000_000L -> numeric
+                else -> numeric * 1_000L
+            }
         }
         return runCatching {
             ZonedDateTime.parse(trimmed).toInstant().toEpochMilli()
         }.recoverCatching {
-            LocalDateTime.parse(trimmed, LOCAL_TIMESTAMP_FORMAT)
+            LocalDateTime.parse(trimmed.replace('T', ' '), LOCAL_TIMESTAMP_FORMAT)
                 .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         }.getOrDefault(0L)
     }

@@ -35,4 +35,12 @@ class SearchHelpersTest {
     }
 
     private fun group(id: String, name: String) = Category(id = id, serverId = 1, type = ContentType.LIVE, name = name)
+
+    @Test fun recentCorrectionsAcceptOneEditAndKeepChannelNumbers() {
+        val recent = listOf("الكبير", "Game", "MBC 2")
+        org.junit.Assert.assertEquals("الكبير", closestRecentQuery("الكبر", recent))
+        org.junit.Assert.assertEquals("Game", closestRecentQuery("gmae", recent))
+        org.junit.Assert.assertNull(closestRecentQuery("MBC 1", recent))
+        org.junit.Assert.assertNull(closestRecentQuery("الكبير", recent))
+    }
 }

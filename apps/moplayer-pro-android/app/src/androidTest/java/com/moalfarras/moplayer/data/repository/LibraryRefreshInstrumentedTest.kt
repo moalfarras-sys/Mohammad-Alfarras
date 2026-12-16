@@ -1,6 +1,7 @@
 package com.moalfarras.moplayer.data.repository
 
 import androidx.room.Room
+import com.moalfarras.moplayer.core.PlaybackActivity
 import androidx.test.platform.app.InstrumentationRegistry
 import com.moalfarras.moplayer.data.db.MoPlayerDatabase
 import com.moalfarras.moplayer.data.network.NetworkModule
@@ -31,10 +32,14 @@ class LibraryRefreshInstrumentedTest {
             val base = "http://127.0.0.1:$port"
             val server = repository.registerXtreamSource("Local fixture", base, "qa", "qa")
             repository.refreshServerFast(server).collect {}
+            // The optional stress fixture uses the same parser and database as the smoke test.
+            // Count in SQLite so verification itself never materializes 100,000 IDs.
+            fun expected(key: String, default: Int) =
+                InstrumentationRegistry.getArguments().getString("expected_$key")?.toIntOrNull() ?: default
             val dao = db.mediaDao()
-            assertEquals(1350, dao.idsForServerType(server.id, ContentType.LIVE).size)
-            assertEquals(700, dao.idsForServerType(server.id, ContentType.MOVIE).size)
-            assertEquals(420, dao.idsForServerType(server.id, ContentType.SERIES).size)
+            assertEquals(expected("live", 1350), dao.countForServerType(server.id, ContentType.LIVE))
+            assertEquals(expected("movie", 700), dao.countForServerType(server.id, ContentType.MOVIE))
+            assertEquals(expected("series", 420), dao.countForServerType(server.id, ContentType.SERIES))
         } finally {
             db.close()
             context.deleteDatabase(name)
@@ -75,16 +80,31 @@ class LibraryRefreshInstrumentedTest {
             db.mediaDao().toggleFavorite(server.id, old, ContentType.LIVE, 10)
             repository.refreshServerFast(server, SyncMode.BACKGROUND).collect {}
             assertEquals("fresh background pass downloaded again", 1, calls.get())
-            assertFalse(repository.needsLibraryRefresh(server, 3 * 60 * 60_000L))
+            assertFalse(repository.needsLibraryRefresh(server))
             val state = requireNotNull(db.syncStateDao().get(server.id))
             db.syncStateDao().upsert(state.copy(lastSyncAt = 1))
             body.set(body.get() + "#EXTINF:-1 tvg-id=\"two\" group-title=\"QA\",New channel\nhttp://127.0.0.1/two.ts\n")
-            assertTrue(repository.needsLibraryRefresh(server, 3 * 60 * 60_000L))
+            assertTrue(repository.needsLibraryRefresh(server))
+            PlaybackActivity.setActive(true)
+            try {
+                repository.refreshServerFast(server, SyncMode.BACKGROUND).collect {}
+                assertEquals("background playlist download during playback", 1, calls.get())
+                assertTrue(repository.needsLibraryRefresh(server))
+            } finally {
+                PlaybackActivity.setActive(false)
+            }
             repository.refreshServerFast(server, SyncMode.BACKGROUND).collect {}
             assertEquals(2, calls.get())
             assertEquals(2, db.mediaDao().countForServer(server.id))
+            val updated = requireNotNull(db.syncStateDao().get(server.id))
+            db.syncStateDao().upsert(updated.copy(lastSyncAt = System.currentTimeMillis() - 90 * 60_000L))
+            assertTrue(repository.needsLibraryRefresh(server))
+            repository.refreshServerFast(server, SyncMode.BACKGROUND).collect {}
+            assertEquals(3, calls.get())
+            val steady = requireNotNull(db.syncStateDao().get(server.id))
+            db.syncStateDao().upsert(steady.copy(lastSyncAt = System.currentTimeMillis() - 90 * 60_000L))
             assertTrue(requireNotNull(db.mediaDao().get(server.id, old, ContentType.LIVE)).isFavorite)
-            assertFalse(repository.needsLibraryRefresh(server, 3 * 60 * 60_000L))
+            assertFalse(repository.needsLibraryRefresh(server))
         } finally {
             listener.close(); serving.join(5_000)
             db.close(); context.deleteDatabase(name)

@@ -183,7 +183,7 @@ internal class PlaybackAttemptState(
     var audioOnly by mutableStateOf(false)
 
     /** Rendered a frame (or confirmed audio-only) at least once: later failures reconnect in place. */
-    var wasPlaying: Boolean = false
+    var wasPlaying by mutableStateOf(false)
 
     // In-place live reconnects with backoff; reconnectingSince > 0 shows the "Reconnecting…" pill.
     var reconnectAttempt: Int = 0
@@ -198,26 +198,6 @@ internal class PlaybackAttemptState(
 
     /** Latest VOD position, used when the stream is opened again (fallback URL, engine switch, retry). */
     var resumePositionMs: Long = resumePositionMs
-}
-
-/**
- * The live container (.ts or .m3u8) that last worked for a channel, for this app process, so a
- * channel whose default format fails is opened in the working one straight away next time.
- */
-internal object LiveFormatMemory {
-    private const val MAX_CHANNELS = 256
-    private val formats = object : LinkedHashMap<String, StreamRequest>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StreamRequest>?): Boolean = size > MAX_CHANNELS
-    }
-
-    @Synchronized
-    fun get(channelKey: String): StreamRequest? = formats[channelKey]
-
-    /** [request] null: the channel's original link works, so nothing needs remembering. */
-    @Synchronized
-    fun remember(channelKey: String, request: StreamRequest?) {
-        if (request == null) formats.remove(channelKey) else formats[channelKey] = request
-    }
 }
 
 /** The zap list CH+/CH- walk: the playing channel's neighbours and how its channels are numbered. */

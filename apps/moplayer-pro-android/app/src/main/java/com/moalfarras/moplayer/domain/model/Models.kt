@@ -115,6 +115,7 @@ data class MediaItem(
     val genre: String = "",
     val releaseDate: String = "",
     val rawJson: String = "",
+    val onAirTitle: String = "",
 )
 
 @Immutable

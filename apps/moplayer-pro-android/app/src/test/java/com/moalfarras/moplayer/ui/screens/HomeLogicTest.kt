@@ -21,25 +21,25 @@ class HomeLogicTest {
     private fun item(id: String, type: ContentType, title: String = id, addedAt: Long = 0, addedAtUnknown: Boolean = false) =
         MediaItem(id = id, serverId = 1, type = type, categoryId = "c", title = title, streamUrl = "", addedAt = addedAt, addedAtUnknown = addedAtUnknown)
 
-    @Test fun homeKeepsResumeFavoritesAndVodWithoutAutomaticLiveShelves() {
+    @Test fun homeKeepsOnlyResumeAndFreshVod() {
         val favorite = item("fav", ContentType.LIVE)
         val movie = item("movie", ContentType.MOVIE)
         val series = item("series", ContentType.SERIES)
-        val rows = buildHomeRows(listOf(favorite), listOf(movie), listOf(movie, item("new", ContentType.MOVIE)), listOf(series), 15)
+        val rows = buildHomeRows(listOf(favorite, movie), listOf(movie, item("new", ContentType.MOVIE)), listOf(series), 15)
         assertEquals(listOf(HomeRowKind.RESUME_VOD, HomeRowKind.LATEST_MOVIES,
-            HomeRowKind.LATEST_SERIES, HomeRowKind.FAVORITE_CHANNELS), rows.map { it.kind })
+            HomeRowKind.LATEST_SERIES), rows.map { it.kind })
         assertEquals(1, rows.flatMap { it.items }.count { it.id == movie.id })
-        assertEquals(listOf("fav"), rows.single { it.style == com.moalfarras.moplayer.ui.components.LaneStyle.Channel }.items.map { it.id })
+        assertFalse(rows.flatMap { it.items }.contains(favorite))
     }
 
     @Test fun shelfLimitsApplyAfterDuplicatesAndRespectSourceAndType() {
         val movie = item("same", ContentType.MOVIE)
-        val rows = buildHomeRows(emptyList(), listOf(movie, movie),
+        val rows = buildHomeRows(listOf(movie, movie),
             listOf(movie, movie.copy(serverId = 2), item("next", ContentType.MOVIE)),
             listOf(item("same", ContentType.SERIES)), 2)
         assertEquals(listOf(listOf("same"), listOf("same", "next"), listOf("same")), rows.map { it.items.map { it.id } })
-        assertTrue(buildHomeRows(emptyList(), emptyList(), emptyList(), emptyList(), 2).isEmpty())
-        assertTrue(buildHomeRows(emptyList(), listOf(movie), emptyList(), emptyList(), 0).isEmpty())
+        assertTrue(buildHomeRows(emptyList(), emptyList(), emptyList(), 2).isEmpty())
+        assertTrue(buildHomeRows(listOf(movie), emptyList(), emptyList(), 0).isEmpty())
     }
 
     @Test
@@ -165,5 +165,12 @@ class HomeLogicTest {
         // Guard against accidental mutation of the football model used by the widget.
         val match = FootballMatch(league = "L", home = "A", away = "B", score = "1-0", minute = "10'", isLive = true)
         assertEquals("1" to "0", parseScore(match.score))
+    }
+
+    @Test fun resumeRanksActualViewingAheadOfMetadataRefresh() {
+        val earlier = item("older", ContentType.MOVIE, addedAt = 9999).copy(lastPlayedAt = 10)
+        val later = item("later", ContentType.EPISODE).copy(lastPlayedAt = 20)
+        val rows = buildHomeRows(listOf(earlier, later), emptyList(), emptyList(), 1)
+        assertEquals(listOf(later), rows.single().items)
     }
 }

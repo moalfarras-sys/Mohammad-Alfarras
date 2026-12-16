@@ -14,6 +14,18 @@ class SyncBookkeepingTest {
     private val hour = 60L * 60L * 1000L
 
     @Test
+    fun onlySmallGrowingSectionsGetAFasterFollowUpAndFailuresStillBackOff() {
+        val baseline = SyncMeta().withSuccess("MOVIE", 10).withSuccess("LIVE", 30000)
+        assertEquals(3 * hour, baseline.refreshWindowMs("MOVIE"))
+        val growing = SyncMeta.decode(baseline.withSuccess("MOVIE", 11).withSuccess("LIVE", 30100).encode())
+        assertEquals(hour, growing.refreshWindowMs("MOVIE"))
+        assertEquals(3 * hour, growing.refreshWindowMs("LIVE"))
+        assertEquals(3 * hour, growing.withSuccess("MOVIE", 11).refreshWindowMs("MOVIE"))
+        val failed = growing.withFailure("MOVIE", SyncErrorKind.TIMEOUT, 5 * hour)
+        assertFalse(sectionNeedsSync(hour, failed.failures["MOVIE"], 5 * hour + 10, failed.refreshWindowMs("MOVIE"), true))
+    }
+
+    @Test
     fun syncMetaRoundTripsAndReadsLegacyJson() {
         val meta = SyncMeta(playlistHash = "abc", parserVersion = 2)
             .withFailure("MOVIE", SyncErrorKind.TIMEOUT, now = 1_000L)

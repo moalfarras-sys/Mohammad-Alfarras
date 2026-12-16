@@ -140,6 +140,9 @@ class MainActivity : ComponentActivity() {
         // they play, and MoPlayerApp does it during a first sync or a QR code, so the TV
         // screensaver can start on idle menus.
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.moalfarras.moplayer.ui.player.LiveFormatMemory.load(applicationContext)
+        }
         setContent {
             MoPlayerApp(
                 viewModel = viewModel,
@@ -244,10 +247,9 @@ private fun MoPlayerApp(
     val movieCategories by viewModel.movieCategories.collectAsState()
     val seriesCategories by viewModel.seriesCategories.collectAsState()
     val media = viewModel.selectedMedia.collectAsLazyPagingItems()
-    val favorites = viewModel.favorites.collectAsLazyPagingItems()
     val searchResults = viewModel.searchResults.collectAsLazyPagingItems()
     val categoryCounts by viewModel.categoryCounts.collectAsState()
-    // The 5 Home shelves (continueWatching/recentLive/latestLive/latestMovies/latestSeries) are
+    // The three Home shelves (continueWatching/latestMovies/latestSeries) are
     // collected INSIDE the HOME branch below, not here — so a cold start restored into Live/Movies/
     // Series/Favorites/Search fires zero home-shelf Room queries. cachedIn(viewModelScope) makes the
     // first HOME entry (and every re-entry) replay instantly.
@@ -337,7 +339,7 @@ private fun MoPlayerApp(
         }
         val updateManager = rememberUpdateManager()
         val playerOpen = state.section == AppSection.PLAYER && state.playingItem != null
-        AppUpdateEffects(updateManager, deferInstaller = playerOpen, onRefreshConfig = { viewModel.refreshRemoteConfig() })
+        AppUpdateEffects(updateManager, deferInstaller = playerOpen || state.loading != null || state.backgroundRefresh != null, onRefreshConfig = { viewModel.refreshRemoteConfig() })
         val appBlock = visibleAppBlock(state.appBlock, playerOpen)
         when {
             !state.initialized -> {
@@ -438,7 +440,7 @@ private fun MoPlayerApp(
                     when (state.returnSection) {
                         AppSection.SERIES_DETAIL -> seriesEpisodes.filter { it.type == playing.type }
                         AppSection.MOVIES, AppSection.SERIES -> media.snapshotItems(100).filter { it.type == playing.type }
-                        AppSection.FAVORITES -> favorites.snapshotItems(100).filter { it.type == playing.type }
+                        AppSection.FAVORITES -> viewModel.favorites.collectAsLazyPagingItems().snapshotItems(100).filter { it.type == playing.type }
                         AppSection.SEARCH -> searchResults.snapshotItems(100).filter { it.type == playing.type }
                         else -> emptyList()
                     }
@@ -447,6 +449,7 @@ private fun MoPlayerApp(
                     item = playing,
                     onBack = viewModel::closePlayer,
                     onProgress = viewModel::updatePlaybackProgress,
+                    onStarted = viewModel::confirmPlaybackStarted,
                     relatedItems = relatedItems,
                     onPlayItem = viewModel::play,
                     // Automatic switches to another feed of the same channel stay out of history.
@@ -519,7 +522,7 @@ private fun MoPlayerApp(
                                 val continueWatching = viewModel.continueWatching.collectAsLazyPagingItems()
                                 val latestMovies = viewModel.latestMovies.collectAsLazyPagingItems()
                                 val latestSeries = viewModel.latestSeries.collectAsLazyPagingItems()
-                                HomeScreen(weather, football, continueWatching.snapshotItems(), latestMovies.snapshotItems(), latestSeries.snapshotItems(), state.activeServer, state.settings, performancePolicy, if (state.dockFocusSection == null) state.restoreFocusItem else null, state.dockFocusSection == null, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, accent, { viewModel.select(AppSection.LIVE) }, state.backgroundRefresh != null || state.loading != null, favoriteLive = favorites.itemSnapshotList.items.filter { it.type == com.moalfarras.moplayer.domain.model.ContentType.LIVE }.take(30), contentFocusRequester = homeContentFocus)
+                                HomeScreen(weather, football, continueWatching.snapshotItems(), latestMovies.snapshotItems(), latestSeries.snapshotItems(), state.activeServer, state.settings, performancePolicy, if (state.dockFocusSection == null) state.restoreFocusItem else null, state.dockFocusSection == null, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, accent, { viewModel.select(AppSection.LIVE) }, state.backgroundRefresh != null || state.loading != null, contentFocusRequester = homeContentFocus)
                             }
                             AppSection.LIVE -> LiveScreen(liveCategories, viewModel.selectedMedia, state.focusedItem, state.restoreFocusItem, focusedLiveEpg, state.selectedCategoryId, performancePolicy.enablePreviewPane, performancePolicy, viewModel::selectCategory, viewModel::clearCategory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, categoryCounts = categoryCounts)
                             AppSection.MOVIES -> PosterScreen(LocalStrings.current.navMovies, movieCategories, viewModel.selectedMedia, state.focusedItem, state.restoreFocusItem, state.selectedCategoryId, performancePolicy.enablePreviewPane, performancePolicy, viewModel::selectCategory, viewModel::clearCategory, viewModel::focusItem, viewModel::play, viewModel::toggleFavorite, categoryCounts = categoryCounts)
@@ -550,6 +553,7 @@ private fun MoPlayerApp(
                                 resultsFlow = viewModel.searchResults,
                                 restoreFocusItem = state.restoreFocusItem,
                                 searchType = state.searchType,
+                                guideSearch = state.guideSearch,
                                 onSearchType = viewModel::setSearchType,
                                 onQuery = viewModel::setSearch,
                                 onClearHistory = viewModel::clearSearchHistory,
@@ -654,7 +658,9 @@ private fun RefreshStatusChip(progress: LoadProgress, modifier: Modifier = Modif
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircularProgressIndicator(
+            if (progress.total <= 0) CircularProgressIndicator(
+                modifier = Modifier.size(18.dp), color = visuals.accent, strokeWidth = 2.5.dp,
+            ) else CircularProgressIndicator(
                 progress = { fraction },
                 modifier = Modifier.size(18.dp),
                 color = visuals.accent,

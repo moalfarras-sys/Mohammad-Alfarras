@@ -7,6 +7,7 @@ import com.moalfarras.moplayer.data.repository.UpdateError
  * URLs are LTR data and are isolated with [ltr] inside Arabic sentences.
  */
 class UpdateStrings(
+    val prepareUnmetered: String,
     // Block screen
     val blockUpdateTitle: String,
     val blockUpdateBody: String,
@@ -121,6 +122,7 @@ private val EnUpdateStrings = UpdateStrings(
     playManagedBody = "Google Play manages this version. Enable automatic updates in the store, or open the app listing to check for updates.",
     openPlayStore = "Open Google Play",
     playStoreUnavailable = "Google Play could not be opened on this device.",
+    prepareUnmetered = "Download updates on unmetered networks",
     blockUpdateTitle = "Update required",
     blockUpdateBody = "This version of MoPlayer Pro is no longer supported. Install the latest version to keep watching.",
     blockMaintenanceTitle = "Under maintenance",
@@ -191,6 +193,7 @@ private val ArUpdateStrings = UpdateStrings(
     playManagedBody = "تأتي تحديثات هذه النسخة من Google Play. فعّل التحديثات التلقائية من إعدادات المتجر أو افتح صفحة التطبيق للتحقق من تحديث جديد.",
     openPlayStore = "فتح Google Play",
     playStoreUnavailable = "تعذّر فتح Google Play على هذا الجهاز.",
+    prepareUnmetered = "تنزيل التحديثات تلقائياً على الشبكات غير المحدودة",
     blockUpdateTitle = "يلزم التحديث",
     blockUpdateBody = "لم يعد هذا الإصدار من MoPlayer Pro مدعومًا. ثبّت أحدث إصدار لمتابعة المشاهدة.",
     blockMaintenanceTitle = "التطبيق قيد الصيانة",

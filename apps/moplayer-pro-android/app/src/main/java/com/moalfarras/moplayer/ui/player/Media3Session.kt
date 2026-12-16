@@ -6,7 +6,10 @@ import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
@@ -38,19 +41,25 @@ internal fun rememberMedia3Engine(
 ): Media3Engine? {
     val context = LocalContext.current
     val currentCallbacks = rememberUpdatedState(callbacks)
-    // Keep composition/remote input responsive during the first native-library disk load.
-    // A disposed effect cannot publish readiness or create an orphan player afterwards.
-    val audioPrepared by produceState(false, enabled) {
-        if (enabled) {
-            FfmpegAudio.prepare()
-            value = true
+    // A recomposition can run off main. Never create a player inside remember: even the
+    // initial wake-mode call must use the player's application thread. A separate holder per
+    // generation also prevents a disabled/replaced engine being returned for a single frame.
+    val owner = remember(enabled, isLive, performancePolicy.mode, generation, context) {
+        mutableStateOf<Media3Engine?>(null)
+    }
+    LaunchedEffect(owner) {
+        if (!enabled) return@LaunchedEffect
+        FfmpegAudio.prepare()
+        withContext(Dispatchers.Main.immediate) {
+            owner.value = Media3Engine.create(context, isLive, performancePolicy) { currentCallbacks.value }
         }
     }
-    val engine = remember(enabled, audioPrepared, isLive, performancePolicy.mode, generation) {
-        if (enabled && audioPrepared) Media3Engine.create(context, isLive, performancePolicy) { currentCallbacks.value } else null
+    // Registered before the session and load effects so disposal saves progress and detaches
+    // the session first. Covers owner changes before the first loaded recomposition as well.
+    DisposableEffect(owner) {
+        onDispose { owner.value?.release() }
     }
-    // MediaSession: hardware media keys and "Now playing" (title, group and artwork come from each
-    // load's metadata). One per player, released before it.
+    val engine by owner
     DisposableEffect(engine) {
         val mediaSession = engine?.let {
             runCatching {
@@ -59,10 +68,7 @@ internal fun rememberMedia3Engine(
                     .build()
             }.getOrNull()
         }
-        onDispose {
-            runCatching { mediaSession?.release() }
-            engine?.release()
-        }
+        onDispose { runCatching { mediaSession?.release() } }
     }
     return engine
 }

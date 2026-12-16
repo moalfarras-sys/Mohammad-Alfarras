@@ -1,5 +1,6 @@
 package com.moalfarras.moplayer.data.parser
 
+import com.moalfarras.moplayer.data.repository.XtreamSupport
 import com.moalfarras.moplayer.data.repository.cleanPlot
 import com.moalfarras.moplayer.data.repository.cleanRating
 import com.moalfarras.moplayer.data.repository.normalizeImageUrl
@@ -46,13 +47,14 @@ class M3uParser {
     }
 
     /** Starts an incremental parse; feed it lines with [M3uParseSession.accept]. Not thread-safe. */
-    fun newSession(serverId: Long, manifestUrl: String = "", manifestTitle: String = "HLS"): M3uParseSession =
-        M3uParseSession(serverId, manifestUrl, manifestTitle)
+    fun newSession(serverId: Long, manifestUrl: String = "", manifestTitle: String = "HLS", deduplicate: Boolean = true): M3uParseSession =
+        M3uParseSession(serverId, manifestUrl, manifestTitle, deduplicate)
 
     inner class M3uParseSession internal constructor(
         private val serverId: Long,
         private val manifestUrl: String,
         private val manifestTitle: String,
+        private val deduplicate: Boolean,
     ) {
         private var hls = false
         private val categories = LinkedHashMap<String, Category>()
@@ -161,7 +163,7 @@ class M3uParser {
                     val idName = legacySeriesName(info) ?: cleanSeriesName
                     seriesId = stableId("series:$idName")
                     val categoryId = categoryIdFor(ContentType.SERIES, info)
-                    if (seenSeries.add(seriesId)) {
+                    if (!deduplicate || seenSeries.add(seriesId)) {
                         output += MediaItem(
                             id = seriesId,
                             serverId = serverId,
@@ -173,8 +175,8 @@ class M3uParser {
                             posterUrl = info.logo,
                             description = info.description.ifBlank { "Series $cleanSeriesName" },
                             rating = info.rating,
-                            addedAt = 0,
-                            addedAtUnknown = true,
+                            addedAt = info.addedAt,
+                            addedAtUnknown = info.addedAt <= 0,
                             serverOrder = info.sortOrder ?: emitted,
                             seriesId = seriesId,
                             genre = info.genre,
@@ -192,7 +194,7 @@ class M3uParser {
                 }
             }
             val id = stableId("${info.tvgId}:${info.legacyTitle}:$streamUrl")
-            if (!seenMedia.add("${type.name}:$id")) return output.ifEmpty { null }
+            if (deduplicate && !seenMedia.add("${type.name}:$id")) return output.ifEmpty { null }
             val categoryId = categoryIdFor(categoryType, info)
             output += MediaItem(
                 id = id,
@@ -210,8 +212,8 @@ class M3uParser {
                 durationSecs = info.durationSecs.takeIf { it > 0 }
                     ?: info.extinfDurationSecs.takeIf { type == ContentType.MOVIE || type == ContentType.EPISODE }
                     ?: 0,
-                addedAt = 0,
-                addedAtUnknown = true,
+                addedAt = info.addedAt,
+                addedAtUnknown = info.addedAt <= 0,
                 serverOrder = info.sortOrder ?: emitted,
                 seriesId = seriesId,
                 seasonNumber = seasonNum,
@@ -397,6 +399,7 @@ class M3uParser {
             description = attrs.firstValue("description", "desc", "plot", "overview", "tvg-description").cleanPlot(),
             rating = attrs.firstValue("rating", "tvg-rating", "imdb-rating", "rating_5based").cleanRating(),
             genre = attrs.firstValue("genre", "tvg-genre"),
+            addedAt = XtreamSupport.parseTimestamp(attrs.firstValue("added", "tvg-added", "added_at", "date-added")),
             releaseDate = attrs.firstValue("release-date", "releasedate", "release_date", "year"),
             durationSecs = parseDurationSeconds(attrs.firstValue("duration", "runtime", "length")),
             extinfDurationSecs = extinfDuration,
@@ -419,6 +422,7 @@ class M3uParser {
         val rating: String,
         val genre: String,
         val releaseDate: String,
+        val addedAt: Long,
         val durationSecs: Long,
         val extinfDurationSecs: Long,
         val sortOrder: Int?,
@@ -583,4 +587,4 @@ private fun String.encodeHeaderToken(): String =
     URLEncoder.encode(this, Charsets.UTF_8.name()).replace("+", "%20")
 
 /** Bumped whenever parsing changes what is stored, so unchanged playlists are re-parsed once. */
-const val M3U_PARSER_VERSION = 3
+const val M3U_PARSER_VERSION = 4

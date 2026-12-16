@@ -100,6 +100,8 @@ import com.moalfarras.moplayer.domain.model.MotionLevel
 import com.moalfarras.moplayer.domain.model.ServerProfile
 import com.moalfarras.moplayer.domain.model.WeatherSnapshot
 import com.moalfarras.moplayer.ui.components.CinematicBackdrop
+import com.moalfarras.moplayer.ui.components.displayTitle
+import com.moalfarras.moplayer.ui.components.LocalReduceControlMotion
 import com.moalfarras.moplayer.ui.components.FocusGlow
 import com.moalfarras.moplayer.ui.components.FocusScale
 import com.moalfarras.moplayer.ui.components.GlassPanel
@@ -149,30 +151,19 @@ private val HeroTextShadow = Shadow(color = Color(0xB3000000), offset = Offset(0
 
 /** Keeps the hero readable at the top and the rows readable at the bottom, over any photo. */
 private val HomeReadabilityScrim = Brush.verticalGradient(
-    0f to Color(0xE6070708),
-    0.30f to Color(0x99070708),
-    0.55f to Color(0x33070708),
-    1f to Color(0xB3070708),
+    0f to Color(0xE807101C),
+    0.30f to Color(0xAC08101A),
+    0.55f to Color(0x6207101A),
+    1f to Color(0xE8050A11),
 )
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Home rows — Live TV leads (M10)
-// ─────────────────────────────────────────────────────────────────────────────
+// The favorites catalog has its own dock entry.
+internal enum class HomeRowKind { RESUME_VOD, LATEST_MOVIES, LATEST_SERIES }
 
-internal enum class HomeRowKind { FAVORITE_CHANNELS, RESUME_VOD, LATEST_MOVIES, LATEST_SERIES }
+internal data class HomeRow(val kind: HomeRowKind, val items: List<MediaItem>)
 
-internal data class HomeRow(val kind: HomeRowKind, val items: List<MediaItem>) {
-    val style: LaneStyle
-        get() = when (kind) {
-            HomeRowKind.FAVORITE_CHANNELS -> LaneStyle.Channel
-            else -> LaneStyle.Poster
-        }
-}
-
-/** Home prioritizes resumable VOD, favorites and new movies/series. Live history and
- * recently added channels belong in Live TV, not automatic Home shelves. */
 internal fun buildHomeRows(
-    favoriteLive: List<MediaItem>,
     resume: List<MediaItem>,
     latestMovies: List<MediaItem>,
     latestSeries: List<MediaItem>,
@@ -185,19 +176,16 @@ internal fun buildHomeRows(
     fun shelf(input: List<MediaItem>, accepts: (MediaItem) -> Boolean): List<MediaItem> =
         input.asSequence().filter(accepts)
             .filter { seen.add(Triple(it.serverId, it.type, it.id)) }.take(limit).toList()
-    shelf(resume) { it.type != ContentType.LIVE }.takeIf { it.isNotEmpty() }
+    shelf(resume.sortedByDescending { it.lastPlayedAt }) { it.type == ContentType.MOVIE || it.type == ContentType.EPISODE }.takeIf { it.isNotEmpty() }
         ?.let { rows += HomeRow(HomeRowKind.RESUME_VOD, it) }
     shelf(latestMovies) { it.type == ContentType.MOVIE }.takeIf { it.isNotEmpty() }
         ?.let { rows += HomeRow(HomeRowKind.LATEST_MOVIES, it) }
     shelf(latestSeries) { it.type == ContentType.SERIES }.takeIf { it.isNotEmpty() }
         ?.let { rows += HomeRow(HomeRowKind.LATEST_SERIES, it) }
-    shelf(favoriteLive) { it.type == ContentType.LIVE }.takeIf { it.isNotEmpty() }
-        ?.let { rows += HomeRow(HomeRowKind.FAVORITE_CHANNELS, it) }
     return rows
 }
 
 private fun HomeRow.title(h: HomeStrings, strings: Strings): String = when (kind) {
-    HomeRowKind.FAVORITE_CHANNELS -> h.rowFavoriteChannels
     HomeRowKind.RESUME_VOD -> h.rowResumeVod
     HomeRowKind.LATEST_MOVIES -> strings.railLatestMovies
     HomeRowKind.LATEST_SERIES -> strings.railLatestSeries
@@ -225,7 +213,6 @@ fun HomeScreen(
     accent: Color,
     onBrowseLive: () -> Unit,
     syncing: Boolean = false,
-    favoriteLive: List<MediaItem> = emptyList(),
     // Shared with the dock: Up from the dock requests it, and the rows' focus restorer puts the
     // remote back on the card that was focused before the user went down to the dock.
     contentFocusRequester: FocusRequester? = null,
@@ -234,9 +221,9 @@ fun HomeScreen(
     val strings = LocalStrings.current
     val h = strings.home
     val scopeId = activeServer?.id.takeUnless { settings.libraryMode == com.moalfarras.moplayer.domain.model.LibraryMode.MERGED }
-    val rows = remember(favoriteLive, continueWatching, latestMovies, latestSeries, scopeId) {
+    val rows = remember(continueWatching, latestMovies, latestSeries, scopeId) {
         fun List<MediaItem>.current() = if (scopeId == null) this else filter { it.serverId == scopeId }
-        buildHomeRows(favoriteLive.current(), continueWatching.current(), latestMovies.current(), latestSeries.current(), HOME_SHELF_LIMIT)
+        buildHomeRows(continueWatching.current(), latestMovies.current(), latestSeries.current(), HOME_SHELF_LIMIT)
     }
     val hasContent = rows.isNotEmpty()
     val allContent = remember(rows) {
@@ -299,8 +286,8 @@ fun HomeScreen(
     }
     // Keep the photo layer strong; motion level mainly affects particles elsewhere.
     val backdropAlpha = when (settings.motionLevel) {
-        MotionLevel.LOW -> 0.90f
-        MotionLevel.BALANCED -> 0.96f
+        MotionLevel.LOW -> 0.86f
+        MotionLevel.BALANCED -> 0.90f
         MotionLevel.RICH -> 1f
     }
     val showParticles = performancePolicy.enableParticles && settings.motionLevel != MotionLevel.LOW
@@ -332,7 +319,10 @@ fun HomeScreen(
     }
     val leadingItems = (if (tv.isTv) 0 else 1) + if (hasContent) 0 else 1
 
-    CompositionLocalProvider(LocalReduceMotion provides performancePolicy.reduceMotion) {
+    CompositionLocalProvider(
+        LocalReduceMotion provides performancePolicy.reduceMotion,
+        LocalReduceControlMotion provides (LocalReduceControlMotion.current || (tv.isTv && performancePolicy.reduceMotion)),
+    ) {
         if (!tv.isTv) {
             // ═══════════════════════════════════════════════════════════════
             // PHONE / TABLET
@@ -349,6 +339,7 @@ fun HomeScreen(
                     imageAlpha = backdropAlpha,
                 )
                 WeatherAmbience(weather.condition, animate = showParticles, night = weatherNight)
+                Box(Modifier.fillMaxSize().background(HomeReadabilityScrim))
                 LazyColumn(
                     state = mobileListState,
                     modifier = Modifier.fillMaxSize().padding(top = tv.contentPadding),
@@ -374,12 +365,12 @@ fun HomeScreen(
                         MediaLane(
                             title = row.title(h, strings),
                             modifier = rememberHomeShelfEntrance(!performancePolicy.reduceMotion),
-                            cardWidth = if (tv.isTv && row.style == LaneStyle.Poster) tv.u(if (row.kind == HomeRowKind.RESUME_VOD) 122f else 112f) else null,
+                            cardWidth = tv.posterWidth,
                             items = row.items,
                             onFocus = wrappedOnFocus,
                             onClick = onPlay,
                             onFavorite = onFavorite,
-                            style = row.style,
+                            style = LaneStyle.Poster,
                             restoreFocusTarget = if (index == restoreRowIndex) pendingRestore else null,
                             contentPadding = PaddingValues(horizontal = tv.contentPadding),
                         )
@@ -486,12 +477,12 @@ fun HomeScreen(
                                 MediaLane(
                                     title = row.title(h, strings),
                                     modifier = rememberHomeShelfEntrance(!performancePolicy.reduceMotion),
-                                    cardWidth = if (row.style == LaneStyle.Poster) tv.u(if (row.kind == HomeRowKind.RESUME_VOD) 122f else 112f) else null,
+                                    cardWidth = tv.u(if (row.kind == HomeRowKind.RESUME_VOD) 112f else 104f),
                                     items = row.items,
                                     onFocus = wrappedOnFocus,
                                     onClick = onPlay,
                                     onFavorite = onFavorite,
-                                    style = row.style,
+                                    style = LaneStyle.Poster,
                                     restoreFocusTarget = if (index == restoreRowIndex) pendingRestore else null,
                                     autoFocusFirstItem = index == autoFocusRowIndex,
                                     contentPadding = PaddingValues(horizontal = tv.contentPadding, vertical = tv.u(6f)),
@@ -504,7 +495,7 @@ fun HomeScreen(
                         Modifier
                             .fillMaxWidth()
                             .height(tv.u(14f))
-                            .background(Brush.verticalGradient(listOf(Color(0x99070708), Color.Transparent))),
+                            .background(Brush.verticalGradient(listOf(Color(0x3808101A), Color.Transparent))),
                     )
                 }
             }
@@ -570,9 +561,10 @@ private fun HomeHero(
                     )
                 }
                 Text(
-                    item?.title?.takeIf { it.isNotBlank() } ?: h.heroWelcome,
+                    item?.let { displayTitle(it.title, it.type) }?.takeIf { it.isNotBlank() }?.isolate() ?: h.heroWelcome,
                     color = Color.White,
-                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                    style = if ((item?.title?.length ?: 0) > 32) MaterialTheme.typography.headlineSmall
+                        else MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -587,7 +579,7 @@ private fun HomeHero(
                     .takeUnless { it.equals(item?.title?.trim(), ignoreCase = true) }.orEmpty()
                 if (description.isNotBlank()) {
                     Text(description, color = Color.White.copy(alpha = 0.86f),
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 2,
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                         overflow = TextOverflow.Ellipsis)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically,
@@ -642,6 +634,12 @@ internal fun heroMeta(item: MediaItem?, h: HomeStrings, strings: Strings): Strin
         )
     } else {
         listOfNotNull(
+            if (item.type == ContentType.EPISODE && item.episodeNumber > 0) {
+                "S${item.seasonNumber.coerceAtLeast(1)} · E${item.episodeNumber}".ltr()
+            } else null,
+            if (item.watchPositionMs > 0L && item.watchDurationMs > item.watchPositionMs) {
+                "${(100.0 * item.watchPositionMs / item.watchDurationMs).toInt()}%".ltr()
+            } else null,
             item.rating.cleanRating().takeIf { it.isNotBlank() }?.let { "★ ${it.ltr()}" },
             item.releaseDate.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }?.ltr(),
             item.durationSecs.takeIf { it > 0 }?.let { formatDuration(it, h) },

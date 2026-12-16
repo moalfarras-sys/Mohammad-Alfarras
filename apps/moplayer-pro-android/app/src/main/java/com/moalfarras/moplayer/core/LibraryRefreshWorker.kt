@@ -14,16 +14,9 @@ class LibraryRefreshWorker(
     override suspend fun doWork(): Result {
         val graph = AppGraph.get(applicationContext)
         PlaybackActivity.attach(applicationContext)
+        if (PlaybackActivity.isLikelyActive()) return Result.success()
         val server = graph.iptvRepository.activeServer.first() ?: return Result.success()
-        if (!graph.iptvRepository.needsLibraryRefresh(server, SMART_REFRESH_INTERVAL_MS)) {
-            return Result.success()
-        }
-        // Never start a catalog download while someone is watching, unless it is a day old.
-        if (PlaybackActivity.isLikelyActive() &&
-            !graph.iptvRepository.needsLibraryRefresh(server, PLAYBACK_OVERRIDE_INTERVAL_MS)
-        ) {
-            return Result.success()
-        }
+        if (!graph.iptvRepository.needsLibraryRefresh(server)) return Result.success()
 
         return try {
             // Joins a refresh the app is already running instead of starting a second download.
@@ -36,13 +29,5 @@ class LibraryRefreshWorker(
             // request wakes up hourly, so WorkManager's own backoff is not needed on top.
             Result.success()
         }
-    }
-
-    private companion object {
-        // Refresh the catalog every ~3h so newly-added movies/series surface promptly. Still
-        // background-only + battery/network/storage-constrained + batched writes, so it stays silent
-        // and light on weak boxes; the worker wakes hourly but only syncs past this staleness.
-        const val SMART_REFRESH_INTERVAL_MS = 3 * 60 * 60 * 1000L
-        const val PLAYBACK_OVERRIDE_INTERVAL_MS = 24 * 60 * 60 * 1000L
     }
 }

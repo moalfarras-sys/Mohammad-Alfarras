@@ -105,6 +105,7 @@ import com.moalfarras.moplayer.ui.i18n.PlayerStrings
 import com.moalfarras.moplayer.ui.i18n.Strings
 import com.moalfarras.moplayer.ui.i18n.fill
 import com.moalfarras.moplayer.ui.i18n.isolate
+import com.moalfarras.moplayer.ui.theme.rememberTvScale
 import com.moalfarras.moplayer.ui.i18n.ltr
 import com.moalfarras.moplayer.ui.i18n.player
 import com.moalfarras.moplayer.ui.theme.LocalMoVisuals
@@ -762,13 +763,14 @@ internal fun LiveInfoCard(
 ) {
     val strings = LocalStrings.current
     val ps = strings.player
+    val compact = rememberTvScale().isLowHeightLandscape
     GlassPanel(modifier = modifier, radius = 18.dp, highlighted = true, glow = accent.copy(alpha = 0.08f)) {
         Row(
-            Modifier.fillMaxWidth().padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(if (compact) 9.dp else 13.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChannelLogo(item, Modifier.size(58.dp), accent)
+            ChannelLogo(item, Modifier.size(if (compact) 42.dp else 54.dp), accent)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1125,8 +1127,9 @@ internal fun VodControls(
 ) {
     val strings = LocalStrings.current
     val ps = strings.player
+    val compact = !isTv && rememberTvScale().isLowHeightLandscape
     val horizontalInset = if (isTv) SafeHorizontal else 16.dp
-    val verticalInset = if (isTv) SafeVertical else 12.dp
+    val verticalInset = if (isTv) SafeVertical else if (compact) 6.dp else 12.dp
     val reduceMotion = LocalReduceControlMotion.current
     AnimatedVisibility(
         visible = visible,
@@ -1156,7 +1159,7 @@ internal fun VodControls(
                     .widthIn(max = 760.dp),
             ) {
                 Row(
-                    Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                    Modifier.padding(horizontal = 18.dp, vertical = if (compact) 6.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -1169,6 +1172,9 @@ internal fun VodControls(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (ui.playbackSignal.isNotBlank() && !compact) {
+                        Text(ui.playbackSignal.ltr(), color = Color(0xDFE5EBF2), fontSize = 13.sp, maxLines = 1)
+                    }
                     Text(videoSizeLabel, color = accent.copy(alpha = 0.9f), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -1178,7 +1184,7 @@ internal fun VodControls(
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = horizontalInset, vertical = verticalInset)
                     .widthIn(max = 900.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 9.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 GlassPanel(radius = 999.dp, modifier = Modifier.fillMaxWidth()) {
@@ -1186,8 +1192,8 @@ internal fun VodControls(
                 }
                 GlassPanel(radius = 22.dp, modifier = Modifier.fillMaxWidth(), glow = accent.copy(alpha = 0.04f)) {
                     Column(
-                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 9.dp),
                     ) {
                         // Media transport is never mirrored: +10 sits on the right, like the timeline
                         // and the remote's Right/FF keys, in Arabic too.

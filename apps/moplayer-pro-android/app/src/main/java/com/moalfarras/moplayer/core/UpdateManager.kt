@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
@@ -121,6 +123,12 @@ internal fun installStatusError(status: Int): UpdateError? = when (status) {
     else -> UpdateError.INSTALL_FAILED
 }
 
+internal fun canPrepareUpdate(info: AppUpdateInfo, enabled: Boolean, unmetered: Boolean): Boolean =
+    enabled && unmetered && info.updateAvailable && (info.apkSizeBytes ?: 0L) in 1L..(160L * 1024 * 1024) &&
+        info.checksumSha256.matches(Regex("[a-fA-F0-9]{64}")) &&
+        com.moalfarras.moplayer.data.repository.isManagedDownloadUrl(info.downloadUrl) &&
+        (info.downloadUrl.startsWith("/") || com.moalfarras.moplayer.data.network.WebApiEndpoint.isUsableOrigin(info.downloadUrl))
+
 /**
  * App-scoped owner of the in-app update: check, resumable download, SHA-256/package verification
  * and install. It outlives every screen (leaving Settings never cancels a download), runs one job
@@ -152,6 +160,56 @@ class UpdateManager(
     }
 
     private val busy: Boolean get() = job?.isActive == true
+
+    private val preferences by lazy { context.getSharedPreferences("updates", Context.MODE_PRIVATE) }
+    var autoPrepare: Boolean
+        get() = preferences.getBoolean("prepare_unmetered", true)
+        set(value) {
+            preferences.edit().putBoolean("prepare_unmetered", value).apply()
+            if (!value) stopPreparing()
+        }
+
+    private var preparation: Job? = null
+    private var attemptedVersion = 0
+
+    private fun unmetered(): Boolean {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivity.activeNetwork ?: return false
+        val caps = connectivity.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
+    /** Called on main only while browsing. No installer or permission prompt is launched here. */
+    fun prepareWhenIdle() {
+        if (!BuildConfig.SIDELOAD_UPDATES || BuildConfig.DEBUG || busy) return
+        val available = state.value as? UpdateState.Available ?: return
+        val info = available.info
+        if (attemptedVersion == info.latestVersionCode ||
+            !canPrepareUpdate(info, autoPrepare, runCatching { unmetered() }.getOrDefault(false))) return
+        attemptedVersion = info.latestVersionCode
+        val transfer = scope.launch {
+            try {
+                if (repository.verifiedApk(info) == null) downloadVerified(info, automatic = true)
+                mutableState.value = UpdateState.ReadyToInstall(info)
+            } catch (cancelled: CancellationException) {
+                mutableState.value = available
+                throw cancelled
+            } catch (_: Exception) {
+                // A background failure must leave manual download/retry accessible.
+                mutableState.value = available
+            }
+        }
+        preparation = transfer
+        job = transfer
+    }
+
+    fun stopPreparing() {
+        if (preparation?.isActive == true) {
+            attemptedVersion = 0
+            preparation?.cancel()
+        }
+    }
 
     /** Checks the server unless a check or transfer is running or the last check is younger than [CHECK_TTL_MS]. */
     fun check(force: Boolean = false) {
@@ -247,10 +305,15 @@ class UpdateManager(
     }
 
     /** Downloads and verifies; a resumed file that fails verification is downloaded once more from zero. */
-    private suspend fun downloadVerified(info: AppUpdateInfo): File {
+    private suspend fun downloadVerified(info: AppUpdateInfo, automatic: Boolean = false): File {
+        var nextNetworkCheck = 0L
         repeat(2) { attempt ->
             mutableState.value = UpdateState.Downloading(info, 0L, info.apkSizeBytes ?: -1L, reconnecting = false)
             val file = repository.download(info) { written, total, reconnecting ->
+                if (automatic && SystemClock.elapsedRealtime() >= nextNetworkCheck) {
+                    if (!unmetered()) throw CancellationException("Metered connection")
+                    nextNetworkCheck = SystemClock.elapsedRealtime() + 2_000
+                }
                 mutableState.value = UpdateState.Downloading(info, written, total, reconnecting)
             }
             mutableState.value = UpdateState.Verifying(info)

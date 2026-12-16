@@ -11,10 +11,10 @@ import com.moalfarras.moplayer.domain.model.ContentType
 import com.moalfarras.moplayer.domain.model.MediaItem
 
 /**
- * Rows per write transaction while streaming a catalog in: about 5 MB of entities at a time, and
+ * Rows per write transaction while streaming a catalog in: about 2.5 MB of entities at a time, and
  * few enough commits that screens observing the library are not re-queried too often.
  */
-internal const val CATALOG_WRITE_BATCH_SIZE = 4_000
+internal const val CATALOG_WRITE_BATCH_SIZE = 2_000
 
 /** SQLite on API 23 allows 999 bound variables; stay well below it for `IN (:ids)` lists. */
 private const val SQL_IN_CHUNK = 400
@@ -38,10 +38,15 @@ internal class CatalogWriter(
     private val batchSize: Int = CATALOG_WRITE_BATCH_SIZE,
 ) {
     private val pending = ArrayList<MediaEntity>(batchSize)
-    private val seen = HashMap<ContentType, HashSet<String>>()
+    // The repository serializes passes per source. Only one batch of identifiers lives on
+    // the heap. Older batches are recognized by their persisted, nonzero pass marker.
+    private val pass = java.util.UUID.randomUUID().leastSignificantBits
+    private val importedAt = System.currentTimeMillis()
+    private val existingTypes = mutableMapOf<ContentType, Boolean>()
+    private val pendingKeys = HashSet<String>()
     private var pendingCategories: List<CategoryEntity>? = null
 
-    /** Rows accepted in this pass (duplicates excluded). */
+    /** Provisional until flush excludes duplicates from earlier batches. */
     var accepted: Int = 0
         private set
 
@@ -50,9 +55,9 @@ internal class CatalogWriter(
         pendingCategories = categories
     }
 
-    /** Queues [item]; returns false when the same row was already written in this pass. */
+    /** Returns false for a duplicate within the pending batch. */
     suspend fun add(item: MediaItem): Boolean {
-        if (!seen.getOrPut(item.type) { HashSet() }.add(item.id)) return false
+        if (!pendingKeys.add(stateKey(item.type, item.id))) return false
         pending += item.toEntity()
         accepted++
         if (pending.size >= batchSize) flush()
@@ -63,6 +68,7 @@ internal class CatalogWriter(
         if (pending.isEmpty() && pendingCategories == null) return
         val batch = ArrayList(pending)
         pending.clear()
+        pendingKeys.clear()
         val categories = pendingCategories
         pendingCategories = null
         database.withTransaction {
@@ -71,11 +77,27 @@ internal class CatalogWriter(
             if (batch.isNotEmpty()) {
                 val states = HashMap<String, MediaStateSnapshot>()
                 batch.groupBy { it.type }.forEach { (type, rows) ->
+                    if (type !in existingTypes) {
+                        existingTypes[type] = database.mediaDao().countForServerType(serverId, type) > 0
+                    }
                     rows.map { it.id }.chunked(SQL_IN_CHUNK).forEach { ids ->
                         database.mediaDao().userStateForIds(serverId, type, ids).forEach { states[stateKey(it.type, it.id)] = it }
                     }
                 }
-                val merged = applyUserState(batch, states)
+                val merged = batch.mapNotNull { row ->
+                    val old = states[stateKey(row.type, row.id)]
+                    if (old?.catalogPass == pass) return@mapNotNull null
+                    // A missing date is never presented as a provider date. Only a genuinely new
+                    // item on a later pass gets a discovery timestamp for the Latest shelf.
+                    val sortKey = when {
+                        row.sortAddedAt > 0 -> row.sortAddedAt
+                        old != null -> old.sortAddedAt
+                        existingTypes[row.type] == true -> importedAt
+                        else -> 0L
+                    }
+                    row.withViewerState(old).copy(catalogPass = pass, sortAddedAt = sortKey)
+                }
+                accepted -= batch.size - merged.size
                 database.mediaDao().insertAll(merged)
                 database.mediaSearchDao().insertAll(merged.map { it.toSearchEntity() })
             }
@@ -97,12 +119,9 @@ internal class CatalogWriter(
         database.withTransaction {
             requireServer()
             types.forEach { type ->
-                val keep = seen[type].orEmpty()
-                val stale = database.mediaDao().idsForServerType(serverId, type).filterNot { it in keep }
-                stale.chunked(SQL_IN_CHUNK).forEach { ids ->
-                    database.mediaSearchDao().deleteIds(serverId, type, ids)
-                    database.mediaDao().deleteIds(serverId, type, ids)
-                }
+                // Search cleanup must read the stale IDs before their corresponding media disappear.
+                database.mediaSearchDao().deleteUnseen(serverId, type, pass)
+                database.mediaDao().deleteUnseen(serverId, type, pass)
             }
             if (categories != null) {
                 database.categoryDao().deleteForServerTypes(serverId, types.toList())
@@ -122,13 +141,13 @@ internal fun stateKey(type: ContentType, id: String): String = "${type.name}:$id
 /** Carries favorites, progress and lastPlayedAt from [states] onto freshly synced rows. */
 internal fun applyUserState(rows: List<MediaEntity>, states: Map<String, MediaStateSnapshot>): List<MediaEntity> {
     if (states.isEmpty()) return rows
-    return rows.map { row ->
-        val previous = states[stateKey(row.type, row.id)] ?: return@map row
-        row.copy(
-            isFavorite = previous.isFavorite,
-            watchPositionMs = previous.watchPositionMs,
-            watchDurationMs = previous.watchDurationMs,
-            lastPlayedAt = previous.lastPlayedAt,
-        )
-    }
+    return rows.map { row -> row.withViewerState(states[stateKey(row.type, row.id)]) }
 }
+
+private fun MediaEntity.withViewerState(previous: MediaStateSnapshot?): MediaEntity =
+    if (previous == null) this else copy(
+        isFavorite = previous.isFavorite,
+        watchPositionMs = previous.watchPositionMs,
+        watchDurationMs = previous.watchDurationMs,
+        lastPlayedAt = previous.lastPlayedAt,
+    )

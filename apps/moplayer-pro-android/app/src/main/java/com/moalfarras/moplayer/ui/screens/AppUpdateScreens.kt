@@ -161,7 +161,21 @@ fun AppUpdateEffects(manager: UpdateManager, deferInstaller: Boolean, onRefreshC
     val currentStrings by rememberUpdatedState(strings)
     var announcedVersion by rememberSaveable { mutableIntStateOf(0) }
     // Discover releases without stealing focus or opening an installer over playback.
-    // Download/install remains an explicit action in Settings, as Android requires.
+    // Give browsing priority over preparing an update. Installation always stays manual.
+    LaunchedEffect(manager, lifecycleOwner, deferInstaller) {
+        if (!BuildConfig.SIDELOAD_UPDATES || deferInstaller) return@LaunchedEffect
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                delay(30_000L)
+                while (true) {
+                    manager.prepareWhenIdle()
+                    delay(5 * 60_000L)
+                }
+            } finally {
+                manager.stopPreparing()
+            }
+        }
+    }
     LaunchedEffect(manager, lifecycleOwner, activity) {
         if (activity == null) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -423,6 +437,11 @@ fun AppUpdatePanel(isTv: Boolean) {
                         ?: u.versions(BuildConfig.VERSION_NAME, "—")
                     Text(versions, color = Color(0xB3FFFFFF), fontSize = tv.readableSp(13f, 13f), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            var prepare by remember(manager) { mutableStateOf(manager.autoPrepare) }
+            SettingSwitch(u.prepareUnmetered, prepare) { enabled ->
+                prepare = enabled
+                manager.autoPrepare = enabled
             }
             UpdateProgress(state, u, s)
             if (info != null && info.updateAvailable) {

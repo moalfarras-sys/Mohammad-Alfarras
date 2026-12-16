@@ -539,6 +539,7 @@ fun MediaPoster(
     val tv = rememberTvScale()
     val visuals = LocalMoVisuals.current
     val strings = LocalStrings.current
+    val lean = tv.isTv && LocalReduceMotion.current
     val width = posterWidth ?: tv.posterWidth
     val height = width / POSTER_ASPECT
     val isLive = item.type == ContentType.LIVE
@@ -566,8 +567,17 @@ fun MediaPoster(
         Box(
             Modifier
                 .fillMaxSize()
-                .clip(inner)
-                .background(if (isLive) LogoStageBrush else Brush.verticalGradient(listOf(visuals.surfaceHigh, visuals.surface))),
+                // FocusGlow already clips the outer shape. Avoid a second layer and an
+                // opaque fill behind a loaded poster while scrolling on slower TVs.
+                .then(if (lean) Modifier else Modifier.clip(inner))
+                .then(
+                    when {
+                        isLive -> Modifier.background(LogoStageBrush)
+                        lean && art == ArtState.Loaded -> Modifier
+                        lean -> Modifier.background(visuals.surface)
+                        else -> Modifier.background(Brush.verticalGradient(listOf(visuals.surfaceHigh, visuals.surface)))
+                    },
+                ),
         ) {
             if (art == ArtState.Failed) {
                 ArtworkPlaceholder(
@@ -594,9 +604,9 @@ fun MediaPoster(
                 )
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.55f).background(PosterScrimBrush))
                 Text(
-                    displayTitle(item.title, item.type),
+                    remember(item.title, item.type) { displayTitle(item.title, item.type) },
                     color = Color.White,
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, shadow = CardTextShadow),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold, shadow = if (lean) null else CardTextShadow),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
@@ -761,6 +771,7 @@ fun ChannelRow(
     val catchup = item.type == ContentType.LIVE && hasCatchup(item.catchup)
     val meta = remember(item, h) {
         buildList {
+            if (item.onAirTitle.isNotBlank()) add(h.epgNow + " · " + item.onAirTitle.isolate())
             if (item.type != ContentType.LIVE) add(typeLabel(item.type, h))
             if (item.categoryName.isNotBlank()) add(item.categoryName.isolate())
             item.releaseDate.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) && item.type != ContentType.LIVE }?.let(::add)

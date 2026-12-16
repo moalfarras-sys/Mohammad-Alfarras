@@ -176,6 +176,9 @@ data class SettingsStrings(
 )
 
 data class SearchStrings(
+    val onAir: String,
+    val noOnAir: String,
+    val didYouMean: (String) -> String,
     val clearQuery: String,
     val placeholder: String,
     val voicePrompt: String,
@@ -532,6 +535,9 @@ private val EnSearchStrings = SearchStrings(
     emptyBody = "Type or use voice search to find live channels, movies, series and episodes.",
     noResults = { query -> "No results for “$query”" },
     minChars = "Enter two letters or a number",
+    onAir = "On now",
+    noOnAir = "No matching programme is on now in the local TV guide.",
+    didYouMean = { "Did you mean “$it”?" },
     sectionLive = "Live TV",
     sectionMovies = "Movies",
     sectionSeries = "Series",
@@ -551,6 +557,9 @@ private val ArSearchStrings = SearchStrings(
     emptyBody = "اكتب أو استخدم البحث الصوتي للعثور على القنوات المباشرة والأفلام والمسلسلات والحلقات.",
     noResults = { query -> "لا نتائج لـ «${query.isolate()}»" },
     minChars = "اكتب حرفين أو رقمًا للبحث",
+    onAir = "يُعرض الآن",
+    noOnAir = "لا يوجد برنامج مطابق يُعرض الآن في دليل القنوات المحفوظ.",
+    didYouMean = { "هل تقصد «${it.isolate()}»؟" },
     sectionLive = "القنوات المباشرة",
     sectionMovies = "الأفلام",
     sectionSeries = "المسلسلات",

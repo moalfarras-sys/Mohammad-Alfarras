@@ -1048,7 +1048,7 @@ private fun FluidLoadingBar(progress: LoadProgress, reduceMotion: Boolean = fals
         Text(progress.phase, color = Color(0xCCE3BC78), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
         Canvas(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))) {
             drawRoundRect(Color(0x222A231E), cornerRadius = CornerRadius(size.height))
-            val filled = size.width * progress.percent.coerceIn(0f, 1f)
+            val filled = size.width * if (progress.total > 0) progress.percent.coerceIn(0f, 1f) else 1f
             drawRoundRect(
                 brush = Brush.linearGradient(
                     listOf(accent.copy(alpha = 0.5f), accent, accentB.copy(alpha = 0.8f)),

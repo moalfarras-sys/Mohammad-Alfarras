@@ -294,4 +294,16 @@ class PlaybackEnginePoliciesTest {
         assertEquals(listOf("vlc", "just"), installedExternalPlayers { it == "org.videolan.vlc" || it == "com.brouken.player" })
         assertEquals(listOf("com.mxtech.videoplayer.pro", "com.mxtech.videoplayer.ad"), EXTERNAL_PLAYER_PACKAGES["mx"])
     }
+
+    @Test fun learnedFormatUsesFreshCredentialsAndExpires() {
+        val ts = parseStreamRequest("https://panel.test/live/new/pass/3.ts?sig=new|User-Agent=Box")
+        val alternate = learnedRequest(ts, 800L, 900L)
+        assertEquals("https://panel.test/live/new/pass/3.m3u8?sig=new", alternate?.uri)
+        assertEquals("Box", alternate?.headers?.get("User-Agent"))
+        assertNull(learnedRequest(ts, -800L, 900L))
+        assertNull(learnedRequest(ts, 800L, 20L * 86_400_000))
+        assertNull(learnedRequest(ts, 1_000L, 900L))
+        assertTrue(formatKey(1, "same") != formatKey(2, "same"))
+        assertFalse(formatKey(1, "same").contains("same"))
+    }
 }

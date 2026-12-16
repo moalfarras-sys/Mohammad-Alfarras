@@ -116,6 +116,7 @@ data class UiState(
     val playingItem: MediaItem? = null,
     val searchQuery: String = "",
     val searchType: ContentType? = null,
+    val guideSearch: Boolean = false,
     val committedSearchQuery: String = "",
     val showExitDialog: Boolean = false,
     val notice: String? = null,
@@ -169,6 +170,7 @@ private data class CategoryCountKey(
 )
 
 private data class SearchQueryKey(
+    val guide: Boolean,
     val type: ContentType?,
     val serverId: Long,
     val query: String,
@@ -532,10 +534,11 @@ class MainViewModel(
         .map { state ->
             val server = state.activeServer
             val query = state.committedSearchQuery.trim()
-            if (server == null || !SearchText.isSearchable(query)) {
+            if (server == null || !SearchText.isSearchable(query) || (state.guideSearch && state.section != AppSection.SEARCH)) {
                 null
             } else {
                 SearchQueryKey(
+                    guide = state.guideSearch,
                     type = state.searchType,
                     serverId = state.libraryServerId(server.id),
                     query = query,
@@ -549,7 +552,20 @@ class MainViewModel(
             if (key == null) {
                 flowOf(PagingData.empty())
             } else {
-                iptv.search(key.serverId, key.query, key.type).map { pagingData ->
+                val pages = if (key.guide) flow {
+                    while (true) {
+                        val entries = try {
+                            iptv.onAir(key.serverId, key.query)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                        emit(PagingData.from(entries))
+                        delay(60_000L)
+                    }
+                } else iptv.search(key.serverId, key.query, key.type)
+                pages.map { pagingData ->
                     pagingData.filter { item ->
                         val isParental = key.parentalControlsEnabled && item.isAdultContent()
                         val hiddenLogo = key.hideChannelsWithoutLogo && item.type == ContentType.LIVE && item.posterUrl.isBlank()
@@ -1083,6 +1099,17 @@ class MainViewModel(
     }
 
     /** [zapScope]: the list CH+/CH- walk from now on (default: kept, or chosen from where playback starts). */
+    // A result click may open a series, a picker or a failed URL. Only a confirmed player
+    // callback for the current request can promote it to history.
+    private var awaitingHistory: MediaItem? = null
+
+    fun confirmPlaybackStarted(item: MediaItem) {
+        val requested = awaitingHistory ?: return
+        if (requested.serverId != item.serverId || requested.id != item.id || requested.type != item.type || internal.value.section != AppSection.PLAYER) return
+        awaitingHistory = null
+        viewModelScope.launch { iptv.notePlaybackStart(item) }
+    }
+
     private fun startPlayback(requested: MediaItem, recordHistory: Boolean, zapScope: LiveZapScope? = null) {
         val item = requested.withCurrentXtreamCredentials(internal.value.servers)
         if (internal.value.appBlock != null) {
@@ -1097,8 +1124,8 @@ class MainViewModel(
                 // Opening a result while the last word is half typed remembers the title instead.
                 commitSearchHistory(searchHistoryEntry(current.committedSearchQuery.ifBlank { current.searchQuery }, requested.title))
             }
-            viewModelScope.launch { iptv.notePlaybackStart(item) }
         }
+        awaitingHistory = item.takeIf { recordHistory && it.type != ContentType.SERIES }
         if (item.type == ContentType.SERIES) {
             seriesPrefetchJob?.cancel()
             seriesPrefetchJob = null
@@ -1135,7 +1162,9 @@ class MainViewModel(
         val current = internal.value
         val item = current.playingItem
         val back = current.returnSection.playerReturnSection()
-        if (item != null && item.type != ContentType.LIVE && durationMs > 0) {
+        val confirmed = awaitingHistory == null
+        awaitingHistory = null
+        if (confirmed && item != null && item.type != ContentType.LIVE && durationMs > 0) {
             viewModelScope.launch { iptv.updateWatch(item, positionMs, durationMs) }
         }
         // A channel left before the history dwell was only passed through: it is not recorded.
@@ -1674,7 +1703,7 @@ class MainViewModel(
     }
 
     /**
-     * The startup refresh (sources older than 3 h). It never starts while a sign-in, activation
+     * The startup refresh checks each section’s age and growth. It never starts while a sign-in, activation
      * import or another sync of the library is running, which used to download a new server twice
      * right after login (M7).
      */
@@ -1697,13 +1726,15 @@ class MainViewModel(
                 null
             } ?: return@launch
             val needsRefresh = try {
-                iptv.needsLibraryRefresh(fresh, SMART_REFRESH_INTERVAL_MS)
+                iptv.needsLibraryRefresh(fresh)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 fresh.lastSyncAt <= 0
             }
-            if (needsRefresh && !libraryWorkBusy() && internal.value.section != AppSection.PLAYER) startBackgroundLibraryRefresh(fresh)
+            if (needsRefresh && !libraryWorkBusy() && internal.value.section != AppSection.PLAYER &&
+                uiState.value.activeServer?.id == fresh.id && (fresh.sourceKey.ifBlank { fresh.id.toString() }) == key
+            ) startBackgroundLibraryRefresh(fresh)
         }
     }
 
@@ -1713,8 +1744,8 @@ class MainViewModel(
             internal.value.loading != null ||
             internal.value.backgroundRefresh != null
 
-    fun setSearchType(type: ContentType?) {
-        internal.update { it.copy(searchType = type, restoreFocusItem = null) }
+    fun setSearchType(type: ContentType?, guide: Boolean) {
+        internal.update { it.copy(searchType = type, guideSearch = guide, restoreFocusItem = null) }
     }
 
     fun setSearch(query: String) {
@@ -1737,6 +1768,7 @@ class MainViewModel(
                 it.copy(
                     searchQuery = query,
                     searchType = it.searchType.takeUnless { query.isBlank() },
+                    guideSearch = it.guideSearch && query.isNotBlank(),
                     focusedItem = null,
                     restoreFocusItem = null,
                 )
@@ -2898,9 +2930,7 @@ private fun String.urlEncode(): String =
 private fun String.urlDecode(): String =
     runCatching { URLDecoder.decode(this, StandardCharsets.UTF_8.name()) }.getOrDefault(this)
 
-// Silently pull newest catalog additions when the app is opened and >3h have passed since the last
-// sync (mirrors LibraryRefreshWorker) — content stays fresh without a full re-sync on every open.
-private const val SMART_REFRESH_INTERVAL_MS = 3 * 60 * 60 * 1000L
+// Let the first screen settle before checking per-section freshness.
 private const val STARTUP_REFRESH_DELAY_MS = 1_500L
 private const val SERIES_DETAIL_PREFETCH_DELAY_MS = 380L
 private const val MOVIE_DETAIL_PREFETCH_DELAY_MS = 520L
