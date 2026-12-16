@@ -15,6 +15,13 @@ import androidx.compose.ui.unit.dp
 import com.moalfarras.moplayer.ui.i18n.ArStrings
 import com.moalfarras.moplayer.ui.i18n.LocalStrings
 import com.moalfarras.moplayer.ui.theme.MoTheme
+import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.test.platform.app.InstrumentationRegistry
+import com.moalfarras.moplayer.core.Adaptive
+import com.moalfarras.moplayer.domain.model.ContentType
+import com.moalfarras.moplayer.domain.model.MediaItem
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +29,30 @@ import org.junit.Test
 @OptIn(ExperimentalTestApi::class)
 class HomeBrowseInstrumentedTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun rtlPosterGridKeepsTheColumnOnVerticalMoves() {
+        if (!Adaptive.isTv(InstrumentationRegistry.getInstrumentation().targetContext)) return
+        val list = (0 until 36).map {
+            MediaItem(it.toString(), 1, ContentType.MOVIE, "grid", title = "Poster $it", streamUrl = "")
+        }
+        val catalog = flowOf(PagingData.from(list))
+        compose.setContent {
+            CompositionLocalProvider(LocalStrings provides ArStrings, LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MoTheme {
+                    PosterGrid(catalog.collectAsLazyPagingItems(), null, {}, {}, {}, Modifier.size(440.dp, 480.dp))
+                }
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Poster 1").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Poster 1").performSemanticsAction(SemanticsActions.RequestFocus)
+        var descending = false
+        for (i in listOf(5, 9, 13, 17, 21, 17, 13, 9, 5, 1)) {
+            val direction = if (!descending) Key.DirectionDown else Key.DirectionUp
+            compose.onNode(isFocused()).performKeyInput { pressKey(direction) }
+            compose.onNodeWithText("Poster $i").assertIsFocused()
+            if (i == 21) descending = true
+        }
+    }
+
     @Test fun homeWithoutShelvesCanOpenLiveWithRemote() {
         var opened = false
         compose.setContent {

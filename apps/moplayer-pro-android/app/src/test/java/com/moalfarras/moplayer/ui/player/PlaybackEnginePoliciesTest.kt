@@ -12,6 +12,47 @@ import org.junit.Test
 
 class PlaybackEnginePoliciesTest {
 
+    @Test
+    fun qualityLimitsOnlyRepeatedStallsAndRecovers() {
+        val policy = LiveStability()
+        policy.sustainedStall(0)
+        assertFalse(policy.limited)
+        policy.sustainedStall(46_000)
+        assertFalse(policy.limited)
+        policy.sustainedStall(55_000)
+        assertTrue(policy.limited)
+        policy.recovered()
+        assertFalse(policy.limited)
+        policy.sustainedStall(57_000)
+        assertFalse(policy.limited)
+        assertFalse(LiveStability().limited)
+    }
+
+    @Test
+    fun onlyRetryUnstableXtreamTsOnceOnTheSameChannel() {
+        val ts = parseStreamRequest("http://panel.test/live/u/p/42.ts")
+        val hls = requireNotNull(alternateLiveFormatRequest(ts))
+        assertEquals("TS", ts.transportLabel())
+        assertEquals("HLS", hls.transportLabel())
+        assertTrue(shouldTryHlsAfterStalls(ts, LiveQualityMode.AUTO, false))
+        assertTrue(shouldTryHlsAfterStalls(ts, LiveQualityMode.STABLE, false))
+        assertFalse(shouldTryHlsAfterStalls(ts, LiveQualityMode.AUTO, true))
+        assertFalse(shouldTryHlsAfterStalls(ts, LiveQualityMode.ULTRA, false))
+        assertFalse(shouldTryHlsAfterStalls(ts, LiveQualityMode.BEST, false))
+        assertFalse(shouldTryHlsAfterStalls(hls, LiveQualityMode.AUTO, false))
+        assertFalse(shouldTryHlsAfterStalls(ts.copy(mimeType = MimeTypes.APPLICATION_M3U8), LiveQualityMode.AUTO, false))
+        assertFalse(shouldTryHlsAfterStalls(parseStreamRequest("https://cdn.test/feed.ts"), LiveQualityMode.AUTO, false))
+    }
+
+    @Test
+    fun jitterReserveAppliesAfterUnderrunOnly() {
+        for (weak in listOf(true, false)) for (large in listOf(true, false)) {
+            val p = livePlaybackProfile(weak, 3_000, large, sdkInt = 36)
+            assertTrue(p.bufferForPlaybackMs < 1_000)
+            assertTrue(p.bufferForPlaybackAfterRebufferMs in 3_100..p.minBufferMs)
+        }
+    }
+
     private val mb = 1024 * 1024
 
     // ── Buffer memory ───────────────────────────────────────────────────────────────────────

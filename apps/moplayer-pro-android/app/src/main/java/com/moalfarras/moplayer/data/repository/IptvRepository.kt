@@ -158,6 +158,25 @@ class IptvRepository(
             .takeIf { it.startsWith("eyJ") }
             ?.let { "Bearer $it" }
 
+    // Some panels reject the second identical account request immediately after login.
+    // Hand the validated result to the first sync only. Never reuse it across source edits.
+    private class LoginResult(
+        val id: Long,
+        val credentials: XtreamCredentials,
+        val account: JsonObject,
+        val at: Long = SystemClock.elapsedRealtime(),
+    )
+
+    private var pendingLogin: LoginResult? = null
+
+    @Synchronized
+    private fun takeLogin(serverId: Long): LoginResult? {
+        val login = pendingLogin ?: return null
+        if (login.id != serverId) return null
+        pendingLogin = null
+        return login.takeIf { SystemClock.elapsedRealtime() - it.at in 0L..30_000L }
+    }
+
     /** Library syncs in flight, per server: a second request joins the running one. */
     private val inFlightSyncs = HashMap<Long, InFlightSync>()
 
@@ -976,6 +995,7 @@ class IptvRepository(
     }
 
     suspend fun deleteServer(serverId: Long) = withContext(Dispatchers.IO) {
+        takeLogin(serverId)
         // The server row goes first, inside one transaction: a sync still running for it sees the
         // row missing at its next batch and stops instead of writing orphan rows.
         database.withTransaction {
@@ -1101,7 +1121,7 @@ class IptvRepository(
 
     suspend fun registerXtreamSource(name: String, baseUrl: String, username: String, password: String, playlistUrl: String = ""): ServerProfile {
         val host = XtreamSupport.hostLabel(XtreamSupport.normalizeServerBaseUrl(baseUrl) ?: baseUrl)
-        val credentials = resolveXtreamAccount(baseUrl, username, password, playlistUrl, host).first
+        val (credentials, account) = resolveXtreamAccount(baseUrl, username, password, playlistUrl, host)
         val normalizedBase = credentials.baseUrl
         val key = sourceKey("xtream", "$normalizedBase|${credentials.username}")
         val existing = withContext(Dispatchers.IO) { database.serverDao().getServerBySourceKey(key)?.toDomain() }
@@ -1120,6 +1140,7 @@ class IptvRepository(
             sourceKey = key,
         )
         val serverId = upsertServer(server)
+        synchronized(this) { pendingLogin = LoginResult(serverId, credentials, account) }
         database.serverDao().markActive(serverId, System.currentTimeMillis())
         if (existing != null && (existing.password != server.password || existing.playlistUrl != server.playlistUrl)) {
             // Stored stream URLs embed the old password: make the next pass (even a background
@@ -1427,7 +1448,13 @@ class IptvRepository(
         val strings = I18n.strings.sync
         val host = hostOf(server)
         progress(LoadProgress(strings.connecting, 2, 100))
-        val (credentials, root) = try {
+        val login = takeLogin(server.id)?.takeIf {
+            it.credentials.baseUrl == server.baseUrl && it.credentials.username == server.username &&
+                it.credentials.password == server.password && it.credentials.playlistUrl == server.playlistUrl
+        }
+        val (credentials, root) = if (login != null) {
+            login.credentials to login.account
+        } else try {
             resolveXtreamAccount(server.baseUrl, server.username, server.password, server.playlistUrl, host) {
                 progress(LoadProgress(strings.tryingAlternateAddress, 4, 100))
             }

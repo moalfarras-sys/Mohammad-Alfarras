@@ -5,6 +5,7 @@ import com.moalfarras.moplayer.core.PlaybackActivity
 import androidx.test.platform.app.InstrumentationRegistry
 import com.moalfarras.moplayer.data.db.MoPlayerDatabase
 import com.moalfarras.moplayer.data.network.NetworkModule
+import com.moalfarras.moplayer.data.network.XtreamService
 import com.moalfarras.moplayer.data.parser.M3uParser
 import com.moalfarras.moplayer.domain.model.ContentType
 import kotlinx.coroutines.runBlocking
@@ -27,11 +28,24 @@ class LibraryRefreshInstrumentedTest {
         val name = "xtream-qa-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, MoPlayerDatabase::class.java, name).build()
         try {
-            val repository = IptvRepository(db, NetworkModule.playlistService, NetworkModule::xtream,
-                null, NetworkModule.webApiService, M3uParser())
             val base = "http://127.0.0.1:$port"
-            val server = repository.registerXtreamSource("Local fixture", base, "qa", "qa")
+            val calls = AtomicInteger()
+            val upstream = NetworkModule.xtream(base)
+            val api = object : XtreamService by upstream {
+                override suspend fun rawPlayerApi(query: Map<String, String>): okhttp3.ResponseBody {
+                    if ("action" !in query) calls.incrementAndGet()
+                    return upstream.rawPlayerApi(query)
+                }
+            }
+            val repository = IptvRepository(db, NetworkModule.playlistService, { api },
+                null, NetworkModule.webApiService, M3uParser())
+            val server = requireNotNull(repository.registerXtreamFromPlaylistUrl(
+                "Local fixture", "$base/get.php?username=qa&password=qa&type=m3u_plus&output=ts",
+            ))
             repository.refreshServerFast(server).collect {}
+            assertEquals("duplicate login while importing", 1, calls.get())
+            repository.testServerConnection(server)
+            assertEquals("explicit checks must be fresh", 2, calls.get())
             // The optional stress fixture uses the same parser and database as the smoke test.
             // Count in SQLite so verification itself never materializes 100,000 IDs.
             fun expected(key: String, default: Int) =

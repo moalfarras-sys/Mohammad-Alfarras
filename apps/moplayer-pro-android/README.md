@@ -8,7 +8,7 @@ Kotlin + Jetpack Compose IPTV client for Android TV first, with adaptive phone/t
 | **Namespace** | `com.moalfarras.moplayerpro` |
 | **applicationId** | `com.moalfarras.moplayerpro` (debug: `com.moalfarras.moplayerpro.debug`) |
 | **Product name** | `MoPlayer Pro` |
-| **Build version** | `2.7.11` / code `81` |
+| **Build version** | `2.7.13` / code `83` |
 
 Open this folder in Android Studio. Before AI-assisted edits, read [AGENTS.md](AGENTS.md). This app is connected to `apps/web`, `apps/admin`, `packages/shared`, and Supabase migrations.
 
@@ -17,12 +17,17 @@ Supabase, activation URL, web API base URL, and product slug. No weather or foot
 
 This is the Pro line that evolved from the earlier Compose prototype. The installed app identity, Play package, launcher label, user-agent, and visible UI are now MoPlayer Pro.
 
-## Library and player behavior in 2.7.11
+## Library and player behavior in 2.7.13
+
+- The first Xtream refresh can consume the account response from login once, within 30 seconds, for the same source. Manual connection checks still contact the provider.
+- Compatible Xtream live channels offer a TS/HLS switch under the video tab. Two buffering events lasting at least 1.2 seconds within 45 seconds can trigger one HLS trial in Smart or Stable mode on a TS feed. A failed trial returns to the previous feed.
+- Smart mode on adaptive Media3 streams can temporarily apply the Stable quality cap after repeated interruptions. It removes the cap after 90 seconds of uninterrupted playback. Single-quality feeds cannot supply a lower rendition.
+- TV poster grids target the card one row above or below when available. Offscreen rows remain the responsibility of the lazy grid.
 
 - Schema 10 adds a per-pass marker. Keep the 9 → 10 migration and the exported schema. A completed pass removes missing items. Interrupted writes preserve earlier rows and can expose items from completed batches.
 - The active source is checked per Xtream section or per remote M3U playlist. A growing list of up to 10,000 items becomes eligible after one hour. Other lists use three hours. A failed request retains its backoff. Android can delay background work. Automatic imports defer new sections during playback. A manual refresh remains available.
 - Continue Watching uses playback progress. Latest uses source timestamps when available. An undated item first observed on a later pass uses its discovery time for sorting only.
-- After six seconds of stable live playback, a working alternate TS or HLS format can be remembered locally for up to 256 channels for 14 days. The memory contains opaque keys and format timestamps. Every attempt rebuilds the request with current credentials.
+- After 20 seconds of stable live playback, a working alternate TS or HLS format can be remembered locally for up to 256 channels for 14 days. The memory contains opaque keys and format timestamps. Every attempt rebuilds the request with current credentials.
 - Direct installs can prepare an update while browsing on a validated, unmetered connection. Installation requires user action. The About screen has a switch to disable automatic preparation.
 
 ## Verification and update integrity

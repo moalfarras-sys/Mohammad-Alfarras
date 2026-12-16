@@ -14,6 +14,40 @@ import org.junit.Test
 class Media3CompositionInstrumentedTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun repeatedTsWaitsTriggerOneTrialAndNeverCountStartupOrPendingZap() {
+        val session = PlayerSessionState()
+        val attempt = PlaybackAttemptState(InternalPlaybackEngine.LIBVLC, 0)
+        val ts = parseStreamRequest("http://panel.test/live/u/p/42.ts")
+        var changes = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            LiveQualityEffect(null, attempt, ts, LiveQualityMode.AUTO, 1080, true, session) {
+                changes++
+                attempt.liveFormatSwapped = true
+            }
+        }
+        fun waitForBuffer(ms: Long = 1_500) {
+            compose.runOnIdle { attempt.isBuffering = false }
+            compose.mainClock.advanceTimeBy(100)
+            compose.runOnIdle { attempt.isBuffering = true }
+            compose.mainClock.advanceTimeBy(ms)
+        }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.runOnIdle {
+            attempt.wasPlaying = true
+            attempt.liveFirstFrameRendered = true
+            session.userZapInFlight = true
+        }
+        waitForBuffer()
+        compose.runOnIdle { session.userZapInFlight = false }
+        waitForBuffer(300)
+        waitForBuffer()
+        compose.runOnIdle { assertEquals(0, changes) }
+        waitForBuffer()
+        waitForBuffer()
+        compose.runOnIdle { assertEquals(1, changes) }
+    }
+
     @Test fun asyncPreparationRetainsSessionAcrossRecompositionAndRecreatesAfterDisable() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val policy = Adaptive.performancePolicy(AppSettings(), Adaptive.performanceInfo(context))

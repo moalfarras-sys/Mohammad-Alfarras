@@ -61,27 +61,27 @@ export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   },
   moplayer2: {
     productSlug: "moplayer2",
-    releaseId: "release-moplayer2-v2-7-11",
-    releaseSlug: "moplayer2-2.7.11",
-    versionName: "2.7.11",
-    versionCode: 81,
-    publishedAt: "2026-12-16T13:03:21Z",
+    releaseId: "release-moplayer2-v2-7-13",
+    releaseSlug: "moplayer2-2.7.13",
+    versionName: "2.7.13",
+    versionCode: 83,
+    publishedAt: "2026-12-16T20:23:31Z",
     minSdk: 23,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Pro 2.7.11 streamlines Home and keeps Favorites in its own tab. History now waits for playback. TV grids use fewer layers on lower-power devices. Small growing sections refresh sooner, large libraries sync in smaller batches, search can find programmes on air and suggest recent spellings, and the player remembers a working alternate live format. Direct installs can prepare verified updates on unmetered connections. Installation remains manual.",
+      "MoPlayer Pro 2.7.13 adds TS and HLS switching on compatible live channels, better buffering and smart recovery. TV grids follow the same column during vertical remote navigation.",
     updateNotes:
-      "MoPlayer Pro 2.7.11 streamlines Home and keeps Favorites in its own tab. History now waits for playback. TV grids use fewer layers on lower-power devices. Small growing sections refresh sooner, large libraries sync in smaller batches, search can find programmes on air and suggest recent spellings, and the player remembers a working alternate live format. Direct installs can prepare verified updates on unmetered connections. Installation remains manual.",
+      "MoPlayer Pro 2.7.13 adds TS and HLS switching on compatible live channels, better buffering and smart recovery. TV grids follow the same column during vertical remote navigation.",
     compatibilityNotes:
       "Recommended universal MoPlayer Pro APK for Android 6.0+ and Android TV devices with ARM 32-bit or 64-bit processors.",
     asset: {
-      id: "asset-moplayer2-v2-7-11-universal",
+      id: "asset-moplayer2-v2-7-13-universal",
       label: "MoPlayer Pro Universal Android TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.11/app-universal-release.apk",
-      fileSizeBytes: 56007424,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-pro-v2.7.13/app-universal-release.apk",
+      fileSizeBytes: 56013021,
       checksumSha256:
-        "52f943c576fd90eea9e0c8c9c2a8d0cce967f07a66d66bc8870db13b597872d1",
+        "cd68d1acf574df152358d27d7e8807a3d9cafbe8c5e0678a9b73853b01efc559",
     },
   },
 };

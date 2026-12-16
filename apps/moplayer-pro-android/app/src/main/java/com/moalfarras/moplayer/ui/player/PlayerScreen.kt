@@ -185,7 +185,7 @@ fun PlayerScreen(
     }
     if (isLive && attempt.wasPlaying && !attempt.isBuffering && session.isPlaying && attempt.playbackError == null) {
         LaunchedEffect(attempt, attempt.liveFormatRequest) {
-            delay(6_000)
+            delay(20_000)
             LiveFormatMemory.confirm(item, streamRequest, attempt.liveFormatRequest)
         }
     }
@@ -815,10 +815,6 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(exoPlayer, liveQualityMode, performancePolicy.mode) {
-        if (isLive && exoPlayer != null) applyLiveQualityMode(exoPlayer, liveQualityMode, performancePolicy.maxVideoHeight)
-    }
-
     // ── Channel list data ───────────────────────────────────────────────────────────────────
 
     val zapList = rememberLiveZapList(item, relatedItems, isLive)
@@ -1143,8 +1139,18 @@ fun PlayerScreen(
     }
 
     fun liveOverlayActions(): List<LiveOverlayAction> = when (ui.liveOverlayTab) {
-        LiveOverlayTab.VIDEO_SIZE -> listOf(
+        LiveOverlayTab.VIDEO_SIZE -> listOfNotNull(
             LiveOverlayAction("${ps.changeSize} · $videoSizeLabel", true, ::cycleVideoSizeMode),
+            alternateLiveFormatRequest(attempt.liveFormatRequest ?: streamRequest)?.let { target ->
+                LiveOverlayAction(ps.switchFormat.fill(target.transportLabel().ltr()), false) {
+                    if (isForeground() && !attempt.userPaused && attempt.liveFormatTrial == null &&
+                        attempt.reconnectingSince == 0L && session.pendingZapItem == null
+                    ) {
+                        swapLiveFormat(cause = null)
+                        ui.showLiveZap = false
+                    }
+                }
+            },
             LiveOverlayAction(ps.qualitySmart, liveQualityMode == LiveQualityMode.AUTO) { setLiveQualityMode(LiveQualityMode.AUTO) },
             LiveOverlayAction(ps.qualityStable, liveQualityMode == LiveQualityMode.STABLE) { setLiveQualityMode(LiveQualityMode.STABLE) },
             LiveOverlayAction("4K", liveQualityMode == LiveQualityMode.BEST) { setLiveQualityMode(LiveQualityMode.BEST) },
@@ -1495,6 +1501,15 @@ fun PlayerScreen(
     val currentExoPlayer by rememberUpdatedState(exoPlayer)
     val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
     val isStarted = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    if (isLive) {
+        LiveQualityEffect(exoPlayer, attempt, playbackRequest, liveQualityMode,
+            performancePolicy.maxVideoHeight, isStarted, session) {
+            if (isForeground() && !attempt.liveFormatSwapped && attempt.isBuffering &&
+                attempt.playbackError == null && !attempt.userPaused && session.networkAvailable &&
+                !session.userZapInFlight && session.pendingZapItem == null
+            ) swapLiveFormat(cause = null)
+        }
+    }
 
     LaunchedEffect(item.id) {
         runCatching { playerFocusRequester.requestFocus() }
@@ -1613,6 +1628,7 @@ fun PlayerScreen(
         attempt.media3SurfaceAttempt,
         attempt.userPaused,
         attempt.reconnectNonce,
+        playbackRequest,
         useLibVlc,
         exoPlayer,
         isStarted,
@@ -1629,6 +1645,8 @@ fun PlayerScreen(
         )
         if (!isForeground() || !attempt.isBuffering || attempt.playbackError != null || attempt.userPaused) return@LaunchedEffect
         if (midStream) {
+            // A working TS feed must not be stranded on a silent HLS alternative.
+            if (session.networkAvailable && retryStalledLinkAfterFailedSwap()) return@LaunchedEffect
             // Offline this only shows "Waiting for network…"; the reconnect runs when it returns.
             startReconnect()
             return@LaunchedEffect
@@ -1861,7 +1879,7 @@ fun PlayerScreen(
                 paused = attempt.userPaused,
                 audioOnly = attempt.audioOnly,
                 hasError = errorVisible,
-                signal = ui.playbackSignal,
+                signal = listOf(playbackRequest.transportLabel(), ui.playbackSignal).filter { it.isNotBlank() }.joinToString(" · ").ltr(),
             )
             LiveZapOverlay(
                 visible = ui.showLiveZap,

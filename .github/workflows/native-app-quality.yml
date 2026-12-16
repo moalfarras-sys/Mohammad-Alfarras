@@ -60,6 +60,8 @@ jobs:
     timeout-minutes: 35
     strategy:
       fail-fast: false
+      # Let later emulators reuse the Gradle cache and limit concurrent Maven downloads.
+      max-parallel: 2
       matrix:
         include:
           - api: 29
@@ -114,6 +116,8 @@ jobs:
     timeout-minutes: 35
     strategy:
       fail-fast: false
+      # Let later emulators reuse the Gradle cache and limit concurrent Maven downloads.
+      max-parallel: 2
       matrix:
         include:
           - api: 29

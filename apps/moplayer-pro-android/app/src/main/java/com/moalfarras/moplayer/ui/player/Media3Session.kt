@@ -130,3 +130,52 @@ internal fun Media3LoadEffect(
         }
     }
 }
+
+/** One quality owner, reset across zaps even when the ExoPlayer instance is reused. */
+@Composable
+internal fun LiveQualityEffect(
+    player: androidx.media3.exoplayer.ExoPlayer?,
+    attempt: PlaybackAttemptState,
+    request: StreamRequest,
+    mode: LiveQualityMode,
+    maxHeight: Int,
+    started: Boolean,
+    session: PlayerSessionState,
+    onRepeatedStalls: () -> Unit,
+) {
+    val policy = remember(player, attempt, request, mode) { LiveStability() }
+    val limited = remember(policy) { mutableStateOf(false) }
+    val recover by rememberUpdatedState(onRepeatedStalls)
+    val observe = started && attempt.liveFirstFrameRendered && attempt.wasPlaying &&
+        !attempt.userPaused && attempt.playbackError == null && !attempt.audioOnly &&
+        attempt.reconnectingSince == 0L && session.networkAvailable && !session.userZapInFlight &&
+        session.pendingZapItem == null && !session.zapSettling
+    val buffering = attempt.isBuffering
+    val playing = session.isPlaying
+    // Do not count a second stall when isPlaying changes within a single buffering event.
+    LaunchedEffect(policy, observe, buffering, playing && !buffering) {
+        if (!observe) {
+            policy.recovered()
+        } else if (buffering) {
+            kotlinx.coroutines.delay(1_200)
+            if (!attempt.isBuffering || (player != null &&
+                    player.playbackState != androidx.media3.common.Player.STATE_BUFFERING)
+            ) return@LaunchedEffect
+            policy.sustainedStall(SystemClock.elapsedRealtime())
+            if (policy.limited && shouldTryHlsAfterStalls(request, mode, attempt.liveFormatSwapped)) {
+                recover()
+                return@LaunchedEffect
+            }
+        } else if (playing && policy.limited) {
+            kotlinx.coroutines.delay(90_000)
+            if (player?.isPlaying == false) return@LaunchedEffect
+            policy.recovered()
+        }
+        limited.value = policy.limited && request.isManifest() && mode == LiveQualityMode.AUTO
+    }
+    if (player != null) {
+        LaunchedEffect(policy, maxHeight, limited.value) {
+            applyLiveQualityMode(player, if (limited.value) LiveQualityMode.STABLE else mode, maxHeight)
+        }
+    }
+}

@@ -161,6 +161,7 @@ internal object XtreamSupport {
         .trim('"', '\'')
         .replace("&amp;", "&", ignoreCase = true)
         .replace("^&", "&")
+        .replace("\\&", "&")
 
     fun looksLikeXtreamPlaylistUrl(url: String): Boolean {
         val cleanedUrl = cleanSourceUrl(url).lowercase(Locale.US)

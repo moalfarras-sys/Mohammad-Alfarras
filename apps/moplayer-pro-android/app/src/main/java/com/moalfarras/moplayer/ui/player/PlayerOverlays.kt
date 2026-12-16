@@ -978,8 +978,15 @@ internal fun OpeningPill(
             currentOnSettled()
         }
     }
+    // Hide sub-second jitter without hiding a real wait. The timer belongs to this
+    // opening only, so a rapid zap cannot display the previous stream's status.
     if (visible && !suppressForZap) {
-        StatusPill(label, accent, modifier)
+        var show by remember(switchKey) { mutableStateOf(false) }
+        LaunchedEffect(switchKey) {
+            kotlinx.coroutines.delay(350)
+            show = true
+        }
+        if (show) StatusPill(label, accent, modifier)
     }
 }
 

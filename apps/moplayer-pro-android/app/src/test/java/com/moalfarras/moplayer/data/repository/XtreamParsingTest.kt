@@ -16,6 +16,16 @@ class XtreamParsingTest {
     private val credentials = XtreamCredentials("http://panel.example:8080/", "user", "pass")
 
     @Test
+    fun acceptsEscapedQuerySeparatorsWhenPastedFromMessages() {
+        val parsed = requireNotNull(XtreamSupport.extractCredentialsFromPlaylistUrl(
+            """http://panel.example/get.php?username=user\&password=a%26b\&type=m3u_plus\&output=ts""",
+        ))
+        assertEquals("user", parsed.username)
+        assertEquals("a&b", parsed.password)
+        assertEquals("ts", defaultLiveExtension(listOf("m3u8"), parsed.playlistUrl))
+    }
+
+    @Test
     fun liveStreamsAcceptNumbersAsStringsNullsAndBrokenRows() {
         val array = json.parseToJsonElement(
             """

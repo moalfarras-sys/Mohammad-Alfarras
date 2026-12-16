@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -735,7 +736,7 @@ private fun PagingChannelList(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PosterGrid(
+internal fun PosterGrid(
     items: LazyPagingItems<MediaItem>,
     restoreFocusItem: MediaItem?,
     onFocus: (MediaItem) -> Unit,
@@ -760,6 +761,9 @@ private fun PosterGrid(
     }
     val calmGrid = tv.isTv && LocalReduceMotion.current
     val gridState = rememberLazyGridState()
+    // Hold only attached cells. Focus properties are evaluated on each key event, so
+    // a rapid vertical repeat can target its logical column during a scroll animation.
+    val mounted = remember(items) { mutableMapOf<Int, FocusRequester>() }
     val targetKey = restoreFocusItem?.let(::mediaKey)
     val restoreIndex = remember(items.itemCount, targetKey) {
         restoreFocusItem?.let { target -> (0 until items.itemCount).firstOrNull { items.peek(it).sameMedia(target) } }
@@ -788,7 +792,7 @@ private fun PosterGrid(
         val columns = ((usable + spacing) / (tv.posterWidth + spacing)).toInt().coerceAtLeast(2)
         val cellWidth: Dp = (usable - spacing * (columns - 1)) / columns
         CompositionLocalProvider(
-            LocalBringIntoViewSpec provides rememberTvBringIntoViewSpec(),
+            LocalBringIntoViewSpec provides if (calmGrid) LocalBringIntoViewSpec.current else rememberTvBringIntoViewSpec(),
             LocalReduceControlMotion provides (calmGrid || LocalReduceControlMotion.current),
         ) {
             LazyVerticalGrid(
@@ -811,6 +815,12 @@ private fun PosterGrid(
                 ) { index ->
                     items[index]?.let { item ->
                         val focusRequester = remember(item.id, item.type, item.serverId) { FocusRequester() }
+                        if (tv.isTv) {
+                            DisposableEffect(index, focusRequester, mounted) {
+                                mounted[index] = focusRequester
+                                onDispose { if (mounted[index] === focusRequester) mounted.remove(index) }
+                            }
+                        }
                         if (pendingFocusIndex == index) {
                             LaunchedEffect(Unit) {
                                 delay(FOCUS_REQUEST_DELAY_MS)
@@ -820,6 +830,12 @@ private fun PosterGrid(
                         }
                         MediaPoster(
                             item = item,
+                            modifier = if (!tv.isTv) Modifier else Modifier.focusProperties {
+                                // LazyGrid owns offscreen composition and paging. The group
+                                // still blocks vertical exits at the first and last rows.
+                                up = mounted[index - columns] ?: FocusRequester.Default
+                                down = mounted[index + columns] ?: FocusRequester.Default
+                            },
                             onFocus = onFocus,
                             onClick = onPlay,
                             onFavorite = onFavorite,

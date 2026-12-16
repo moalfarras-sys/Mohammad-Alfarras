@@ -656,13 +656,15 @@ internal fun livePlaybackProfile(
     largeBuffer: Boolean,
     sdkInt: Int = Build.VERSION.SDK_INT,
 ): LivePlaybackProfile {
+    // TS panels can deliver several seconds in one burst. Keep zaps fast, but rebuild
+    // a full burst after an underrun so the next delivery gap does not immediately stall.
     val legacyOrLowPower = isPerformanceMode || sdkInt < 26
     return when {
         legacyOrLowPower -> LivePlaybackProfile(
             minBufferMs = policyLiveBufferMs.coerceIn(3_500, 6_000),
             maxBufferMs = 18_000,
             bufferForPlaybackMs = 500,
-            bufferForPlaybackAfterRebufferMs = 1_200,
+            bufferForPlaybackAfterRebufferMs = 3_200,
             targetOffsetMs = 5_500L,
             minOffsetMs = 3_000L,
             maxOffsetMs = 16_000L,
@@ -673,7 +675,7 @@ internal fun livePlaybackProfile(
             minBufferMs = policyLiveBufferMs.coerceIn(7_000, 10_000),
             maxBufferMs = 45_000,
             bufferForPlaybackMs = 900,
-            bufferForPlaybackAfterRebufferMs = 2_400,
+            bufferForPlaybackAfterRebufferMs = 4_000,
             targetOffsetMs = 8_500L,
             minOffsetMs = 5_000L,
             maxOffsetMs = 25_000L,
@@ -684,7 +686,7 @@ internal fun livePlaybackProfile(
             minBufferMs = policyLiveBufferMs.coerceIn(5_000, 8_000),
             maxBufferMs = 30_000,
             bufferForPlaybackMs = 650,
-            bufferForPlaybackAfterRebufferMs = 1_800,
+            bufferForPlaybackAfterRebufferMs = 3_500,
             targetOffsetMs = 7_000L,
             minOffsetMs = 4_000L,
             maxOffsetMs = 20_000L,
