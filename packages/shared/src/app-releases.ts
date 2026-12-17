@@ -36,27 +36,27 @@ export type CurrentAppRelease = {
 export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   moplayer: {
     productSlug: "moplayer",
-    releaseId: "release-moplayer-3-2-1",
-    releaseSlug: "moplayer-3.2.1",
-    versionName: "3.2.1",
-    versionCode: 53,
-    publishedAt: "2026-12-17T13:20:42Z",
+    releaseId: "release-moplayer-3-2-2",
+    releaseSlug: "moplayer-3.2.2",
+    versionName: "3.2.2",
+    versionCode: 54,
+    publishedAt: "2026-12-17T17:57:13Z",
     minSdk: 24,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Classic 3.2.1 keeps the remote on the selected film or series when returning from playback or details and protects the Settings cursor when resuming. Media3 can recover a slow VLC start for movies and episodes.",
+      "MoPlayer Classic 3.2.2 restores the selected movie or series after returning to the library on older Android devices. It also includes the Settings navigation, Live recovery and interactive weather updates.",
     updateNotes:
-      "MoPlayer Classic 3.2.1 keeps the remote on the selected film or series when returning from playback or details and protects the Settings cursor when resuming. Media3 can recover a slow VLC start for movies and episodes.",
+      "MoPlayer Classic 3.2.2 restores the selected movie or series after returning to the library on older Android devices. It also includes the Settings navigation, Live recovery and interactive weather updates.",
     compatibilityNotes:
       "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
     asset: {
-      id: "asset-moplayer-3-2-1-universal",
+      id: "asset-moplayer-3-2-2-universal",
       label: "Recommended TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.1/app-sideload-universal-release.apk",
-      fileSizeBytes: 60896852,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.2/app-sideload-universal-release.apk",
+      fileSizeBytes: 60897356,
       checksumSha256:
-        "5bfe856a7d261fa878e77f26c1b17ae09b8192c50966bb0537e1e5f221964386",
+        "2aaaa9ddc0fb9d6053e1cafb23c211c664097b1ab384c59fbc4e53575215962f",
     },
   },
   moplayer2: {

@@ -6,11 +6,19 @@ out of scope here. Read `apps/moplayer-android/AGENTS.md` before editing; it hol
 binding engineering rules. This file is the product plan: where 3.0 stands, what is next,
 and how to verify it.
 
-Last updated: 2026-12-17. **Classic 3.2.1 / code 53 is the published sideload release**.
-The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.1)
+Last updated: 2026-12-17. **Classic 3.2.2 / code 54 is the published sideload release**.
+The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.2)
 hosts the signed universal, arm64-v8a and armeabi-v7a APKs. Migration
-`supabase/migrations/20261217132042_moplayer_classic_321_release.sql` records the release
-and its three assets. The previous 3.2.0 / code 52 release remains available for recovery.
+`supabase/migrations/20261217175713_moplayer_classic_322_release.sql` records the release
+and its three assets. The previous 3.2.1 / code 53 release remains available for recovery.
+
+## Classic 3.2.2 library focus on older Android devices
+
+On Android 10 the window can return with the category rail focused after a
+stop and restart. Remember the poster key and position while the activity is
+paused. Consume the return once the window has focus and skip it after new
+input or a change of title. Reproduce with ClassicLibraryLayoutTest using
+the API 29 Pixel 2 and API 36 TV configurations in both reading directions.
 
 ## Classic 3.2.1 focus on return and playback recovery
 
