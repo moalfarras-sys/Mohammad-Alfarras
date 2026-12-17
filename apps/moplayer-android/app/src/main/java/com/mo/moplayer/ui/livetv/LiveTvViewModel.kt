@@ -305,8 +305,13 @@ class LiveTvViewModel @Inject constructor(
 
     fun adjacentChannel(direction: Int): ChannelEntity? {
         if (currentFilteredList.isEmpty()) return null
-        val index = Math.floorMod((_filteredChannelIndex.value ?: 0) + direction, currentFilteredList.size)
-        return selectChannel(currentFilteredList[index], immediateEpg = false)
+        var index = _filteredChannelIndex.value ?: 0
+        repeat(currentFilteredList.size) {
+            index = Math.floorMod(index + direction, currentFilteredList.size)
+            val candidate = currentFilteredList[index]
+            if (!isChannelDivider(candidate.name)) return selectChannel(candidate, immediateEpg = false)
+        }
+        return null
     }
 
     fun selectChannelByNumber(number: Int): ChannelEntity? {
@@ -358,11 +363,12 @@ class LiveTvViewModel @Inject constructor(
         }
 
         val currentIndex = filtered.indexOfFirst { it.channelId == _currentChannel.value?.channelId }
-        val selectedIndex = currentIndex.coerceAtLeast(0)
+        val selectedIndex = if (currentIndex >= 0) currentIndex
+            else filtered.indexOfFirst { !isChannelDivider(it.name) }.coerceAtLeast(0)
         _currentChannelIndex.value = selectedIndex
         _filteredChannelIndex.value = selectedIndex
         if (currentIndex < 0 && selectFallback) {
-            val first = filtered.first()
+            val first = filtered[selectedIndex]
             _currentChannel.value = first
             loadEpgForChannel(first)
         }

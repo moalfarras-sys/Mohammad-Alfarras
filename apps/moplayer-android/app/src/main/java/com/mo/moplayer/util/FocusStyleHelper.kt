@@ -185,7 +185,7 @@ object FocusStyleHelper {
 
     fun createLivingControl(context: Context, accentColor: Int, appearance: ClassicAppearance = ClassicAppearance.LIVING): StateListDrawable {
         val ink = ColorUtils.blendARGB(appearance.background, appearance.surface, 0.72f)
-        val outline = ColorUtils.blendARGB(accentColor, Color.WHITE, 0.28f)
+        val outline = ColorUtils.blendARGB(accentColor, Color.WHITE, 0.50f)
         val density = context.resources.displayMetrics.density
         val radius = appearance.panelCornerDp.coerceIn(8f, 16f) * density
         val strokeWidth = (2 * density).toInt().coerceAtLeast(1)
@@ -201,7 +201,7 @@ object FocusStyleHelper {
         }
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_pressed), surface(0.72f, active = true))
-            addState(intArrayOf(android.R.attr.state_focused), surface(0.42f, active = true))
+            addState(intArrayOf(android.R.attr.state_focused), surface(0.68f, active = true))
             addState(intArrayOf(android.R.attr.state_selected), surface(0.34f))
             addState(intArrayOf(), surface(0f))
         }

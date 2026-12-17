@@ -131,19 +131,57 @@ class LiveTvActivity : BaseTvActivity() {
         }
     }
 
+    private var continuity = LiveContinuity()
+    private var midStreamBuffering = false
+    private var monitor: Runnable? = null
+
+    private fun stopContinuityCheck() {
+        monitor?.let(handler::removeCallbacks)
+        monitor = null
+        midStreamBuffering = false
+        handler.removeCallbacks(rebufferShowRunnable)
+    }
+
+    private fun monitorPlayback(player: MediaPlayer) {
+        if (monitor != null || !isSurfaceReadyForMain) return
+        val owner = activePlaybackToken
+        val startedAt = SystemClock.uptimeMillis()
+        continuity = LiveContinuity()
+        monitor = object : Runnable {
+            override fun run() {
+                if (monitor !== this || mediaPlayer !== player || owner != activePlaybackToken ||
+                    !isSurfaceReadyForMain || isFinishing || isDestroying || fullPlayerOpen) return
+                val now = SystemClock.uptimeMillis()
+                if (continuity.stalled(player.time, now)) {
+                    android.util.Log.w("LiveTvPerf", "live_clock_stalled")
+                    stopMainPlayerAsync()
+                    hasStartedPlayback = false
+                    setLoadingOverlayVisible(false)
+                    handleStreamError()
+                    return
+                }
+                // A short Playing event followed by EndReached is not a successful retry.
+                if (retryCount > 0 && !midStreamBuffering && now - startedAt >= 20_000L) {
+                    retryCount = 0
+                    LivePlaybackRetryPolicy.onSuccess()
+                }
+                handler.postDelayed(this, 3_000L)
+            }
+        }.also { handler.postDelayed(it, 3_000L) }
+    }
+
     private fun setLiveRebufferingState(buffering: Boolean) {
         if (!hasStartedPlayback) {
-            // Initial channel load: immediate spinner (preserves existing behavior).
             setLoadingOverlayVisible(buffering)
             return
         }
-        // Mid-stream stall: debounce so micro-rebuffers don't flash the spinner.
+        // Progress callbacks arrive continuously. Do not restart the debounce for each one.
+        if (midStreamBuffering == buffering) return
+        midStreamBuffering = buffering
+        continuity.buffering(buffering, SystemClock.uptimeMillis())
         handler.removeCallbacks(rebufferShowRunnable)
-        if (buffering) {
-            handler.postDelayed(rebufferShowRunnable, REBUFFER_DEBOUNCE_MS)
-        } else {
-            setLoadingOverlayVisible(false)
-        }
+        if (buffering) handler.postDelayed(rebufferShowRunnable, REBUFFER_DEBOUNCE_MS)
+        else setLoadingOverlayVisible(false)
     }
 
     @Inject lateinit var playerPreferences: com.mo.moplayer.util.PlayerPreferences
@@ -598,9 +636,9 @@ class LiveTvActivity : BaseTvActivity() {
                         binding.liveIdleBackdrop.visibility = View.GONE
                         setLoadingOverlayVisible(false)
                         binding.networkErrorView.hide()
-                        retryCount = 0
                         retryScheduled = false
-                        LivePlaybackRetryPolicy.onSuccess()
+                        setLiveRebufferingState(false)
+                        monitorPlayback(player)
                         val startupMs = SystemClock.uptimeMillis() - lastChannelSwitchStartedAtMs
                         android.util.Log.i(
                             "LiveTvPerf",
@@ -630,6 +668,7 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     private fun stopMainPlayerAsync(releaseLibVlc: Boolean = false) {
+        stopContinuityCheck()
         val oldPlayer = mediaPlayer
         val oldVlc = if (releaseLibVlc) libVLC else null
         runCatching { oldPlayer?.setEventListener(null) }
@@ -685,7 +724,8 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     private fun handleStreamError() {
-        if (retryScheduled) return
+        if (retryScheduled || pendingZapPlay != null || fullPlayerOpen) return
+        stopContinuityCheck()
 
         val failedToken = activePlaybackToken
         if (retryCount == 0) checkAccountAfterFailure(failedToken)
@@ -715,8 +755,11 @@ class LiveTvActivity : BaseTvActivity() {
 
             handler.postDelayed(
                     {
+                        if (failedToken != activePlaybackToken || !retryScheduled ||
+                            isFinishing || isDestroying || fullPlayerOpen) return@postDelayed
                         retryScheduled = false
-                        if (failedToken != activePlaybackToken || isFinishing || isDestroying) {
+                        if (!isSurfaceReadyForMain) {
+                            resumeChannelOnForeground = currentChannel != null
                             return@postDelayed
                         }
                         // Check network before retrying
@@ -1494,6 +1537,7 @@ class LiveTvActivity : BaseTvActivity() {
                 retryScheduled = false
                 LivePlaybackRetryPolicy.reset()
             }
+            retryScheduled = false
             val requestToken = ++activePlayRequestToken
             activePlaybackToken = requestToken
             channelSwitchCount++
@@ -1894,6 +1938,16 @@ class LiveTvActivity : BaseTvActivity() {
         }
     }
 
+    private fun returnToChannelList(): Boolean {
+        val rows = channelAdapter.currentList
+        val last = focusedOrCurrentChannel?.channelId
+        val current = viewModel.currentChannel.value?.channelId
+        val position = rows.indexOfFirst { it.channel.channelId == last }.takeIf { it >= 0 }
+            ?: rows.indexOfFirst { it.channel.channelId == current }.takeIf { it >= 0 }
+            ?: rows.indexOfFirst { !isChannelDivider(it.channel.name) }.coerceAtLeast(0)
+        return focusChannelAt(position)
+    }
+
     private fun focusChannelAt(position: Int): Boolean {
         if (channelAdapter.itemCount <= 0) return false
         val safePosition = position.coerceIn(0, channelAdapter.itemCount - 1)
@@ -1963,6 +2017,7 @@ class LiveTvActivity : BaseTvActivity() {
     private fun tune(channel: ChannelEntity, debounce: Boolean = false) {
         hideOverlay()
         cancelPendingZapPlay()
+        retryScheduled = false
         if (debounce) scheduleZapPlay(channel) else playChannel(channel)
     }
 
@@ -2112,7 +2167,7 @@ class LiveTvActivity : BaseTvActivity() {
                             return focusChannelAt(idx)
                         }
                         keyCode == towardChannels && (isFocusInside(binding.rvGroups) || currentFocus?.id == R.id.btnOpenGuide) -> {
-                            return focusChannelAt(0)
+                            return returnToChannelList()
                         }
                         keyCode == towardChannels && isFocusInside(binding.rvChannels) -> {
                             return binding.btnQuickFavorite.requestFocus()
@@ -2194,7 +2249,7 @@ class LiveTvActivity : BaseTvActivity() {
                 towardChannels -> {
                     if (isFocusInside(binding.rvGroups) || currentFocus?.id == R.id.btnOpenGuide) {
                         resetOverlayTimeout()
-                        return focusChannelAt(0)
+                        return returnToChannelList()
                     }
                     if (isFocusInside(binding.rvChannels)) {
                         resetOverlayTimeout()
@@ -2237,6 +2292,8 @@ class LiveTvActivity : BaseTvActivity() {
         if (resumeChannelOnForeground) {
             resumeChannelOnForeground = false
             currentChannel?.let { playChannel(it) }
+        } else if (hasStartedPlayback && !retryScheduled) {
+            mediaPlayer?.let(::monitorPlayback)
         }
     }
 
@@ -2246,6 +2303,7 @@ class LiveTvActivity : BaseTvActivity() {
         handler.removeCallbacks(openingFocusRunnable)
         handler.removeCallbacks(hideOverlayRunnable)
         stopClockUpdate()
+        stopContinuityCheck()
         stopVideoPreview()
         if (isFinishing) {
             mediaPlayer?.pause()
