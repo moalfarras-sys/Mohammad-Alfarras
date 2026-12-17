@@ -22,6 +22,7 @@ class PlayerEngineManager internal constructor(
     private var primaryEngine: PlayerEngine? = null
     private var preferExoPrimary = true
     private var fallbackActive = false
+    private var vlcFallbackAllowed = true
     private var exoView: View? = null
     private var vlcView: View? = null
     private var callbackEngine: PlayerEngine? = null
@@ -60,13 +61,14 @@ class PlayerEngineManager internal constructor(
         attachCurrentView()
     }
 
-    fun play(url: String, title: String, startPositionMs: Long) {
+    fun play(url: String, title: String, startPositionMs: Long, allowVlcFallback: Boolean = true) {
         check(!released) { "Playback session already released" }
         generation++
         unbindCallback()
         lastUrl = url
         lastTitle = title
         lastPosition = startPositionMs.coerceAtLeast(0)
+        vlcFallbackAllowed = allowVlcFallback
         fallbackActive = false
         // Live HLS that cannot become MPEG-TS must never reach LibVLC (see LiveStreamRouting).
         val media3Only = isLive && LiveStreamRouting.needsMedia3(url, liveAllowedFormats)
@@ -112,7 +114,7 @@ class PlayerEngineManager internal constructor(
             override fun onBuffering(buffering: Boolean) = deliver { it.onBuffering(buffering) }
             override fun onPlaybackError(error: PlayerEngine.PlaybackError) {
                 if (!current()) return
-                val vlcMayPlay = !(isLive && LiveStreamRouting.needsMedia3(lastUrl, liveAllowedFormats))
+                val vlcMayPlay = vlcFallbackAllowed && !(isLive && LiveStreamRouting.needsMedia3(lastUrl, liveAllowedFormats))
                 if (exoDelegate.isInitialized() && source === exoDelegate.value && !fallbackActive &&
                     lastUrl.isNotEmpty() && vlcMayPlay
                 ) {

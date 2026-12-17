@@ -3,7 +3,13 @@ package com.mo.moplayer
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.SystemClock
+import android.text.method.PasswordTransformationMethod
 import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.TextView
+import androidx.core.view.descendants
+import org.junit.Assert.assertEquals
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -82,6 +88,90 @@ class ClassicLoginVisualTest {
             }
         } finally {
             DisplayScale.setLanguage(context, previousLanguage)
+        }
+    }
+
+    @Test fun loginFieldsKeepLabelsCursorAndSmartPasteInBothDirections() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val args = InstrumentationRegistry.getArguments()
+        val language = DisplayScale.language(context)
+        val size = DisplayScale.interfaceSize(context)
+        try {
+            instrumentation.setInTouchMode(false)
+            DisplayScale.setInterfaceSize(context, DisplayScale.InterfaceSize.LARGE)
+            for (locale in listOf("ar", "en")) {
+                DisplayScale.setLanguage(context, locale)
+                val entry = Intent(context, LoginActivity::class.java).putExtra("add_new_server", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                ActivityScenario.launch<LoginActivity>(entry).use { scenario ->
+                    val end = SystemClock.elapsedRealtime() + 10_000
+                    var ready = false
+                    do {
+                        scenario.onActivity { ready = it.findViewById<View>(R.id.btnChooseXtream)?.isShown == true }
+                        if (!ready) SystemClock.sleep(60)
+                    } while (!ready && SystemClock.elapsedRealtime() < end)
+                    assertTrue(ready)
+                    fun checkForm(name: String) {
+                        SystemClock.sleep(350)
+                        instrumentation.waitForIdleSync()
+                        scenario.onActivity {
+                            val card = it.findViewById<ViewGroup>(R.id.loginCardClean)
+                            for (label in card.descendants.filterIsInstance<TextView>().filter { v -> v.isShown }) {
+                                val layout = requireNotNull(label.layout)
+                                assertTrue("Clipped height $locale/$name: ${label.id}",
+                                    layout.height <= label.height - label.compoundPaddingTop - label.compoundPaddingBottom + 1)
+                                if (label is EditText) {
+                                    assertTrue("No permanent label", card.descendants.any { v ->
+                                        v.isShown && v.labelFor == label.id && v is TextView && v.text.isNotBlank()
+                                    })
+                                } else {
+                                    assertTrue("Truncated $locale/$name", (0 until layout.lineCount).all { line ->
+                                        layout.getEllipsisCount(line) == 0
+                                    })
+                                }
+                            }
+                        }
+                        capture(context, args, "login-$locale-$name")
+                    }
+                    checkForm("methods")
+                    scenario.onActivity { it.findViewById<View>(R.id.btnChooseXtream).performClick() }
+                    checkForm("account")
+                    scenario.onActivity {
+                        val server = it.findViewById<EditText>(R.id.etServerUrlClean)
+                        server.requestFocus()
+                        server.setText("https://example.test")
+                        server.setSelection(10)
+                        server.text.insert(10, "x")
+                        assertEquals(11, server.selectionStart)
+                        server.setText("https://example.test/get.php?username=demo&password=example&output=ts")
+                    }
+                    instrumentation.waitForIdleSync()
+                    scenario.onActivity {
+                        assertEquals("demo", it.findViewById<EditText>(R.id.etUsernameClean).text.toString())
+                        val password = it.findViewById<EditText>(R.id.etPasswordClean)
+                        assertTrue(password.transformationMethod is PasswordTransformationMethod)
+                        assertTrue(it.findViewById<View>(R.id.btnConnectClean).hasFocus())
+                        it.findViewById<View>(R.id.btnTogglePasswordClean).performClick()
+                        assertTrue(password.transformationMethod == null)
+                        it.onBackPressedDispatcher.onBackPressed()
+                        assertTrue(password.transformationMethod is PasswordTransformationMethod)
+                        assertTrue(it.findViewById<View>(R.id.btnChooseXtream).hasFocus())
+                        it.findViewById<View>(R.id.btnChooseM3u).performClick()
+                    }
+                    checkForm("playlist")
+                    scenario.onActivity {
+                        it.findViewById<View>(R.id.btnImportM3uClean).performClick()
+                        assertTrue(it.findViewById<View>(R.id.tvErrorClean).isShown)
+                        assertTrue(it.findViewById<View>(R.id.etM3uUrlClean).hasFocus())
+                        it.findViewById<View>(R.id.btnBackToMethodsClean).performClick()
+                        assertTrue(it.findViewById<View>(R.id.btnChooseM3u).hasFocus())
+                    }
+                }
+            }
+        } finally {
+            DisplayScale.setLanguage(context, language)
+            DisplayScale.setInterfaceSize(context, size)
         }
     }
 

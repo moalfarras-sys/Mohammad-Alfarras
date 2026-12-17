@@ -321,7 +321,7 @@
     <string name="weather_debug_apply">تطبيق</string>
     <string name="weather_debug_reset">إلغاء</string>
     
-    <string name="login_clean_title">تسجيل الدخول</string>
+    <string name="login_clean_title">أضف مصدر المشاهدة</string>
     <string name="btn_import_m3u_local">اختيار ملف M3U محلي</string>
     <string name="or_divider">أو</string>
 
@@ -453,11 +453,11 @@
     <string name="activation_entry_subtitle">اربط شاشة التلفزيون مع moalfarras.de باستخدام كود جهاز آمن.</string>
     <string name="activation_entry_button">فتح شاشة التفعيل</string>
     <string name="activation_entry_button_done">تم التفعيل - أضف مصدرًا</string>
-    <string name="login_choice_activation">التفعيل عبر الموقع</string>
-    <string name="login_choice_activation_subtitle">امسح QR من الهاتف ثم ارجع للتطبيق.</string>
-    <string name="login_choice_xtream">إضافة Xtream</string>
-    <string name="login_choice_xtream_subtitle">رابط السيرفر واسم المستخدم وكلمة المرور.</string>
-    <string name="login_choice_m3u">إضافة M3U</string>
+    <string name="login_choice_activation">الربط بالهاتف</string>
+    <string name="login_choice_activation_subtitle">امسح الرمز أو أدخل كود التفعيل</string>
+    <string name="login_choice_xtream">حساب Xtream</string>
+    <string name="login_choice_xtream_subtitle">عنوان الخادم وبيانات الحساب</string>
+    <string name="login_choice_m3u">قائمة M3U</string>
     <string name="home_empty_title">MoPlayer جاهز</string>
     <string name="home_empty_subtitle">حدّث المصدر من الإعدادات، أو أضف مصدراً من الإعدادات ← إدارة السيرفر.</string>
     <string name="home_empty_eyebrow">MOPLAYER</string>
@@ -465,7 +465,7 @@
     <string name="home_source_ready_subtitle">افتح البث المباشر أو الأفلام أو المسلسلات من الشريط في الأسفل. تم تحميل: %1$d قناة، %2$d فيلم، %3$d مسلسل.</string>
     <string name="home_source_ready_pending_subtitle">جارٍ تحميل المكتبة من %1$s. يفتح البث المباشر والأفلام والمسلسلات فور جاهزيتها.</string>
     <string name="source_status_label_format">%1$s - %2$s</string>
-    <string name="login_choice_m3u_subtitle">رابط playlist أو ملف M3U من الجهاز.</string>
+    <string name="login_choice_m3u_subtitle">رابط أو ملف من هذا الجهاز</string>
     <string name="activation_title">تفعيل MoPlayer</string>
     <string name="activation_subtitle">استخدم الهاتف أو الكمبيوتر لربط هذه الشاشة. الكود صالح لمدة 15 دقيقة ولا نستخدم عنوان MAC الحقيقي.</string>
     <string name="activation_code_label">كود الجهاز</string>
@@ -526,11 +526,11 @@
     <string name="login_hero_feature_value_one">واجهة زجاجية</string>
     <string name="login_hero_feature_label_two">التحكّم</string>
     <string name="login_hero_feature_value_two">جاهز للريموت</string>
-    <string name="login_form_subtitle">استخدم التفعيل من الموقع، أو أضف خادم Xtream/M3U مباشرة.</string>
+    <string name="login_form_subtitle">اختر طريقة الإضافة أو الصق الرابط الذي أرسله لك المزوّد.</string>
     <string name="login_brand_mo">Mo</string>
     <string name="login_brand_player">Player</string>
     <string name="login_brand_byline">بواسطة Moalfarras</string>
-    <string name="login_back_to_methods">العودة لطرق الدخول</string>
+    <string name="login_back_to_methods">تغيير طريقة الدخول</string>
     <string name="login_iptv_explainer">مشغّل IPTV سينمائي لقنواتك المباشرة وأفلامك ومسلسلاتك. أضِف مزوّدك مرة واحدة وتحكّم بكل شيء عبر ريموت التلفزيون.</string>
     <string name="login_source_chip_one">Xtream</string>
     <string name="login_source_chip_two">M3U</string>
@@ -728,10 +728,10 @@
     <string name="epg_channels_count">%1$d قناة</string>
     <string name="activation_eyebrow">الربط عبر الموقع</string>
     <string name="home_brand_tagline">تلفزيون مميز</string>
-    <string name="login_hint_server_url">رابط السيرفر</string>
+    <string name="login_hint_server_url">عنوان الخادم</string>
     <string name="login_hint_username">اسم المستخدم</string>
     <string name="login_hint_password">كلمة المرور</string>
-    <string name="login_hint_m3u_url">رابط قائمة M3U</string>
+    <string name="login_hint_m3u_url">رابط القائمة</string>
     <string name="login_designed_by">تصميم Moalfarras</string>
     <string name="action_resume">متابعة</string>
     <string name="player_live_badge">● مباشر</string>
@@ -1149,4 +1149,18 @@
         <item quantity="other">%s عنوان</item>
     </plurals>
     <string name="settings_open_hint">اضغط OK لفتح القسم</string>
+    <string name="login_paste_source">لصق الرابط والتعرّف عليه</string>
+    <string name="login_xtream_help">أدخل بيانات حسابك أو الصق الرابط الكامل في حقل عنوان الخادم.</string>
+    <string name="login_playlist_help">الصق رابط القائمة أو اختر ملفاً محفوظاً على الجهاز.</string>
+    <string name="login_review">راجع البيانات ثم أكّد الاتصال.</string>
+    <string name="login_paste_invalid">انسخ رابط الخادم أو القائمة أولاً.</string>
+    <string name="login_paste_incomplete">رابط الحساب ناقص. تأكد من اسم المستخدم وكلمة المرور.</string>
+    <string name="login_enter_user">أدخل اسم المستخدم</string>
+    <string name="login_enter_password">أدخل كلمة المرور</string>
+    <string name="login_reveal">إظهار كلمة المرور</string>
+    <string name="login_conceal">إخفاء كلمة المرور</string>
+    <string name="login_import_link">استيراد من الرابط</string>
+    <string name="login_import_file">اختيار ملف من الجهاز</string>
+    <string name="login_connect_account">الاتصال بالخادم</string>
+    <string name="login_paired">تم الربط · إدارة عبر الموقع</string>
 </resources>

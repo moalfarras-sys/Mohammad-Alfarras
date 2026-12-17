@@ -7,11 +7,13 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.mo.moplayer.ui.common.LibraryReturnFocus
 import com.mo.moplayer.ui.movies.MoviesActivity
 import com.mo.moplayer.ui.series.SeriesActivity
 import com.mo.moplayer.util.DisplayScale
@@ -113,6 +115,20 @@ class ClassicLibraryLayoutTest {
                     }
                     focused == expected
                 }
+                if (row == 0) {
+                    // Leaving for playback must not restore the first attached
+                    // poster just because it has the same layout ID.
+                    scenario.moveToState(Lifecycle.State.CREATED)
+                    scenario.moveToState(Lifecycle.State.RESUMED)
+                    waitForGrid {
+                        var retained = false
+                        scenario.onActivity { activity ->
+                            val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                            retained = grid.findViewHolderForAdapterPosition(expected)?.itemView?.hasFocus() == true
+                        }
+                        retained
+                    }
+                }
                 if (row == 1) {
                     // Paging can move Android focus to the header when a card is temporarily detached.
                     scenario.onActivity { activity ->
@@ -135,6 +151,37 @@ class ClassicLibraryLayoutTest {
                 val rail = activity.findViewById<RecyclerView>(R.id.rvCategories)
                 assertTrue(rail.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS)
             }
+            verifyRecycledPoster(scenario, expected)
+        }
+    }
+
+    // Reproduce a detached target independently of system bar timing on API 29.
+    private fun <T : Activity> verifyRecycledPoster(scenario: ActivityScenario<T>, position: Int) {
+        val cursor = LibraryReturnFocus { "fixture-$it" }
+        scenario.onActivity { activity ->
+            val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+            assertTrue(grid.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus() == true)
+            cursor.remember(grid)
+            assertTrue(activity.findViewById<View>(R.id.btnBack).requestFocus())
+            (grid.layoutManager as GridLayoutManager).scrollToPositionWithOffset(0, 0)
+        }
+        waitForGrid {
+            var detached = false
+            scenario.onActivity { activity ->
+                val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                detached = grid.findViewHolderForAdapterPosition(0) != null &&
+                    grid.findViewHolderForAdapterPosition(position) == null
+            }
+            detached
+        }
+        scenario.onActivity { cursor.restore(it.findViewById(R.id.rvMovies)) }
+        waitForGrid {
+            var restored = false
+            scenario.onActivity { activity ->
+                val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                restored = grid.findViewHolderForAdapterPosition(position)?.itemView?.hasFocus() == true
+            }
+            restored
         }
     }
 

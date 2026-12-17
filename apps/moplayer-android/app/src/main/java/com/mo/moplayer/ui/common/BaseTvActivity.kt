@@ -25,16 +25,10 @@ abstract class BaseTvActivity : BaseThemedActivity() {
     protected open val screenId: String
         get() = this::class.java.simpleName
 
-    /**
-     * Whether to enable automatic focus tracking
-     * DISABLED by default to avoid conflicts with existing focus systems
-     */
+    /** Screens with their own focus model can opt out of generic focus memory. */
     protected open val enableFocusTracking: Boolean = true
 
-    /**
-     * Whether to restore focus on resume
-     * DISABLED by default to avoid conflicts with existing focus systems
-     */
+    /** Restore a saved control only when the screen has no current focus. */
     protected open val restoreFocusOnResume: Boolean = true
 
     /**
@@ -63,10 +57,7 @@ abstract class BaseTvActivity : BaseThemedActivity() {
 
     override fun onPause() {
         if (enableFocusTracking) {
-            val focused = currentFocus
-            if (focused != null && focused.id != View.NO_ID) {
-                TvNavigationManager.saveFocusState(screenId, focused.id)
-            }
+            currentFocus?.let { TvNavigationManager.saveFocusState(screenId, it) }
         }
         super.onPause()
     }

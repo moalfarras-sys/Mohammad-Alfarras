@@ -42,10 +42,6 @@ class LoginViewModel @Inject constructor(
     private val _loadingMessage = MutableLiveData<String>()
     val loadingMessage: LiveData<String> = _loadingMessage
     
-    // Track which tab is active
-    private val _activeTab = MutableLiveData(LoginTab.XTREAM)
-    val activeTab: LiveData<LoginTab> = _activeTab
-    
     init {
         checkExistingLogin()
     }
@@ -59,11 +55,8 @@ class LoginViewModel @Inject constructor(
         }
     }
     
-    fun setActiveTab(tab: LoginTab) {
-        _activeTab.value = tab
-    }
-    
-    fun login(serverUrl: String, username: String, password: String) {
+    fun login(serverUrl: String, username: String, password: String, outputFormat: String? = null) {
+        if (_isLoading.value == true) return
         // Validate inputs
         if (serverUrl.isBlank() || username.isBlank() || password.isBlank()) {
             _loginState.value = LoginState.Error(str(R.string.login_error_empty))
@@ -95,7 +88,8 @@ class LoginViewModel @Inject constructor(
                         username = username,
                         password = password,
                         serverType = "xtream",
-                        authResponse = authResponse
+                        authResponse = authResponse,
+                        preferredOutputFormat = outputFormat
                     )
 
                     // Sync content in background (prevents heavy login-time work / OOM on low-RAM TVs)
@@ -119,6 +113,7 @@ class LoginViewModel @Inject constructor(
      * Import M3U playlist from URL
      */
     fun importM3uFromUrl(url: String, playlistName: String, epgUrl: String? = null) {
+        if (_isLoading.value == true) return
         if (url.isBlank()) {
             _loginState.value = LoginState.Error(str(R.string.login_error_enter_playlist_url))
             return
@@ -379,37 +374,6 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    private val _detectedCredentials = MutableLiveData<DetectedCredentials>()
-    val detectedCredentials: LiveData<DetectedCredentials> = _detectedCredentials
-
-    fun detectLoginType(input: String) {
-        if (input.isBlank()) return
-
-        // Check for M3U URL
-        if (input.endsWith(".m3u") || input.endsWith(".m3u8")) {
-            if (_activeTab.value != LoginTab.M3U) { 
-                 _detectedCredentials.value = DetectedCredentials.M3u(input)
-            }
-            return
-        }
-
-        // Check for Xtream Codes URL (username=...&password=...)
-        if (ProviderSourceUrlParser.isXtreamUrl(input)) {
-            ProviderSourceUrlParser.parseXtream(input)?.let { credentials ->
-                _detectedCredentials.value = DetectedCredentials.Xtream(
-                    credentials.serverUrl,
-                    credentials.username,
-                    credentials.password
-                )
-            }
-        }
-    }
-
-    sealed class DetectedCredentials {
-        data class Xtream(val url: String, val username: String, val password: String) : DetectedCredentials()
-        data class M3u(val url: String) : DetectedCredentials()
-    }
-    
     enum class LoginTab {
         XTREAM, M3U
     }

@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
@@ -17,14 +18,15 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
-import android.text.Editable
-import android.text.TextWatcher
+import androidx.core.widget.doOnTextChanged
 import android.text.method.PasswordTransformationMethod
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup.MarginLayoutParams
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.AnimationUtils
 import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,7 +35,12 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import com.mo.moplayer.R
@@ -82,8 +89,9 @@ class LoginActivity : AppCompatActivity() {
     private val viewModel: LoginViewModel by viewModels()
 
     private var isPasswordVisible = false
-    private val passwordRevealHandler = Handler(Looper.getMainLooper())
-    private var lastTypedChar: Char? = null
+    private var preferredOutput: String? = null
+    private var returningTo = R.id.btnChooseActivation
+    private var fillingLink = false
     
     // Animation Sets
     private var logoAnimatorSet: AnimatorSet? = null
@@ -155,7 +163,6 @@ class LoginActivity : AppCompatActivity() {
     private var remoteSetupEnabled = true
     private var lastWeatherEnabled = false
     private var lastWeatherQuality = WeatherService.EFFECT_QUALITY_OFF
-    private var lastProcessedClipboardText: String? = null
     private val websiteSourceHandler = Handler(Looper.getMainLooper())
     private var websiteSourcePollAttempts = 0
     private var pendingWebsiteSourceId: String? = null
@@ -213,8 +220,8 @@ class LoginActivity : AppCompatActivity() {
             window.setBackgroundDrawableResource(R.color.cinematic_bg_base)
 
             setupUI()
+            setupKeyboard()
             setupBackNavigation()
-            setupTabs()
             setupFormNavigation()
             setupPasswordToggle()
             observeViewModel()
@@ -282,13 +289,13 @@ class LoginActivity : AppCompatActivity() {
         binding.btnConnectClean.isEnabled = setupEnabled && !loading
         binding.btnImportM3uClean.isEnabled = setupEnabled && !loading
         binding.btnImportM3uLocalClean.isEnabled = setupEnabled && !loading
-        binding.btnOpenActivationClean.isEnabled = setupEnabled
-        binding.activationEntryCard.isEnabled = setupEnabled
+        binding.btnChooseActivation.isEnabled = setupEnabled
+        binding.btnPasteSource.isEnabled = setupEnabled && !loading
 
         if (!setupEnabled) {
             binding.tvErrorClean.text = blockedMessage
             binding.tvErrorClean.isVisible = true
-            binding.tvErrorClean.requestFocus()
+            revealMessage()
         } else if (config.message.isNotBlank()) {
             binding.tvErrorClean.text = config.message
             binding.tvErrorClean.isVisible = true
@@ -475,241 +482,157 @@ class LoginActivity : AppCompatActivity() {
         val wallpaperTheme: Int
     )
 
-    private fun setupUI() {
-        // Set initial focus
-        ensureInitialTvFocus()
+    private fun setupKeyboard() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val scroll = binding.loginScroll
+        // NestedScrollView otherwise starts a second smooth scroll on resize,
+        // moving the active field above its label on a short landscape screen.
+        scroll.isSmoothScrollingEnabled = false
+        val base = (scroll.layoutParams as MarginLayoutParams).bottomMargin
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            if ((scroll.layoutParams as MarginLayoutParams).bottomMargin != base + keyboard) {
+                scroll.updateLayoutParams<MarginLayoutParams> { bottomMargin = base + keyboard }
+                scroll.doOnPreDraw {
+                    if (keyboard > 0) alignEditor()
+                    else if (scroll.height >= binding.loginCardClean.height) scroll.scrollTo(0, 0)
+                }
+            }
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
+    }
 
-        setupInputTextVisibilityFix()
-        showInitialSetupChoices()
+    private fun alignEditor() {
+        val scroll = binding.loginScroll
+        val field = currentFocus as? EditText ?: return
+        if (!field.isShown) return
+        val bounds = Rect()
+        field.getDrawingRect(bounds)
+        scroll.offsetDescendantRectToMyCoords(field, bounds)
+        // Reserve the area above the cursor for the permanent field label.
+        scroll.scrollTo(0, (bounds.centerY() - scroll.height * 3 / 5).coerceAtLeast(0))
+    }
 
-        // Setup button click listeners
-        binding.btnChooseActivation.setOnClickListener {
-            animateButtonPress(it)
-            startActivity(Intent(this, DeviceActivationActivity::class.java))
-        }
-        binding.btnChooseXtream.setOnClickListener {
-            animateButtonPress(it)
-            showSourceForm(LoginViewModel.LoginTab.XTREAM)
-        }
-        binding.btnChooseM3u.setOnClickListener {
-            animateButtonPress(it)
-            showSourceForm(LoginViewModel.LoginTab.M3U)
-        }
-        binding.btnChooseActivation.setOnKeyListener { v, keyCode, event ->
-            if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP) {
-                animateButtonPress(v)
-                startActivity(Intent(this, DeviceActivationActivity::class.java))
-                true
-            } else false
-        }
-        binding.btnChooseXtream.setOnKeyListener { v, keyCode, event ->
-            if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP) {
-                animateButtonPress(v)
-                showSourceForm(LoginViewModel.LoginTab.XTREAM)
-                true
-            } else false
-        }
-        binding.btnChooseM3u.setOnKeyListener { v, keyCode, event ->
-            if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP) {
-                animateButtonPress(v)
-                showSourceForm(LoginViewModel.LoginTab.M3U)
-                true
-            } else false
-        }
-        binding.btnConnectClean.setOnClickListener {
-            animateButtonPress(it)
-            attemptXtreamConnect()
-        }
-        binding.btnImportM3uClean.setOnClickListener {
-            animateButtonPress(it)
-            attemptM3uImport()
-        }
-        binding.btnImportM3uLocalClean.setOnClickListener {
-            animateButtonPress(it)
-            openM3uFilePicker()
-        }
-        binding.btnOpenActivationClean.setOnClickListener {
-            animateButtonPress(it)
-            startActivity(Intent(this, DeviceActivationActivity::class.java))
-        }
-        binding.btnBackToMethodsClean.setOnClickListener {
-            animateButtonPress(it)
-            showInitialSetupChoices()
-        }
+    private fun hideKeyboard() {
+        WindowCompat.getInsetsController(window, binding.root).hide(WindowInsetsCompat.Type.ime())
+    }
 
-        // Handle D-Pad selection
-        binding.btnConnectClean.setOnKeyListener { v, keyCode, event ->
-            when {
-                keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.btnBackToMethodsClean.requestFocus()
-                    true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.etPasswordClean.requestFocus()
-                    true
-                }
-                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP -> {
-                    animateButtonPress(v)
-                    attemptXtreamConnect()
-                    true
-                }
-                else -> false
-            }
+    private fun setupUI() = with(binding) {
+        btnChooseActivation.setOnClickListener {
+            startActivity(Intent(this@LoginActivity, DeviceActivationActivity::class.java))
         }
-
-        binding.btnImportM3uClean.setOnKeyListener { v, keyCode, event ->
-            when {
-                keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.btnImportM3uLocalClean.requestFocus()
-                    true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.etM3uUrlClean.requestFocus()
-                    true
-                }
-                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP -> {
-                    animateButtonPress(v)
-                    attemptM3uImport()
-                    true
-                }
-                else -> false
-            }
+        btnChooseXtream.setOnClickListener { showSourceForm(LoginViewModel.LoginTab.XTREAM) }
+        btnChooseM3u.setOnClickListener { showSourceForm(LoginViewModel.LoginTab.M3U) }
+        btnPasteSource.setOnClickListener {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            val clip = runCatching { clipboard.primaryClip }.getOrNull()
+            val link = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
+            previewLink(link, fromMenu = true)
         }
-        
-        binding.btnImportM3uLocalClean.setOnKeyListener { v, keyCode, event ->
-            when {
-                keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.btnBackToMethodsClean.requestFocus()
-                    true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.btnImportM3uClean.requestFocus()
-                    true
-                }
-                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP -> {
-                    animateButtonPress(v)
-                    openM3uFilePicker()
-                    true
-                }
-                else -> false
-            }
-        }
-        binding.activationEntryCard.setOnClickListener {
-            binding.btnOpenActivationClean.requestFocus()
-        }
-        binding.activationEntryCard.setOnKeyListener { _, keyCode, event ->
-            when {
-                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP -> {
-                    binding.btnOpenActivationClean.requestFocus()
-                    true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN -> {
-                    if (binding.viewFlipperLoginClean.displayedChild == 0) {
-                        binding.btnConnectClean.requestFocus()
-                    } else {
-                        binding.btnImportM3uLocalClean.requestFocus()
-                    }
-                    true
-                }
-                else -> false
-            }
-        }
-        binding.btnOpenActivationClean.setOnKeyListener { v, keyCode, event ->
-            when {
-                keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN -> {
-                    if (binding.viewFlipperLoginClean.displayedChild == 0) {
-                        binding.btnConnectClean.requestFocus()
-                    } else {
-                        binding.btnImportM3uLocalClean.requestFocus()
-                    }
-                    true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.btnTabXtreamClean.requestFocus()
-                    true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.btnTabXtreamClean.requestFocus()
-                    true
-                }
-                keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && event.action == KeyEvent.ACTION_DOWN -> {
-                    binding.btnTabM3uClean.requestFocus()
-                    true
-                }
-                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP -> {
-                    animateButtonPress(v)
-                    startActivity(Intent(this, DeviceActivationActivity::class.java))
-                    true
-                }
-                else -> false
-            }
-        }
-        binding.btnBackToMethodsClean.setOnKeyListener { v, keyCode, event ->
-            when {
-                keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_DOWN -> {
-                    if (binding.viewFlipperLoginClean.displayedChild == 0) {
-                        binding.btnConnectClean.requestFocus()
-                    } else {
-                        binding.btnImportM3uLocalClean.requestFocus()
-                    }
-                    true
-                }
-                (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP -> {
-                    animateButtonPress(v)
-                    showInitialSetupChoices()
-                    true
-                }
-                else -> false
-            }
-        }
-        setupDpadFocusOverrides()
-
+        btnConnectClean.setOnClickListener { attemptXtreamConnect() }
+        btnImportM3uClean.setOnClickListener { attemptM3uImport() }
+        btnImportM3uLocalClean.setOnClickListener { openM3uFilePicker() }
+        btnBackToMethodsClean.setOnClickListener { showInitialSetupChoices() }
         listOf(
-            binding.btnChooseActivation to binding.ivActivationIcon,
-            binding.btnChooseXtream to binding.ivXtreamIcon,
-            binding.btnChooseM3u to binding.ivM3uIcon
+            btnChooseActivation to ivActivationIcon,
+            btnChooseXtream to ivXtreamIcon,
+            btnChooseM3u to ivM3uIcon
         ).forEach { (action, icon) ->
-            applyPremiumFocus(
-                target = action,
-                icon = icon,
-                focusedScale = 1.025f,
-                unfocusedAlpha = 1f,
-                focusedAlpha = 1f
-            )
+            applyPremiumFocus(action, icon, 1.015f, 1f, 1f)
         }
 
-        listOf(
-            binding.btnTabXtreamClean,
-            binding.btnTabM3uClean,
-            binding.btnConnectClean,
-            binding.btnImportM3uClean,
-            binding.btnImportM3uLocalClean,
-            binding.etServerUrlClean,
-            binding.etUsernameClean,
-            binding.etPasswordClean,
-            binding.etM3uUrlClean,
-            binding.activationEntryCard,
-            binding.btnOpenActivationClean,
-            binding.btnBackToMethodsClean
-        ).forEach { view ->
-            applyPremiumFocus(
-                target = view,
-                icon = null,
-                focusedScale = TvCinematicTokens.BUTTON_SCALE,
-                unfocusedAlpha = 1f,
-                focusedAlpha = 1f
-            )
-        }
-
-        
-        // Auto-detect from Server URL input (e.g. if user pastes a full link)
-        binding.etServerUrlClean.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                s?.toString()?.let { viewModel.detectLoginType(it) }
+        // Expanding a full-width editor or button clips its edges inside ViewFlipper.
+        // Leave the geometry fixed and draw the focus ring inside the control.
+        setupDpadFocusOverrides()
+        showInitialSetupChoices()
+        listOf(etServerUrlClean, etUsernameClean, etPasswordClean, etM3uUrlClean).forEach { field ->
+            field.setOnFocusChangeListener { _, focused ->
+                if (focused && ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+                    loginScroll.doOnPreDraw { alignEditor() }
+                }
             }
-        })
+            field.doOnTextChanged { text, start, _, count ->
+                if (!fillingLink) {
+                    viewModel.clearError()
+                    if (field === etServerUrlClean) {
+                        preferredOutput = null
+                        if (remoteSetupEnabled && tvErrorClean.text == getString(R.string.login_paste_incomplete)) {
+                            tvErrorClean.isVisible = false
+                        }
+                    }
+                    // A single keystroke must never complete a partially typed password.
+                    if (field === etServerUrlClean && start == 0 && count > 1 && count == text?.length) {
+                        val pasted = text.toString()
+                        field.post {
+                            if (formXtreamClean.isShown && field.text.toString() == pasted) {
+                                previewLink(pasted, fromMenu = false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun previewLink(text: String, fromMenu: Boolean): Boolean = with(binding) {
+        val link = LoginLink.read(text)
+        if (!fromMenu && (link is LoginLink.Invalid || link is LoginLink.Server)) return false
+        if (!fromMenu && link is LoginLink.Playlist) {
+            // An Xtream base URL may itself contain a path. Avoid switching
+            // forms while the user is still editing an ambiguous address.
+            val path = Uri.parse(link.url).path.orEmpty()
+            if (!path.endsWith(".m3u", true) && !path.endsWith(".m3u8", true)) return false
+        }
+        if (link is LoginLink.Invalid || link is LoginLink.Incomplete) {
+            tvErrorClean.setText(if (link is LoginLink.Invalid) R.string.login_paste_invalid else R.string.login_paste_incomplete)
+            tvErrorClean.isVisible = true
+            revealMessage()
+            return true
+        }
+        fillingLink = true
+        try {
+            val tab = if (link is LoginLink.Playlist) LoginViewModel.LoginTab.M3U else LoginViewModel.LoginTab.XTREAM
+            showSourceForm(tab)
+            if (fromMenu) returningTo = btnPasteSource.id
+            when (link) {
+                is LoginLink.Account -> {
+                    val account = link.credentials
+                    preferredOutput = account.preferredOutputFormat
+                    etServerUrlClean.setText(account.serverUrl)
+                    etUsernameClean.setText(account.username)
+                    etPasswordClean.setText(account.password)
+                    btnConnectClean.requestFocus()
+                }
+                is LoginLink.Playlist -> {
+                    if (!fromMenu) etServerUrlClean.text.clear()
+                    etM3uUrlClean.setText(link.url)
+                    btnImportM3uClean.requestFocus()
+                }
+                is LoginLink.Server -> {
+                    preferredOutput = null
+                    etServerUrlClean.setText(link.url)
+                    etUsernameClean.text.clear()
+                    etPasswordClean.text.clear()
+                    etUsernameClean.requestFocus()
+                }
+                else -> return false
+            }
+            if (link !is LoginLink.Server) {
+                tvLoginSubtitle.setText(R.string.login_review)
+                hideKeyboard()
+            }
+        } finally {
+            fillingLink = false
+        }
+        true
+    }
+
+    private fun revealMessage() {
+        binding.tvErrorClean.post {
+            val message = binding.tvErrorClean
+            if (message.isShown) message.requestRectangleOnScreen(Rect(0, 0, message.width, message.height))
+        }
     }
 
     private fun setupBackNavigation() {
@@ -729,62 +652,55 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun ensureInitialTvFocus() {
-        binding.btnChooseActivation.post {
-            if (currentFocus == null || currentFocus === binding.loginCardClean) {
-                if (binding.setupChoicePanel.isVisible) {
-                    binding.btnChooseActivation.requestFocus()
-                } else {
-                    val target = if (binding.viewFlipperLoginClean.displayedChild == 0) {
-                        binding.etServerUrlClean
-                    } else {
-                        binding.etM3uUrlClean
-                    }
-                    target.requestFocus()
-                }
+        binding.root.post {
+            if (currentFocus == null && !binding.root.isInTouchMode) {
+                if (binding.setupChoicePanel.isShown) binding.root.findViewById<View>(returningTo).requestFocus()
+                else if (binding.formM3uClean.isShown) binding.etM3uUrlClean.requestFocus()
+                else binding.etServerUrlClean.requestFocus()
             }
         }
     }
 
-    private fun showInitialSetupChoices() {
-        binding.setupChoicePanel.visibility = View.VISIBLE
-        binding.sourceModeTabs.visibility = View.GONE
-        binding.viewFlipperLoginClean.visibility = View.GONE
-        binding.activationEntryCard.visibility = View.GONE
-        binding.btnBackToMethodsClean.visibility = View.GONE
-        binding.btnChooseM3u.nextFocusDownId = binding.btnChooseM3u.id
-        binding.btnChooseActivation.post { binding.btnChooseActivation.requestFocus() }
+    private fun showInitialSetupChoices() = with(binding) {
+        if (viewFlipperLoginClean.isVisible) hideKeyboard()
+        setPasswordVisible(false)
+        viewModel.clearError()
+        if (remoteSetupEnabled) tvErrorClean.isVisible = false
+        setupChoicePanel.isVisible = true
+        viewFlipperLoginClean.isVisible = false
+        btnBackToMethodsClean.isVisible = false
+        tvLoginTitle.setText(R.string.login_clean_title)
+        tvLoginSubtitle.setText(R.string.login_form_subtitle)
+        loginScroll.scrollTo(0, 0)
+        if (!root.isInTouchMode) root.findViewById<View>(returningTo).requestFocus()
     }
 
-    private fun showSourceForm(tab: LoginViewModel.LoginTab) {
-        binding.setupChoicePanel.visibility = View.GONE
-        binding.sourceModeTabs.visibility = View.GONE
-        binding.viewFlipperLoginClean.visibility = View.VISIBLE
-        binding.activationEntryCard.visibility = View.GONE
-        binding.btnBackToMethodsClean.visibility = View.VISIBLE
-        binding.btnChooseM3u.nextFocusDownId = binding.btnChooseM3u.id
-        selectTab(tab)
-        val target = when (tab) {
-            LoginViewModel.LoginTab.XTREAM -> binding.etServerUrlClean
-            LoginViewModel.LoginTab.M3U -> binding.etM3uUrlClean
-        }
-        binding.btnBackToMethodsClean.nextFocusUpId = when (tab) {
-            LoginViewModel.LoginTab.XTREAM -> binding.btnConnectClean.id
-            LoginViewModel.LoginTab.M3U -> binding.btnImportM3uLocalClean.id
-        }
-        target.post { target.requestFocus() }
+    private fun showSourceForm(tab: LoginViewModel.LoginTab) = with(binding) {
+        if (viewFlipperLoginClean.isVisible) hideKeyboard()
+        setPasswordVisible(false)
+        viewModel.clearError()
+        if (remoteSetupEnabled) tvErrorClean.isVisible = false
+        val xtream = tab == LoginViewModel.LoginTab.XTREAM
+        returningTo = if (xtream) btnChooseXtream.id else btnChooseM3u.id
+        setupChoicePanel.isVisible = false
+        viewFlipperLoginClean.isVisible = true
+        viewFlipperLoginClean.displayedChild = if (xtream) 0 else 1
+        btnBackToMethodsClean.isVisible = true
+        tvLoginTitle.setText(if (xtream) R.string.login_choice_xtream else R.string.login_choice_m3u)
+        tvLoginSubtitle.setText(if (xtream) R.string.login_xtream_help else R.string.login_playlist_help)
+        loginScroll.scrollTo(0, 0)
+        val field = if (xtream) etServerUrlClean else etM3uUrlClean
+        field.requestFocus()
+        field.setSelection(field.length())
     }
 
     private fun applySavedActivationState() {
         lifecycleScope.launch {
-            val isActivated = withContext(Dispatchers.IO) {
+            val paired = withContext(Dispatchers.IO) {
                 getSharedPreferences("activation", MODE_PRIVATE)
                     .getString("activation_status", null) == "activated"
             }
-            binding.btnOpenActivationClean.text = if (isActivated) {
-                getString(R.string.activation_entry_button_done)
-            } else {
-                getString(R.string.activation_entry_button)
-            }
+            binding.activationHint.setText(if (paired) R.string.login_paired else R.string.login_choice_activation_subtitle)
         }
     }
 
@@ -794,9 +710,6 @@ class LoginActivity : AppCompatActivity() {
         showSourceForm(LoginViewModel.LoginTab.XTREAM)
         binding.tvErrorClean.text = getString(R.string.activation_completed_login_hint)
         binding.tvErrorClean.isVisible = true
-        binding.etServerUrlClean.postDelayed({
-            binding.etServerUrlClean.requestFocus()
-        }, 180)
         startWebsiteSourcePollingIfActivated()
         intent.removeExtra(EXTRA_ACTIVATION_COMPLETED)
     }
@@ -1010,81 +923,49 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupDpadFocusOverrides() {
-        fun requestDpadFocusTarget(target: View?): Boolean {
-            if (target == null || !target.isShown || !target.isFocusable) return false
-            return if (target.isInTouchMode) {
-                target.requestFocusFromTouch() || target.requestFocus()
-            } else {
-                target.requestFocus()
-            }
-        }
-
-        fun moveOnDpad(view: View, up: View?, down: View?) {
-            view.setOnKeyListener { _, keyCode, event ->
+    private fun setupDpadFocusOverrides() = with(binding) {
+        fun vertical(view: View, up: View, down: View) {
+            view.setOnKeyListener { _, key, event ->
                 if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-                when (keyCode) {
-                    KeyEvent.KEYCODE_DPAD_UP -> requestDpadFocusTarget(up)
-                    KeyEvent.KEYCODE_DPAD_DOWN -> requestDpadFocusTarget(down)
-                    else -> false
+                val target = when (key) {
+                    KeyEvent.KEYCODE_DPAD_UP -> up
+                    KeyEvent.KEYCODE_DPAD_DOWN -> down
+                    else -> return@setOnKeyListener false
                 }
+                if (target !== view && target.isShown && target.isEnabled) target.requestFocus()
+                true
             }
         }
-
-        moveOnDpad(binding.etServerUrlClean, binding.btnBackToMethodsClean, binding.etUsernameClean)
-        moveOnDpad(binding.etUsernameClean, binding.etServerUrlClean, binding.etPasswordClean)
-        moveOnDpad(binding.etPasswordClean, binding.etUsernameClean, binding.btnConnectClean)
-        moveOnDpad(binding.etM3uUrlClean, binding.btnBackToMethodsClean, binding.btnImportM3uClean)
+        vertical(etServerUrlClean, etServerUrlClean, etUsernameClean)
+        vertical(etUsernameClean, etServerUrlClean, etPasswordClean)
+        vertical(etPasswordClean, etUsernameClean, btnConnectClean)
+        vertical(btnTogglePasswordClean, etUsernameClean, btnConnectClean)
+        vertical(btnConnectClean, etPasswordClean, btnBackToMethodsClean)
+        vertical(etM3uUrlClean, etM3uUrlClean, btnImportM3uClean)
+        vertical(btnImportM3uClean, etM3uUrlClean, btnImportM3uLocalClean)
+        vertical(btnImportM3uLocalClean, btnImportM3uClean, btnBackToMethodsClean)
+        btnBackToMethodsClean.setOnKeyListener { _, key, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (key) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (formXtreamClean.isShown) btnConnectClean.requestFocus() else btnImportM3uLocalClean.requestFocus()
+                KeyEvent.KEYCODE_DPAD_DOWN -> true
+                else -> false
+            }
+        }
     }
 
     private fun setupPasswordToggle() {
-        binding.btnTogglePasswordClean.setOnClickListener {
-            togglePasswordVisibility()
-        }
-
-        binding.etPasswordClean.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                if (!isPasswordVisible && count > 0 && s != null && s.isNotEmpty()) {
-                    val newChar = s.lastOrNull()
-                    if (newChar != null && newChar != lastTypedChar) {
-                        lastTypedChar = newChar
-                        showLastCharacterBriefly()
-                    }
-                }
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
+        binding.btnTogglePasswordClean.setOnClickListener { setPasswordVisible(!isPasswordVisible) }
     }
 
-    private fun showLastCharacterBriefly() {
-        passwordRevealHandler.removeCallbacksAndMessages(null)
-        binding.etPasswordClean.transformationMethod = null
-        binding.etPasswordClean.setSelection(binding.etPasswordClean.text?.length ?: 0)
-
-        passwordRevealHandler.postDelayed({
-            if (!isPasswordVisible) {
-                binding.etPasswordClean.transformationMethod = PasswordTransformationMethod.getInstance()
-                binding.etPasswordClean.setSelection(binding.etPasswordClean.text?.length ?: 0)
-            }
-            lastTypedChar = null
-        }, 800)
-    }
-
-    private fun togglePasswordVisibility() {
-        isPasswordVisible = !isPasswordVisible
-
-        if (isPasswordVisible) {
-            binding.etPasswordClean.transformationMethod = null
-            binding.btnTogglePasswordClean.setImageResource(R.drawable.ic_visibility)
-            binding.btnTogglePasswordClean.animate().rotation(180f).setDuration(200).start()
-        } else {
-            binding.etPasswordClean.transformationMethod = PasswordTransformationMethod.getInstance()
-            binding.btnTogglePasswordClean.setImageResource(R.drawable.ic_visibility_off)
-            binding.btnTogglePasswordClean.animate().rotation(0f).setDuration(200).start()
-        }
-
-        binding.etPasswordClean.setSelection(binding.etPasswordClean.text?.length ?: 0)
+    private fun setPasswordVisible(visible: Boolean) = with(binding) {
+        if (isPasswordVisible == visible) return@with
+        isPasswordVisible = visible
+        val cursor = etPasswordClean.selectionStart.coerceAtLeast(0)
+        etPasswordClean.transformationMethod = if (visible) null else PasswordTransformationMethod.getInstance()
+        etPasswordClean.setSelection(cursor.coerceAtMost(etPasswordClean.length()))
+        btnTogglePasswordClean.setImageResource(if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility)
+        btnTogglePasswordClean.contentDescription = getString(if (visible) R.string.login_conceal else R.string.login_reveal)
     }
 
     private fun startEntranceAnimations() {
@@ -1186,63 +1067,6 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupTabs() {
-        binding.btnTabXtreamClean.setOnClickListener {
-            animateButtonPress(it)
-            selectTab(LoginViewModel.LoginTab.XTREAM)
-        }
-        binding.btnTabM3uClean.setOnClickListener {
-            animateButtonPress(it)
-            selectTab(LoginViewModel.LoginTab.M3U)
-        }
-
-        binding.btnTabXtreamClean.setOnKeyListener { _, keyCode, event ->
-            if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP) {
-                selectTab(LoginViewModel.LoginTab.XTREAM)
-                true
-            } else false
-        }
-
-        binding.btnTabM3uClean.setOnKeyListener { _, keyCode, event ->
-            if ((keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) && event.action == KeyEvent.ACTION_UP) {
-                selectTab(LoginViewModel.LoginTab.M3U)
-                true
-            } else false
-        }
-
-        selectTab(LoginViewModel.LoginTab.XTREAM)
-    }
-
-    private fun selectTab(tab: LoginViewModel.LoginTab) {
-        viewModel.setActiveTab(tab)
-
-        val activeColor = ContextCompat.getColor(this, R.color.login_white)
-        val inactiveColor = ContextCompat.getColor(this, R.color.color_text_primary_80)
-
-        when (tab) {
-            LoginViewModel.LoginTab.XTREAM -> {
-                binding.btnTabXtreamClean.isSelected = true
-                binding.btnTabM3uClean.isSelected = false
-
-                binding.btnTabXtreamClean.setTextColor(activeColor)
-                binding.btnTabM3uClean.setTextColor(inactiveColor)
-                binding.btnTabXtreamClean.alpha = 1f
-                binding.btnTabM3uClean.alpha = 0.92f
-                binding.viewFlipperLoginClean.displayedChild = 0
-            }
-            LoginViewModel.LoginTab.M3U -> {
-                binding.btnTabXtreamClean.isSelected = false
-                binding.btnTabM3uClean.isSelected = true
-
-                binding.btnTabXtreamClean.setTextColor(inactiveColor)
-                binding.btnTabM3uClean.setTextColor(activeColor)
-                binding.btnTabXtreamClean.alpha = 0.92f
-                binding.btnTabM3uClean.alpha = 1f
-                binding.viewFlipperLoginClean.displayedChild = 1
-            }
-        }
-    }
-
     private fun observeViewModel() {
         viewModel.isLoading.observe(this) { isLoading ->
             binding.loadingOverlayClean.isVisible = isLoading
@@ -1255,8 +1079,7 @@ class LoginActivity : AppCompatActivity() {
                 stopMarketingTextRotation()
             }
 
-            binding.btnTabXtreamClean.isEnabled = !isLoading
-            binding.btnTabM3uClean.isEnabled = !isLoading
+            binding.btnPasteSource.isEnabled = remoteSetupEnabled && !isLoading
             binding.btnConnectClean.isEnabled = remoteSetupEnabled && !isLoading
             binding.btnImportM3uClean.isEnabled = remoteSetupEnabled && !isLoading
             binding.btnImportM3uLocalClean.isEnabled = remoteSetupEnabled && !isLoading
@@ -1294,30 +1117,13 @@ class LoginActivity : AppCompatActivity() {
                     }
                     binding.tvErrorClean.text = safeLoginError(state.message)
                     binding.tvErrorClean.isVisible = true
+                    revealMessage()
                     animateErrorShake()
                 }
                 else -> {}
             }
         }
         
-        viewModel.detectedCredentials.observe(this) { credentials ->
-            when (credentials) {
-                is LoginViewModel.DetectedCredentials.Xtream -> {
-                    selectTab(LoginViewModel.LoginTab.XTREAM)
-                    binding.etServerUrlClean.setText(credentials.url)
-                    binding.etUsernameClean.setText(credentials.username)
-                    binding.etPasswordClean.setText(credentials.password)
-                    Toast.makeText(this, getString(R.string.login_xtream_detected), Toast.LENGTH_SHORT).show()
-                    binding.btnConnectClean.requestFocus()
-                }
-                is LoginViewModel.DetectedCredentials.M3u -> {
-                    selectTab(LoginViewModel.LoginTab.M3U)
-                    binding.etM3uUrlClean.setText(credentials.url)
-                    Toast.makeText(this, getString(R.string.login_m3u_detected), Toast.LENGTH_SHORT).show()
-                    binding.btnImportM3uClean.requestFocus()
-                }
-            }
-        }
     }
 
     private fun safeLoginError(message: String): String {
@@ -1409,14 +1215,23 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun attemptXtreamConnect() {
-        val serverUrl = binding.etServerUrlClean.text.toString()
+        if (!remoteSetupEnabled || viewModel.isLoading.value == true) return
+        hideKeyboard()
+        setPasswordVisible(false)
+        val serverUrl = binding.etServerUrlClean.text.toString().trim()
+        if (previewLink(serverUrl, fromMenu = false)) return
+        listOf(binding.etServerUrlClean, binding.etUsernameClean, binding.etPasswordClean)
+            .firstOrNull { it.text.isBlank() }?.requestFocus()
         val username = binding.etUsernameClean.text.toString()
         val password = binding.etPasswordClean.text.toString()
-        viewModel.login(serverUrl, username, password)
+        viewModel.login(serverUrl, username.trim(), password, preferredOutput)
     }
 
     private fun attemptM3uImport() {
-        val m3uUrl = binding.etM3uUrlClean.text.toString()
+        if (!remoteSetupEnabled || viewModel.isLoading.value == true) return
+        hideKeyboard()
+        val m3uUrl = binding.etM3uUrlClean.text.toString().trim()
+        if (m3uUrl.isBlank()) binding.etM3uUrlClean.requestFocus()
         viewModel.importM3uFromUrl(m3uUrl, "")
     }
     
@@ -1490,23 +1305,6 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun animateButtonPress(view: View) {
-        if (shouldUseReducedLoginVisuals()) return
-        view.animate()
-            .scaleX(0.97f)
-            .scaleY(0.97f)
-            .setDuration(90)
-            .withEndAction {
-                view.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(TvCinematicTokens.FOCUS_IN_DURATION_MS)
-                    .setInterpolator(TvCinematicTokens.FOCUS_INTERPOLATOR)
-                    .start()
-            }
-            .start()
-    }
-
     private fun animateErrorShake() {
         if (shouldUseReducedLoginVisuals()) return
         val shakeAnim = AnimationUtils.loadAnimation(this, R.anim.anim_shake_error)
@@ -1531,43 +1329,6 @@ class LoginActivity : AppCompatActivity() {
             overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
             finish()
         }
-    }
-
-    private fun setupInputTextVisibilityFix() {
-        fun attach(editText: android.widget.EditText) {
-            // Keep cursor at end so long URLs stay readable on TV (field scrolls to the latest typed text).
-            editText.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                override fun afterTextChanged(s: Editable?) {
-                    if (!editText.hasFocus()) return
-                    val len = s?.length ?: 0
-                    if (len >= 0) {
-                        try {
-                            editText.setSelection(len)
-                        } catch (_: Exception) {
-                            // Ignore selection errors for transient IME states.
-                        }
-                    }
-                }
-            })
-
-            chainFocusListener(editText) { _, hasFocus ->
-                if (hasFocus) {
-                    editText.post {
-                        val len = editText.text?.length ?: 0
-                        try {
-                            editText.setSelection(len)
-                        } catch (_: Exception) { }
-                    }
-                }
-            }
-        }
-
-        attach(binding.etServerUrlClean)
-        attach(binding.etUsernameClean)
-        attach(binding.etPasswordClean)
-        attach(binding.etM3uUrlClean)
     }
 
     private fun isTvDevice(): Boolean {
@@ -1618,38 +1379,12 @@ class LoginActivity : AppCompatActivity() {
             binding.weatherOverlay.pauseAnimation()
             binding.loginSky.setHostRunning(animatedSky && binding.loginSky.visibility == View.VISIBLE)
         }
-        
-        // Check clipboard for auto-login credentials
-        checkClipboardForCredentials()
-    }
-    
-    private fun checkClipboardForCredentials() {
-        try {
-            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            if (clipboard.hasPrimaryClip()) {
-                val clipData = clipboard.primaryClip
-                if (clipData != null && clipData.itemCount > 0) {
-                    val text = clipData.getItemAt(0).text?.toString()?.trim()
-                    if (!text.isNullOrBlank() && text != lastProcessedClipboardText) {
-                        lastProcessedClipboardText = text
-                        val currentFieldsBlank = binding.etServerUrlClean.text.isNullOrBlank() &&
-                            binding.etUsernameClean.text.isNullOrBlank() &&
-                            binding.etPasswordClean.text.isNullOrBlank() &&
-                            binding.etM3uUrlClean.text.isNullOrBlank()
-                        if (currentFieldsBlank) {
-                            viewModel.detectLoginType(text)
-                        }
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            // Ignore clipboard errors
-        }
     }
 
     override fun onPause() {
         super.onPause()
         if (!::binding.isInitialized) return
+        setPasswordVisible(false)
         binding.htcAnimatedBackground.pauseAnimation()
         binding.weatherOverlay.pauseAnimation()
         binding.loginSky.setHostRunning(false)
@@ -1658,7 +1393,6 @@ class LoginActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (!::binding.isInitialized) return
-        passwordRevealHandler.removeCallbacksAndMessages(null)
         marketingHandler.removeCallbacksAndMessages(null)
         websiteSourceHandler.removeCallbacksAndMessages(null)
         logoAnimatorSet?.cancel()
@@ -1685,7 +1419,6 @@ class LoginActivity : AppCompatActivity() {
     ) {
         target.alpha = unfocusedAlpha
         chainFocusListener(target) { view, hasFocus ->
-            viewModel.clearError()
             view.isSelected = hasFocus
             view.animate()
                 .scaleX(if (hasFocus) focusedScale else 1f)
@@ -1817,25 +1550,22 @@ class LoginActivity : AppCompatActivity() {
             setBackgroundPreservingPadding(cta, buttonStyleHelper.createThemedButtonBackground(this))
             cta.setTextColor(primaryForeground)
         }
-        listOf(binding.btnImportM3uLocalClean, binding.btnBackToMethodsClean, binding.btnOpenActivationClean).forEach { secondary ->
+        listOf(binding.btnImportM3uLocalClean, binding.btnBackToMethodsClean, binding.btnPasteSource).forEach { secondary ->
             secondary.backgroundTintList = null
             setBackgroundPreservingPadding(secondary, buttonStyleHelper.createSecondaryButtonBackground(this))
             secondary.setTextColor(ContextCompat.getColor(this, R.color.login_white))
         }
 
-        // Input fields & activation fallback card
+        // Focus ring stays inside the measured field, including the reveal control.
         listOf(
             binding.etServerUrlClean,
             binding.etUsernameClean,
             binding.etPasswordClean,
-            binding.etM3uUrlClean
+            binding.etM3uUrlClean,
+            binding.btnTogglePasswordClean
         ).forEach { field ->
             setBackgroundPreservingPadding(field, createLoginInputBackground(color, appearance, density))
         }
-        setBackgroundPreservingPadding(
-            binding.activationEntryCard,
-            FocusStyleHelper.createCardSurface(this, color, appearance, cornerRadiusDp = 14f)
-        )
     }
 
     private fun createLoginInputBackground(
@@ -1844,9 +1574,9 @@ class LoginActivity : AppCompatActivity() {
         density: Float
     ): StateListDrawable {
         val corner = 12f * density
-        val baseFill = ColorUtils.setAlphaComponent(appearance.background, 168)
+        val baseFill = ColorUtils.setAlphaComponent(appearance.background, 212)
         val focusedFill = ColorUtils.blendARGB(baseFill, accentColor, 0.16f)
-        val focusedStroke = ColorUtils.blendARGB(accentColor, Color.WHITE, 0.25f)
+        val focusedStroke = ColorUtils.blendARGB(accentColor, Color.WHITE, 0.52f)
         val normalStroke = ColorUtils.setAlphaComponent(Color.WHITE, 54)
 
         fun box(fill: Int, strokeColor: Int, strokeDp: Float) = GradientDrawable().apply {

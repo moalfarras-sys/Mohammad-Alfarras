@@ -62,6 +62,9 @@ import javax.inject.Inject
 class SettingsActivity : BaseTvActivity() {
     
     override val screenId: String = "settings"
+    // The category cursor and each section's last control are tracked separately.
+    override val enableFocusTracking = false
+    override val restoreFocusOnResume = false
     
     companion object {
         private const val REQUEST_CODE_IMAGE_PICKER = 1001
