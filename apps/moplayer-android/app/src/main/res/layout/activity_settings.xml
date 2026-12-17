@@ -72,6 +72,17 @@
                 android:focusable="true"
                 android:nextFocusRight="@id/settingsContent" />
 
+            <TextView
+                android:id="@+id/settingsRailHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="@string/settings_open_hint"
+                android:textColor="@color/htc_text_secondary"
+                android:fontFamily="@font/ui_body_medium"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
             <!-- Version Info -->
             <TextView
                 android:id="@+id/tvVersion"

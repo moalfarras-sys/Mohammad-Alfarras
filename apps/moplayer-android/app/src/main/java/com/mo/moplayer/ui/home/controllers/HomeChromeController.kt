@@ -38,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -250,23 +251,17 @@ class HomeChromeController(
         binding.weatherDetailsOverlay.showLoading()
         weatherDetailsJob?.cancel()
         weatherDetailsJob = activity.lifecycleScope.launch {
-            weatherService.cachedWeather.collect { data ->
-                data?.let { binding.weatherDetailsOverlay.update(it) }
-            }
-        }
-        activity.lifecycleScope.launch {
-            val first = weatherService.cachedWeather.first()
-            if (first != null) {
-                binding.weatherDetailsOverlay.show(first)
-            } else {
-                val res = weatherService.fetchWeather(forceRefresh = true)
-                res.onSuccess { data ->
-                    binding.weatherDetailsOverlay.show(data)
-                }.onFailure { err ->
-                    binding.weatherDetailsOverlay.showError(
-                        err.message?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.error_connection)
-                    )
+            // The initial network request belongs to the same job as subsequent updates.
+            // Closing the sheet also cancels a late cold-start response.
+            if (weatherService.cachedWeather.first() == null) {
+                val result = weatherService.fetchWeather(forceRefresh = true)
+                if (!isActive) return@launch
+                result.onSuccess(binding.weatherDetailsOverlay::update).onFailure {
+                    binding.weatherDetailsOverlay.showError(activity.getString(R.string.error_connection))
                 }
+            }
+            weatherService.cachedWeather.collect { data ->
+                data?.let(binding.weatherDetailsOverlay::update)
             }
         }
     }

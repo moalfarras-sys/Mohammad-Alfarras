@@ -407,7 +407,7 @@ class ChannelTiviMateAdapter(
 
         private fun animateFocus(hasFocus: Boolean, isPlaying: Boolean) {
             val glowAlpha = if (hasFocus) 0.7f else if (isPlaying) 0.3f else 0f
-            val borderAlpha = if (hasFocus && !isPlaying) 1f else 0f
+            val borderAlpha = if (hasFocus) 1f else 0f
 
             if (hasFocus) {
                 val accentColor = themeManager.currentAccentColor.value
@@ -429,17 +429,15 @@ class ChannelTiviMateAdapter(
                 focusedScale = com.mo.moplayer.ui.common.design.LiquidGlassTokens.LIST_ROW_FOCUS_SCALE
             )
 
+            // The ring follows the key immediately, including over the playing marker.
             binding.focusGlow.animate().cancel()
-            binding.focusGlow.animate()
-                .alpha(glowAlpha)
-                .setDuration(180)
-                .start()
-
             binding.focusBorder.animate().cancel()
-            binding.focusBorder.animate()
-                .alpha(borderAlpha)
-                .setDuration(180)
-                .start()
+            binding.focusBorder.alpha = borderAlpha
+            if (com.mo.moplayer.util.DevicePerformance.isLow(itemView.context)) {
+                binding.focusGlow.alpha = glowAlpha
+            } else {
+                binding.focusGlow.animate().alpha(glowAlpha).setDuration(100).start()
+            }
         }
 
         fun updateFocusColors(color: Int) {

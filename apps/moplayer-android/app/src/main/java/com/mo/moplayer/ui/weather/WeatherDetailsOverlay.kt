@@ -1,7 +1,7 @@
 package com.mo.moplayer.ui.weather
 
 import android.content.Context
-import android.graphics.Color
+import android.view.View
 import android.text.format.DateUtils
 import android.util.AttributeSet
 import android.view.Gravity
@@ -21,6 +21,7 @@ import com.mo.moplayer.data.weather.WeatherService
 import com.mo.moplayer.ui.common.BaseThemedActivity
 import com.mo.moplayer.ui.common.design.ClassicAppearance
 import com.mo.moplayer.util.DisplayScale
+import com.mo.moplayer.ui.common.design.ClassicControlStyle
 import com.mo.moplayer.util.FocusStyleHelper
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -34,6 +35,10 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     private var inflated = false
+    private var selectedDay: Long? = null
+    private lateinit var summary: TextView
+    private lateinit var controls: ClassicControlStyle
+    private val actions get() = listOf(btnChangeCity, btnRefresh, btnClose)
     private lateinit var ivIcon: ImageView
     private lateinit var tvCity: TextView
     private lateinit var tvCondition: TextView
@@ -71,6 +76,7 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
         inflated = true
         LayoutInflater.from(context).inflate(R.layout.overlay_weather_details, this, true)
 
+        summary = findViewById(R.id.forecastSummary)
         ivIcon = findViewById(R.id.ivWeatherDetailsIcon)
         tvCity = findViewById(R.id.tvWeatherDetailsCity)
         tvCondition = findViewById(R.id.tvWeatherDetailsCondition)
@@ -95,19 +101,60 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
         btnChangeCity.setOnClickListener { onChangeCity?.invoke() }
         btnRefresh.setOnClickListener { onRefresh?.invoke() }
 
-        val backHandler = OnKeyListener { _, keyCode, event ->
-            if (event.action != KeyEvent.ACTION_UP) return@OnKeyListener false
-            if (keyCode == KeyEvent.KEYCODE_BACK) {
-                hide()
-                true
-            } else {
-                false
-            }
+    }
+
+    private fun open() {
+        ensureInflated()
+        if (isVisible) return
+        val theme = (context as? BaseThemedActivity)?.themeManager
+        val accent = theme?.currentAccentColor?.value ?: ContextCompat.getColor(context, R.color.liquid_accent_primary)
+        val look = theme?.appearance?.value ?: ClassicAppearance.LIVING
+        controls = ClassicControlStyle(look, accent)
+        val card = findViewById<View>(R.id.weatherDetailsCard)
+        val h = card.paddingLeft
+        val v = card.paddingTop
+        card.background = FocusStyleHelper.createPanelSurface(context, accent, look).apply {
+            // Keep the forecast readable over busy artwork and the running clock.
+            colors = intArrayOf(look.surface, look.background)
         }
-        btnClose.setOnKeyListener(backHandler)
-        btnChangeCity.setOnKeyListener(backHandler)
-        btnRefresh.setOnKeyListener(backHandler)
-        setOnKeyListener(backHandler)
+        card.setPadding(h, v, h, v)
+        actions.forEach { controls.applyTo(it) }
+        selectedDay = null
+        visibility = VISIBLE
+        alpha = 0f
+        animate().alpha(1f).setDuration(160).start()
+        // A touch on Home may leave focus behind the sheet until the first D-pad event.
+        // Leave touch mode here so the first arrow operates on the forecast.
+        btnClose.requestFocusFromTouch()
+        findViewById<View>(R.id.weatherDetailsScroll).scrollTo(0, 0)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (!inflated || !isVisible) return super.dispatchKeyEvent(event)
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (event.action == KeyEvent.ACTION_UP) hide()
+            return true
+        }
+        val count = if (forecastStripContainer.isVisible) forecastStripContainer.childCount else 0
+        val current = findFocus()
+        val day = forecastStripContainer.indexOfChild(current)
+        val buttons = actions
+        val action = buttons.indexOf(current)
+        val target = when (event.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                val right = event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                val delta = if (right != (layoutDirection == LAYOUT_DIRECTION_RTL)) 1 else -1
+                if (day >= 0) forecastStripContainer.getChildAt(day + delta) else buttons.getOrNull(action + delta)
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> if (day < 0 && count > 0) {
+                val selected = (0 until count).firstOrNull { forecastStripContainer.getChildAt(it).isSelected }
+                forecastStripContainer.getChildAt(selected ?: 0)
+            } else null
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (day >= 0) btnClose else null
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) target?.requestFocus()
+        return true
     }
 
     fun setOnDismissListener(listener: (() -> Unit)?) {
@@ -123,10 +170,9 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
     }
 
     fun showLoading() {
-        ensureInflated()
-        visibility = VISIBLE
-        alpha = 0f
-        animate().alpha(1f).setDuration(180).start()
+        open()
+        summary.isVisible = false
+        ivIcon.setImageDrawable(null)
         tvCity.text = context.getString(R.string.loading)
         tvCondition.text = ""
         tvTemp.text = "--°"
@@ -141,36 +187,26 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
         forecastStripContainer.isVisible = false
         tvUpdated.text = ""
         tvCredit.isVisible = false
-        post { btnClose.requestFocus() }
     }
 
     fun showError(message: String) {
-        ensureInflated()
-        if (!isVisible) {
-            visibility = VISIBLE
-            alpha = 0f
-            animate().alpha(1f).setDuration(180).start()
-        }
+        showLoading()
         tvCity.text = context.getString(R.string.weather_city_unavailable)
         tvCondition.text = message
         tvTemp.text = "--°"
         tvHighLow.isVisible = false
         tvSun.isVisible = false
         forecastStripContainer.isVisible = false
-        post { btnRefresh.requestFocus() }
+        if (!hasFocus()) btnRefresh.requestFocus()
     }
 
     fun show(data: WeatherService.WeatherData) {
-        ensureInflated()
-        visibility = VISIBLE
-        alpha = 0f
-        animate().alpha(1f).setDuration(180).start()
+        open()
         update(data)
-        post { btnClose.requestFocus() }
     }
 
     fun update(data: WeatherService.WeatherData) {
-        if (!inflated) return
+        if (!inflated || !isVisible) return
         tvCity.text = data.regionLabel.ifBlank { data.cityName }
             .ifBlank { context.getString(R.string.weather_city_unavailable) }
         tvCondition.text = data.condition
@@ -227,7 +263,9 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
     }
 
     private fun renderForecast(forecast: List<WeatherService.DailyForecast>, timeZoneId: String) {
-        forecastStripContainer.removeAllViews()
+        val restoreDay = forecastStripContainer.hasFocus()
+        summary.isVisible = forecast.isNotEmpty()
+        if (forecast.isEmpty() && restoreDay) btnClose.requestFocus()
         if (forecast.isEmpty()) {
             forecastStripContainer.isVisible = false
             return
@@ -245,30 +283,44 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
         val pad = (6 * density).toInt()
         val gap = (6 * density).toInt()
 
-        val themed = context as? BaseThemedActivity
-        val accentColor = themed?.themeManager?.currentAccentColor?.value
-            ?: ContextCompat.getColor(context, R.color.liquid_accent_primary)
-        val appearance = themed?.themeManager?.appearance?.value ?: ClassicAppearance.LIVING
-
-        forecast.take(5).forEachIndexed { index, day ->
-            val tile = LinearLayout(context).apply {
+        val fullDate = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, displayLocale)
+        fullDate.timeZone = dayFormat.timeZone
+        val days = forecast.take(5)
+        val active = days.indexOfFirst { it.dateEpoch == selectedDay }.coerceAtLeast(0)
+        while (forecastStripContainer.childCount > days.size) {
+            forecastStripContainer.removeViewAt(forecastStripContainer.childCount - 1)
+        }
+        days.forEachIndexed { index, day ->
+            // Reuse attached tiles so a background refresh never detaches the remote cursor.
+            val tile = forecastStripContainer.getChildAt(index) as? LinearLayout ?: LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = FocusStyleHelper.createCardSurface(context, accentColor, appearance)
+                isFocusable = true
+                isClickable = true
+                controls.applyTo(this)
                 setPadding(pad, pad, pad, pad)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (index > 0) marginStart = gap
                 }
+                forecastStripContainer.addView(this)
             }
-
+            tile.removeAllViews()
             val tvDay = TextView(context).apply {
                 text = if (day.dateEpoch > 0L) dayFormat.format(Date(day.dateEpoch)) else ""
-                setTextColor(Color.parseColor("#CBD5E1"))
+                isDuplicateParentStateEnabled = true
+                controls.foreground(this)
                 textSize = 11f
                 if (boldFont != null) typeface = boldFont
                 gravity = Gravity.CENTER
             }
             val iv = ImageView(context).apply {
+                isDuplicateParentStateEnabled = true
+                background = android.graphics.drawable.StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_focused), android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(0xff254462.toInt())
+                    })
+                }
                 setImageResource(resolveWeatherIcon(day.conditionCode, isDay = true))
                 layoutParams = LinearLayout.LayoutParams((22 * density).toInt(), (22 * density).toInt()).apply {
                     topMargin = (4 * density).toInt()
@@ -277,7 +329,8 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
             }
             val tvTemps = TextView(context).apply {
                 text = String.format(Locale.ROOT, "%d° / %d°", day.maxTemp, day.minTemp)
-                setTextColor(Color.WHITE)
+                isDuplicateParentStateEnabled = true
+                controls.foreground(this)
                 textSize = 11f
                 gravity = Gravity.CENTER
             }
@@ -285,8 +338,23 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
             tile.addView(tvDay)
             tile.addView(iv)
             tile.addView(tvTemps)
-            forecastStripContainer.addView(tile)
+            val date = if (day.dateEpoch > 0) fullDate.format(Date(day.dateEpoch)) else ""
+            val range = context.getString(R.string.weather_details_high_low_format, day.maxTemp, day.minTemp)
+            val details = listOf(date, day.conditionText, range).filter(String::isNotBlank).joinToString("  •  ")
+            tile.contentDescription = details
+            fun select() {
+                selectedDay = day.dateEpoch
+                summary.text = details
+                for (i in 0 until forecastStripContainer.childCount) {
+                    forecastStripContainer.getChildAt(i).isSelected = i == index
+                }
+            }
+            tile.isSelected = index == active
+            if (index == active) select()
+            tile.setOnClickListener { select() }
+            tile.setOnFocusChangeListener { _, focused -> if (focused) select() }
         }
+        if (restoreDay) forecastStripContainer.getChildAt(active).requestFocus()
     }
 
     private fun resolveWeatherIcon(conditionCode: Int, isDay: Boolean): Int {

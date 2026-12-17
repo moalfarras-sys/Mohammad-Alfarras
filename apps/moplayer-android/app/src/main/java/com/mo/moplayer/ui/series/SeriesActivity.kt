@@ -31,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
@@ -218,6 +219,7 @@ class SeriesActivity : BaseTvActivity() {
         }
 
         // Set title
+        previewBinding.previewSynopsis.scrollTo(0, 0)
         previewBinding.tvPreviewTitle.text = series.name
 
         // Set rating
@@ -405,7 +407,7 @@ class SeriesActivity : BaseTvActivity() {
         lifecycleScope.launch {
             kotlinx.coroutines.flow.combine(tvUiPreferences.layoutStyle, tvUiPreferences.posterSize) { layoutStyle, posterSize ->
                 layoutStyle to posterSize
-            }.collect { (layoutStyle, posterSize) ->
+            }.distinctUntilChanged().collect { (layoutStyle, posterSize) ->
                 seriesAdapter.setLayoutStyle(layoutStyle)
                 val metrics = tvUiPreferences.posterMetrics(posterSize)
                 binding.rvMovies.layoutManager =
@@ -420,7 +422,7 @@ class SeriesActivity : BaseTvActivity() {
         // Add load state listener for paging
         seriesAdapter.addLoadStateListener { loadState ->
             val isRefreshing = loadState.refresh is LoadState.Loading
-            binding.loadingOverlay.visibility = if (isRefreshing) View.VISIBLE else View.GONE
+            binding.loadingOverlay.visibility = if (isRefreshing && seriesAdapter.itemCount == 0) View.VISIBLE else View.GONE
 
             if (loadState.refresh is LoadState.NotLoading) {
                 val count = seriesAdapter.itemCount

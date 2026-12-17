@@ -213,11 +213,15 @@ class ContentItemAdapter(
         fun updateFocusColors(color: Int) {
             val focused = binding.root.hasFocus()
             val restingAlpha = (themeManager.appearance.value.panelBorderAlpha * 160).roundToInt().coerceIn(24, 110)
-            val targetStrokeColor = if (focused) color else ColorUtils.setAlphaComponent(color, restingAlpha)
-            val targetStrokeWidth = ((if (focused) 2f else 1f) * density).roundToInt()
+            val targetStrokeColor = if (focused) ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.56f)
+                else ColorUtils.setAlphaComponent(color, restingAlpha)
+            val targetStrokeWidth = ((if (focused) 2.5f else 1f) * density).roundToInt()
             if (lastStrokeColor != targetStrokeColor) {
                 lastStrokeColor = targetStrokeColor
                 binding.root.strokeColor = targetStrokeColor
+                val surface = themeManager.appearance.value.cardBackground
+                val fill = ColorUtils.setAlphaComponent(surface, maxOf(android.graphics.Color.alpha(surface), 0xE6))
+                binding.root.setCardBackgroundColor(if (focused) ColorUtils.blendARGB(fill, color, 0.26f) else fill)
             }
             if (lastStrokeWidth != targetStrokeWidth) {
                 lastStrokeWidth = targetStrokeWidth

@@ -6,15 +6,51 @@ out of scope here. Read `apps/moplayer-android/AGENTS.md` before editing; it hol
 binding engineering rules. This file is the product plan: where 3.0 stands, what is next,
 and how to verify it.
 
-Last updated: 2026-12-13. **Classic 3.1.0 / code 38 is the published sideload release**.
-The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.1.0)
+Last updated: 2026-12-17. **Classic 3.2.0 / code 52 is the published sideload release**.
+The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.0)
 hosts the signed universal, arm64-v8a and armeabi-v7a APKs. Migration
-`supabase/migrations/20261208071224_moplayer_classic_310_release.sql` records the release
-and its three assets. The previous 3.0.0 / code 34 release remains available for recovery.
+`supabase/migrations/20261217124826_moplayer_classic_320_release.sql` records the release
+and its three assets. The previous 3.1.0 / code 38 release remains available for recovery.
 
-**Classic 3.1.6 / code 46 is the local development candidate** on
-`fix/classic-3.0.1-live-perf`. The [Live TV roadmap](MOPLAYER_CLASSIC_LIVE_ROADMAP.md)
-covers large Xtream imports, channel-list return, playback tests and the next design stages.
+## Classic 3.2.0 remote and library update
+
+The blue Classic app keeps the existing Home shelves, separate Favorites page and all
+six settings sections. For the Live and library work, see the [Live TV roadmap](MOPLAYER_CLASSIC_LIVE_ROADMAP.md).
+
+- **Settings**. The bright outline follows Up and Down. The short accent bar stays with
+  the open section. OK, a tap or an arrow toward the content opens the highlighted
+  section. Back returns to that section in the rail, and another Back leaves Settings.
+  The last control in each panel is remembered while the screen stays open. PIN entry
+  takes priority. Test both Arabic and English with a pause on each section and bursts
+  of repeated keys. Waiting alone must never open another panel.
+- **Movies and Series**. Four composite indexes in Room 10 support server and category
+  order. Look ahead by one record instead of counting and sorting the full catalogue.
+  An observer per collected pager detaches on cancellation. In the preview, the text
+  scrolls independently of Play and Favorite. Bring the destination row into view
+  before requesting focus and bound any recovery after layout. Test repeated Down past
+  row 13, then leave the remote untouched and verify that poster binding stops.
+- **Live**. Recognize provider section labels during initial selection and zapping.
+  A moving clock that stalls or sustained buffering can trigger recovery after 18 s.
+  Missing timestamps alone do not trigger recovery. Discard callbacks from previous
+  tunes, leave the guide accessible with Back and retain all manual engine choices.
+- **Controls and themes**. Home filters, the dock, forecast and player shortcuts share
+  a high-contrast cursor with dark text and icons. Selection has its own accent rim.
+  Check all seven appearances, both reading directions and a landscape phone. Weather
+  blends behind the header. Each cloud texture is baked once for the current renderer.
+- **Forecast**. Opening weather shows current conditions plus up to five forecast days.
+  Select a day by touch or the remote to see the date, condition and temperature range.
+  Keep current conditions separate from the forecast. Reuse tiles on refresh and preserve
+  the chosen date. Back closes the overlay and cancels outstanding requests for details.
+  Verify that a delayed response cannot open a closed overlay.
+
+The product references are [TiviMate](https://play.google.com/store/apps/details?id=ar.tvplayer.tv)
+for TV-first browsing and [Plex](https://support.plex.tv/articles/225877387-program-guide/)
+for guide navigation. These are design references. Performance numbers below come from
+Classic. Follow [Android TV focus](https://developer.android.com/design/ui/tv/guides/styles/focus-system),
+[Room invalidation](https://developer.android.com/reference/kotlin/androidx/room/InvalidationTracker)
+and [SQLite query planning](https://www.sqlite.org/queryplanner.html) when extending this work.
+
+### Historical measurements
 
 On the Android 11 ARMv7 TCL, the in-place 3.1.2 update kept the existing library.
 The saved source produced advancing Live TV frames. A read-only sample during
@@ -197,7 +233,7 @@ SurfaceFlinger while the ADB capture showed a black video surface.
 | Home                    | `ui/home/*`, `activity_home.xml`                              | Controllers own chrome, focus, spotlight, ambience. Sky decision in `HomeChromeController.applyLivingSky`.         |
 | Login / activation      | `ui/login/*`, `ui/activation/*`                               | Living Sky backdrop, brand lockup (`drawable-nodpi/moplayer_brand_mark.webp` + white wordmark).                    |
 | Player                  | `ui/player/*`, `ui/player/engine/*`                           | Media3 and LibVLC behind `PlayerEngine`; dock floats on a cinema fade; error card owns the screen.                 |
-| Settings                | `ui/settings/*`, `activity_settings.xml`                      | Category rail previews its panel on focus; OK enters the panel.                                                    |
+| Settings                | `ui/settings/*`, `activity_settings.xml`                      | Up and Down move the cursor. OK or the inward arrow enters the highlighted section.                                                    |
 | Weather icons           | `scripts/design/classic_weather_icons.py`                     | Generates the eight gradient vector icons.                                                                         |
 
 ## 3. Screen status (TV audit on TCL Android 11 + Android TV emulator)
@@ -217,14 +253,14 @@ Legend: Done = redesigned and verified; Polish = works, visual/UX debt listed; N
 | Movie / Series details   | Polish | Movie details keep the action group close to short plots and let long plots scroll. Series details still need a pass on the season and episode hierarchy.                                                                                                                                                                   |
 | Search                   | Done   | Keyboard waits for OK on TV; recent searches as chips. Next: suggestions from popular/new content.                                                                                                                                                                                                        |
 | Favorites                | Done   | Crash on open fixed; accent chips.                                                                                                                                                                                                                                                                        |
-| Settings                 | Polish | Codex grouped Interface and Player into cards; rail previews panels on focus. Next: merge "current server" and "saved servers" (the active server is listed twice), larger type (≥15 sp body on TV), move rarely used options (buffer, hardware acceleration, external player) under an "Advanced" group. |
+| Settings                 | Polish | Sections open explicitly. The marker shows the active panel independently of focus. Next: merge "current server" and "saved servers" (the active server is listed twice), larger type (≥15 sp body on TV), move rarely used options (buffer, hardware acceleration, external player) under an "Advanced" group. |
 | Weather / match overlays | Polish | Weather details open on OK only; add a remote hint.                                                                                                                                                                                                                                                       |
 
 ## 4. Backlog by priority
 
 P0 — correctness on real devices
 
-1. Keep the full instrumentation suite green on the TV emulator (56 tests) after every change.
+1. Run the full TV instrumentation suite after changes, including the opt-in provider fixtures.
 2. Re-measure Home navigation frames on the TCL TV after each visual change
    (`adb shell dumpsys gfxinfo com.mo.moplayer` around a D-pad sweep). Last: median 22 ms,
    p90 44 ms.
@@ -320,7 +356,7 @@ Publish only when the owner asks. Each step is checked before the next one start
    APK from its GitHub release, import a playlist with live, `/movie/` and `/series/` entries
    (serve it with `python3 -m http.server` and `adb reverse`), then `adb install -r` the new
    universal APK. The app must open without a Room migration error and keep the library.
-   Room is at version 9; add a `Migration` for every schema change.
+   Room is at version 10; add a `Migration` for every schema change.
 4. Section 5 verification, the full instrumentation suite and the release tour on the TV
    emulator (`classic_tv_tour.py`), then `adb install -r` on the TCL TV and its tour.
 5. `gh release create moplayer-android-<version>` with the three sideload APKs, the notes and

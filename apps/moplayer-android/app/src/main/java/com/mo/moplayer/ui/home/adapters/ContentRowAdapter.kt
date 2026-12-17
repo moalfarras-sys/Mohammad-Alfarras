@@ -71,6 +71,7 @@ class ContentRowAdapter(
                 val child = rv.getChildAt(i)
                 val viewHolder = rv.getChildViewHolder(child)
                 if (viewHolder is RowViewHolder) {
+                    viewHolder.updateHeading(color)
                     viewHolder.itemAdapter.updateThemeColor(color)
                 }
             }
@@ -198,7 +199,25 @@ class ContentRowAdapter(
             itemAdapter.updateCardHeight(rail - railPadding)
         }
 
+        private var headingColor: Int? = null
+
+        fun updateHeading(color: Int) {
+            if (headingColor == color) return
+            headingColor = color
+            val density = itemView.resources.displayMetrics.density
+            val marker = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.42f), color)
+            ).apply {
+                cornerRadius = 2f * density
+                setSize((3 * density).roundToInt(), (13 * density).roundToInt())
+            }
+            binding.tvRowTitle.compoundDrawablePadding = (8 * density).roundToInt()
+            binding.tvRowTitle.setCompoundDrawablesRelativeWithIntrinsicBounds(marker, null, null, null)
+        }
+
         fun bind(row: ContentRow) {
+            updateHeading(themeManager.currentAccentColor.value)
             itemAdapter.updateUiPreferences(posterSize, animationsEnabled)
             binding.tvRowTitle.text = row.title
             fitInViewport()

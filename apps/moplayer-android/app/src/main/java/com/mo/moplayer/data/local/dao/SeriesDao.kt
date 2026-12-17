@@ -1,6 +1,5 @@
 package com.mo.moplayer.data.local.dao
 
-import androidx.paging.PagingSource
 import androidx.room.*
 import com.mo.moplayer.data.local.entity.EpisodeEntity
 import com.mo.moplayer.data.local.entity.SeriesEntity
@@ -21,11 +20,37 @@ interface SeriesDao {
     fun getSeriesByCategory(serverId: Long, categoryId: String): Flow<List<SeriesEntity>>
     
     // Paging queries
-    @Query("SELECT * FROM series WHERE serverId = :serverId ORDER BY CASE WHEN serverOrder > 0 THEN 0 ELSE 1 END, serverOrder ASC, lastModified DESC, name COLLATE NOCASE ASC")
-    fun getAllSeriesPaged(serverId: Long): PagingSource<Int, SeriesEntity>
-    
-    @Query("SELECT * FROM series WHERE serverId = :serverId AND categoryId = :categoryId ORDER BY CASE WHEN serverOrder > 0 THEN 0 ELSE 1 END, serverOrder ASC, lastModified DESC, name COLLATE NOCASE ASC")
-    fun getSeriesByCategoryPaged(serverId: Long, categoryId: String): PagingSource<Int, SeriesEntity>
+    @Query("""
+        SELECT * FROM (
+            SELECT * FROM series INDEXED BY index_series_serverId_serverOrder
+            WHERE serverId = :serverId AND serverOrder > 0
+            ORDER BY serverOrder ASC, lastModified DESC, name COLLATE NOCASE ASC, rowid
+        )
+        UNION ALL
+        SELECT * FROM (
+            SELECT * FROM series INDEXED BY index_series_serverId_serverOrder
+            WHERE serverId = :serverId AND serverOrder <= 0
+            ORDER BY serverOrder ASC, lastModified DESC, name COLLATE NOCASE ASC, rowid
+        )
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getAllSeriesPaged(serverId: Long, limit: Int, offset: Int): List<SeriesEntity>
+
+    @Query("""
+        SELECT * FROM (
+            SELECT * FROM series INDEXED BY index_series_serverId_categoryId_serverOrder
+            WHERE serverId = :serverId AND categoryId = :categoryId AND serverOrder > 0
+            ORDER BY serverOrder ASC, lastModified DESC, name COLLATE NOCASE ASC, rowid
+        )
+        UNION ALL
+        SELECT * FROM (
+            SELECT * FROM series INDEXED BY index_series_serverId_categoryId_serverOrder
+            WHERE serverId = :serverId AND categoryId = :categoryId AND serverOrder <= 0
+            ORDER BY serverOrder ASC, lastModified DESC, name COLLATE NOCASE ASC, rowid
+        )
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getSeriesByCategoryPaged(serverId: Long, categoryId: String, limit: Int, offset: Int): List<SeriesEntity>
     
     @Query("SELECT * FROM series WHERE seriesId = :seriesId")
     suspend fun getSeriesById(seriesId: String): SeriesEntity?

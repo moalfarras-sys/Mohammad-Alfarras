@@ -1162,4 +1162,5 @@
         <item quantity="one">%s title</item>
         <item quantity="other">%s titles</item>
     </plurals>
+    <string name="settings_open_hint">Press OK to open</string>
 </resources>

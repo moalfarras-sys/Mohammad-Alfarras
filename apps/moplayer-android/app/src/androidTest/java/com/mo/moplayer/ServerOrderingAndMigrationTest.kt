@@ -52,12 +52,16 @@ class ServerOrderingAndMigrationTest {
             val catalogMovies = db.movieDao().getAllMovies(serverId).first().map { it.name }
             assertEquals(listOf("Zulu First", "Alpha Second", "Unordered Newest"), catalogMovies)
 
+            assertEquals(catalogMovies, db.movieDao().getAllMoviesPaged(serverId, 20, 0).map { it.name })
+            assertEquals(catalogMovies.drop(1), db.movieDao().getAllMoviesPaged(serverId, 2, 1).map { it.name })
             val recentMovies = db.movieDao().getRecentlyAddedMovies(serverId, 3).first().map { it.name }
             assertEquals(listOf("Unordered Newest", "Alpha Second", "Zulu First"), recentMovies)
 
             val catalogSeries = db.seriesDao().getAllSeries(serverId).first().map { it.name }
             assertEquals(listOf("Series First", "Series Second", "Series Unordered"), catalogSeries)
 
+            assertEquals(catalogSeries, db.seriesDao().getAllSeriesPaged(serverId, 20, 0).map { it.name })
+            assertEquals(catalogSeries.drop(2), db.seriesDao().getAllSeriesPaged(serverId, 2, 2).map { it.name })
             val recentSeries = db.seriesDao().getRecentlyAddedSeries(serverId, 3).first().map { it.name }
             assertEquals(listOf("Series Unordered", "Series Second", "Series First"), recentSeries)
         } finally {
@@ -203,7 +207,8 @@ class ServerOrderingAndMigrationTest {
                 MoPlayerDatabase.MIGRATION_5_6,
                 MoPlayerDatabase.MIGRATION_6_7,
                 MoPlayerDatabase.MIGRATION_7_8,
-                MoPlayerDatabase.MIGRATION_8_9
+                MoPlayerDatabase.MIGRATION_8_9,
+                MoPlayerDatabase.MIGRATION_9_10
             )
             .build()
         try {

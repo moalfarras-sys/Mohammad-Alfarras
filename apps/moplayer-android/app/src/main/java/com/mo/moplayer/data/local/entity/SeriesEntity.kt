@@ -20,6 +20,8 @@ import androidx.room.PrimaryKey
         Index("categoryId"), 
         Index("lastModified"),
         Index("serverOrder"),
+        Index(value = ["serverId", "serverOrder"]),
+        Index(value = ["serverId", "categoryId", "serverOrder"]),
         Index(value = ["serverId", "categoryId", "name"]),
         Index(value = ["serverId", "name"])
     ]

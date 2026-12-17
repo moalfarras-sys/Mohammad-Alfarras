@@ -62,4 +62,60 @@ class ClassicSettingsNavigationTest {
             }
         } finally { DisplayScale.setLanguage(context, previousLanguage) }
     }
+
+    @Test fun railMovesWithoutOpeningAndBackReturnsToTheSameCategory() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val languageBefore = DisplayScale.language(context)
+        val panels = listOf(R.id.panelServer, R.id.panelPlayer, R.id.panelParental,
+            R.id.panelInterface, R.id.panelUpdate, R.id.panelAbout)
+        try {
+            for (language in listOf("ar", "en")) {
+                DisplayScale.setLanguage(context, language)
+                instrumentation.setInTouchMode(false)
+                ActivityScenario.launch(SettingsActivity::class.java).use { scenario ->
+                    val deadline = SystemClock.elapsedRealtime() + 10_000
+                    var ready = false
+                    while (!ready && SystemClock.elapsedRealtime() < deadline) {
+                        scenario.onActivity { activity ->
+                            val rail = activity.findViewById<RecyclerView>(R.id.rvCategories)
+                            ready = activity.hasWindowFocus() && rail.hasFocus() && rail.childCount > 0
+                        }
+                        if (!ready) SystemClock.sleep(50)
+                    }
+                    assertTrue("No initial rail focus: $language", ready)
+                    fun checkRail(row: Int, visible: Int) {
+                        instrumentation.waitForIdleSync()
+                        scenario.onActivity { activity ->
+                            val rail = activity.findViewById<RecyclerView>(R.id.rvCategories)
+                            val child = activity.currentFocus?.let(rail::findContainingItemView)
+                            assertEquals("Rail cursor $language", row, child?.let(rail::getChildAdapterPosition))
+                            assertEquals("Unexpected open panel $language", listOf(visible),
+                                panels.filter { activity.findViewById<View>(it).isShown })
+                        }
+                    }
+                    var visible = panels.first()
+                    for (i in panels.indices) {
+                        if (i > 0) ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN)
+                        // Stay longer than the old automatic preview delay.
+                        SystemClock.sleep(310)
+                        checkRail(i, visible)
+                        ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
+                        visible = panels[i]
+                        scenario.onActivity { activity ->
+                            assertTrue("Panel $i did not get focus in $language",
+                                activity.findViewById<View>(visible).hasFocus())
+                        }
+                        ClassicRemoteInput.press(KeyEvent.KEYCODE_BACK)
+                        checkRail(i, visible)
+                    }
+                    repeat(5) { ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_UP) }
+                    SystemClock.sleep(350)
+                    checkRail(0, panels.last())
+                }
+            }
+        } finally {
+            DisplayScale.setLanguage(context, languageBefore)
+        }
+    }
 }

@@ -5,7 +5,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import androidx.core.view.doOnNextLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.max
@@ -31,22 +30,39 @@ class AutoFitGridLayoutManager(
     private var categoryFocusMode = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     private var categoryWasFocusable = false
     private var libraryGrid: RecyclerView? = null
-    private var recoveryScrollPosition = RecyclerView.NO_POSITION
-    private val restoreFocus = Runnable {
-        val grid = libraryGrid ?: return@Runnable
-        if (!grid.hasWindowFocus() || grid.layoutManager !== this || itemCount == 0 ||
-            grid.findFocus()?.let(grid::findContainingItemView) != null
-        ) return@Runnable
-        val target = pendingFocus.takeIf { it != RecyclerView.NO_POSITION } ?: lastFocusedPosition
-        val position = target.coerceIn(0, itemCount - 1)
-        if (!focusPoster(position) && recoveryScrollPosition != position) {
-            recoveryScrollPosition = position
-            scrollToPosition(position)
+    // onLayoutCompleted precedes RecyclerView's own focus restoration. Settle the
+    // remote cursor after that work but before Android can draw a focused header.
+    private val gridCursor = ViewTreeObserver.OnPreDrawListener {
+        val grid = libraryGrid
+        if (grid != null && grid.hasWindowFocus() && grid.layoutManager === this && itemCount > 0) {
+            val item = grid.findFocus()?.let(grid::findContainingItemView)
+            if (pendingFocus != RecyclerView.NO_POSITION || item == null || !isVisiblePoster(item)) {
+                restoreVisibleCursor(grid)
+            }
         }
+        true
     }
-    private val libraryFocusObserver = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
-        val grid = libraryGrid ?: return@OnGlobalFocusChangeListener
-        if (newFocus?.let(grid::findContainingItemView) == null) scheduleFocusRecovery(grid)
+
+    private fun restoreVisibleCursor(grid: RecyclerView) {
+        val target = (pendingFocus.takeIf { it != RecyclerView.NO_POSITION } ?: lastFocusedPosition)
+            .coerceIn(0, itemCount - 1)
+        if (focusVisiblePoster(target)) return
+        // Never initiate another scroll from a focus callback. After an adapter refresh the
+        // previous row may be outside the attached window. Prefer the same visible column.
+        var closest = RecyclerView.NO_POSITION
+        var distance = Int.MAX_VALUE
+        for (i in 0 until childCount) {
+            val child = getChildAt(i) ?: continue
+            val position = grid.getChildAdapterPosition(child)
+            if (position == RecyclerView.NO_POSITION || !isVisiblePoster(child)) continue
+            val score = kotlin.math.abs(position - target) +
+                if (position % spanCount == target % spanCount) 0 else itemCount
+            if (score < distance) {
+                closest = position
+                distance = score
+            }
+        }
+        if (closest != RecyclerView.NO_POSITION) focusVisiblePoster(closest)
     }
 
     fun handleLibraryKey(grid: RecyclerView, categories: RecyclerView, keyCode: Int): Boolean {
@@ -64,7 +80,7 @@ class AutoFitGridLayoutManager(
                 categories.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 categories.isFocusable = false
                 libraryGrid = grid
-                grid.viewTreeObserver.addOnGlobalFocusChangeListener(libraryFocusObserver)
+                grid.viewTreeObserver.addOnPreDrawListener(gridCursor)
             }
             lastFocusedPosition = position
         }
@@ -76,38 +92,48 @@ class AutoFitGridLayoutManager(
 
         val lastRow = (itemCount - 1) / spanCount
         val next = if (from / spanCount >= lastRow) from else (from + spanCount).coerceAtMost(itemCount - 1)
-        if (next == position) return true
+        if (next == position && pendingFocus == RecyclerView.NO_POSITION) return true
         grid.stopScroll()
-        if (focusPoster(next)) return true
-
-        val rowHeight = item?.let(::getDecoratedMeasuredHeight)?.takeIf { it > 0 } ?: grid.height
-        grid.scrollBy(0, rowHeight)
-        if (focusPoster(next)) return true
         pendingFocus = next
-        scrollToPosition(next)
-        grid.doOnNextLayout {
-            grid.post {
-                if (pendingFocus == next && grid.hasWindowFocus() && grid.layoutManager === this) {
-                    focusPoster(next)
-                }
-            }
+        if (focusVisiblePoster(next)) return true
+        // A partly visible next row is already attached. Keep both rows alive by
+        // scrolling only the missing distance. A burst can coalesce into one layout.
+        val target = grid.findViewHolderForAdapterPosition(next)?.itemView
+        if (target != null && !grid.isComputingLayout && !grid.isLayoutRequested) {
+            val dy = target.bottom + paddingBottom - grid.height
+            if (dy > 0) grid.scrollBy(0, dy)
+            if (focusVisiblePoster(next)) return true
         }
+        scrollToPositionWithOffset(next, 0)
         return true
     }
 
-    private fun focusPoster(position: Int): Boolean {
-        if (findViewByPosition(position)?.requestFocus(View.FOCUS_DOWN) != true) return false
+    override fun onRequestChildFocus(
+        parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?
+    ): Boolean {
+        // Down already positioned the row. A second smooth scroll could recycle
+        // the focused view half-way through the following key press.
+        return parent === libraryGrid || super.onRequestChildFocus(parent, state, child, focused)
+    }
+
+    private fun isVisiblePoster(poster: View): Boolean =
+        poster.height > 0 && poster.bottom > paddingTop && poster.top < height - paddingBottom &&
+            (poster.height > height - paddingTop - paddingBottom || (poster.top >= 0 && poster.bottom <= height))
+
+    private fun focusVisiblePoster(position: Int): Boolean {
+        val grid = libraryGrid ?: return false
+        val poster = grid.findViewHolderForAdapterPosition(position)?.itemView ?: return false
+        if (!isVisiblePoster(poster)) return false
+        if (!poster.hasFocus() && !poster.requestFocus(View.FOCUS_DOWN)) return false
         lastFocusedPosition = position
         pendingFocus = RecyclerView.NO_POSITION
-        recoveryScrollPosition = RecyclerView.NO_POSITION
         return true
     }
 
     fun releaseLibraryFocus() {
         libraryGrid?.let { grid ->
-            grid.removeCallbacks(restoreFocus)
             if (grid.viewTreeObserver.isAlive) {
-                grid.viewTreeObserver.removeOnGlobalFocusChangeListener(libraryFocusObserver)
+                grid.viewTreeObserver.removeOnPreDrawListener(gridCursor)
             }
         }
         categoryRail?.let { rail ->
@@ -118,23 +144,11 @@ class AutoFitGridLayoutManager(
         libraryGrid = null
         pendingFocus = RecyclerView.NO_POSITION
         lastFocusedPosition = RecyclerView.NO_POSITION
-        recoveryScrollPosition = RecyclerView.NO_POSITION
     }
 
     override fun onDetachedFromWindow(view: RecyclerView, recycler: RecyclerView.Recycler) {
         releaseLibraryFocus()
         super.onDetachedFromWindow(view, recycler)
-    }
-
-    override fun onLayoutCompleted(state: RecyclerView.State?) {
-        super.onLayoutCompleted(state)
-        val grid = libraryGrid ?: return
-        if (grid.findFocus()?.let(grid::findContainingItemView) == null) scheduleFocusRecovery(grid)
-    }
-
-    private fun scheduleFocusRecovery(grid: RecyclerView) {
-        grid.removeCallbacks(restoreFocus)
-        grid.post(restoreFocus)
     }
 
     fun setColumnWidth(px: Int) {
@@ -149,7 +163,10 @@ class AutoFitGridLayoutManager(
         val available = width - paddingLeft - paddingRight
         if (available > 0 && columnWidthPx > 0 && available != lastWidth) {
             lastWidth = available
-            val columns = (available / columnWidthPx).coerceIn(max(1, minColumns), max(minColumns, maxColumns))
+            // Splitting the remainder across three posters made them too tall for a
+            // second row on 960 x 540 dp TVs. Allow a small shrink before losing a column.
+            val preferred = if (minColumns == 3) columnWidthPx - columnWidthPx / 10 else columnWidthPx
+            val columns = (available / preferred).coerceIn(max(1, minColumns), max(minColumns, maxColumns))
             if (columns != spanCount) spanCount = columns
         }
         super.onLayoutChildren(recycler, state)

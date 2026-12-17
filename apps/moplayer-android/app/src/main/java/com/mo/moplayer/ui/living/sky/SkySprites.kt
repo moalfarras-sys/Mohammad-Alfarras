@@ -52,18 +52,22 @@ internal class SkySprites {
             floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
         c.save(); c.scale(1f, 0.32f, w / 2f, baseY); c.drawCircle(w / 2f, baseY, w * 0.46f, p); c.restore()
 
-        // Billowing crown: larger lobes near the middle, smaller towards the edges.
-        val lobes = 6 + variant
-        for (i in 0 until lobes) {
-            val t = (i + 0.5f) / lobes
-            val cx = w * (0.14f + 0.72f * t) + rnd.nextFloat() * w * 0.04f
-            val bell = 1f - kotlin.math.abs(t - 0.5f) * 1.5f
-            val r = h * (0.17f + 0.2f * bell + rnd.nextFloat() * 0.07f)
-            val cy = baseY - r * (0.55f + rnd.nextFloat() * 0.25f)
-            p.shader = RadialGradient(cx - r * 0.18f, cy - r * 0.25f, r,
-                intArrayOf(Color.argb(255, 255, 255, 255), Color.argb(232, 255, 255, 255), Color.argb(120, 255, 255, 255), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.45f, 0.78f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(cx, cy, r, p)
+        // A broad low bank with irregular wisps. Bake the softness once per sprite,
+        // never in the render loop, even when wind and cloud cover change.
+        val peak = 0.32f + rnd.nextFloat() * 0.36f
+        repeat(30) {
+            val t = rnd.nextFloat()
+            val lift = (1f - kotlin.math.abs(t - peak) * 1.9f).coerceAtLeast(0.12f)
+            val cx = w * (0.17f + 0.66f * t)
+            val cy = baseY - h * (0.06f + lift * rnd.nextFloat() * 0.36f)
+            val radius = w * (0.085f + 0.08f * rnd.nextFloat())
+            p.shader = RadialGradient(cx, cy, radius,
+                intArrayOf(Color.argb(116, 255, 255, 255), Color.argb(56, 240, 246, 255), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
+            c.save()
+            c.scale(1f, 0.20f + lift * 0.38f, cx, cy)
+            c.drawCircle(cx, cy, radius, p)
+            c.restore()
         }
 
         // Darken the underside on the existing pixels only, which gives clouds volume.

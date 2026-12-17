@@ -21,7 +21,7 @@ import com.mo.moplayer.data.local.entity.*
         ServerSyncStateEntity::class,
         ContentSearchEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class MoPlayerDatabase : RoomDatabase() {
@@ -75,6 +75,15 @@ abstract class MoPlayerDatabase : RoomDatabase() {
                         "`contentType` TEXT NOT NULL, `title` TEXT NOT NULL, `subtitle` TEXT, `posterUrl` TEXT, " +
                         "notindexed=`uniqueId`, notindexed=`serverId`, notindexed=`contentId`, notindexed=`contentType`, notindexed=`subtitle`, notindexed=`posterUrl`)"
                 )
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (table in listOf("movies", "series")) {
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_${table}_serverId_serverOrder ON $table(serverId, serverOrder)")
+                    db.execSQL("CREATE INDEX IF NOT EXISTS index_${table}_serverId_categoryId_serverOrder ON $table(serverId, categoryId, serverOrder)")
+                }
             }
         }
     }

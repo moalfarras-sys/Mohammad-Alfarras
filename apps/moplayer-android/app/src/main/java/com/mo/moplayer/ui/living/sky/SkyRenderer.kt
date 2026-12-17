@@ -638,7 +638,8 @@ internal class SkySimulation(seed: Long) {
             val ch = horizon * (0.42f + 0.22f * c.scale) * (0.85f + cover * 0.35f)
             val cw = ch * SkySprites.CLOUD_W / SkySprites.CLOUD_H
             val cx = c.x * w
-            val cy = horizon * (0.1f + c.yFrac * 0.85f) + c.layer * horizon * 0.08f
+            // Keep the bright bank above the first shelf even at maximum cloud cover.
+            val cy = horizon * (0.04f + c.yFrac * 0.56f + c.layer * 0.04f)
             val alpha = (0.45f + 0.22f * c.layer) * min(1f, cover * 1.4f) * alphaScale
             drawSprite(sprites.clouds[c.variant], cx, cy, cw, ch, alpha, filter)
         }
