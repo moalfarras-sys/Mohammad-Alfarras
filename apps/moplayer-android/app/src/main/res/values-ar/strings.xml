@@ -1148,4 +1148,5 @@
         <item quantity="many">%s عنوانًا</item>
         <item quantity="other">%s عنوان</item>
     </plurals>
+    <string name="settings_open_hint">اضغط OK لفتح القسم</string>
 </resources>

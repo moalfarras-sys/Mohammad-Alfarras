@@ -82,7 +82,7 @@
     <dimen name="home_empty_width">640dp</dimen>
     <dimen name="home_content_bottom_padding">112dp</dimen>
 
-    <dimen name="settings_rail_width">184dp</dimen>
+    <dimen name="settings_rail_width">196dp</dimen>
     <dimen name="settings_shell_margin">8dp</dimen>
     <dimen name="settings_panel_padding">15dp</dimen>
     <dimen name="settings_card_padding">13dp</dimen>

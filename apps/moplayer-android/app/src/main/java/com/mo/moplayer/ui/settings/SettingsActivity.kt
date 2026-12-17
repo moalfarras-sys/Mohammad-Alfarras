@@ -1,5 +1,6 @@
 package com.mo.moplayer.ui.settings
 
+import androidx.core.view.doOnNextLayout
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -15,6 +16,7 @@ import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.mo.moplayer.BuildConfig
 import com.mo.moplayer.R
 import com.mo.moplayer.ui.common.BaseTvActivity
@@ -118,7 +120,12 @@ class SettingsActivity : BaseTvActivity() {
     private val updateRepository by lazy(LazyThreadSafetyMode.NONE) { UpdateRepository(applicationContext) }
     private val accentChipViews = mutableMapOf<View, Pair<ThemeManager.AppThemeId, ThemeManager.AccentId>>()
     private val panelLayoutVisibility = android.view.ViewTreeObserver.OnGlobalLayoutListener { keepPanelFocusVisible() }
-    private val panelFocusVisibility = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, _ -> keepPanelFocusVisible() }
+    private val panelFocusVisibility = android.view.ViewTreeObserver.OnGlobalFocusChangeListener { _, target ->
+        if (target != null && target.id != View.NO_ID && isViewInPanel(target, getCurrentPanelView())) {
+            lastPanelFocusId[currentPanel] = target.id
+        }
+        keepPanelFocusVisible()
+    }
     private var suppressParentalSwitchListener = false
     private var suppressLockAdultSwitchListener = false
 
@@ -136,10 +143,10 @@ class SettingsActivity : BaseTvActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("setupSection", setupSection)
+        outState.putString(EXTRA_OPEN_PANEL, currentPanel.name)
     }
 
     override fun onDestroy() {
-        panelPreviewHandler.removeCallbacksAndMessages(null)
         binding.root.viewTreeObserver.removeOnGlobalLayoutListener(panelLayoutVisibility)
         binding.root.viewTreeObserver.removeOnGlobalFocusChangeListener(panelFocusVisibility)
         super.onDestroy()
@@ -173,17 +180,21 @@ class SettingsActivity : BaseTvActivity() {
         setupAboutPanel()
         setupPinDialog()
         setupPanelRegistry()
-        setupCategoryRailFocus()
         setupSettingsInteractionPolish()
         observeViewModel()
 
         // Server panel by default; a display change reopens the panel the viewer was on.
-        val initialPanel = intent.getStringExtra(EXTRA_OPEN_PANEL)
+        val initialPanel = (savedInstanceState?.getString(EXTRA_OPEN_PANEL) ?: intent.getStringExtra(EXTRA_OPEN_PANEL))
             ?.let { name -> SettingsPanel.entries.firstOrNull { it.name == name } }
             ?: if (firstSetup) SettingsPanel.INTERFACE else SettingsPanel.SERVER
         showPanel(initialPanel, focusPanel = false)
         if (firstSetup) showSetupSection(focusControl = false)
-        binding.rvCategories.post { focusCurrentCategory() }
+        // The layout pass is the only deferred focus request on entry.
+        binding.rvCategories.doOnNextLayout {
+            if (!isFinishing && !isDestroyed && !binding.pinDialogOverlay.isShown) focusCurrentCategory()
+        }
+        binding.settingsRailHint.visibility = if (!firstSetup &&
+            resources.configuration.screenHeightDp >= 480) View.VISIBLE else View.GONE
         binding.animatedBackground.pauseAnimation()
         if (com.mo.moplayer.util.DevicePerformance.allowAnimatedBackground(this)) {
             binding.root.postDelayed({ binding.animatedBackground.resumeAnimation() }, 240L)
@@ -229,14 +240,15 @@ class SettingsActivity : BaseTvActivity() {
                     "update" -> showPanel(SettingsPanel.UPDATE)
                     "about" -> showPanel(SettingsPanel.ABOUT)
                 }
-            },
-            onCategoryFocused = { category -> previewCategoryPanel(category) }
+            }
         )
         categoryAdapter.submitList(categories)
 
         binding.rvCategories.apply {
             layoutManager = LinearLayoutManager(this@SettingsActivity)
             adapter = categoryAdapter
+            itemAnimator = null
+            overScrollMode = View.OVER_SCROLL_NEVER
             
             // TV optimization for remote control
             isFocusable = true
@@ -364,19 +376,6 @@ class SettingsActivity : BaseTvActivity() {
         panelRoots[SettingsPanel.INTERFACE] = binding.panelInterface
         panelRoots[SettingsPanel.UPDATE] = binding.panelUpdate
         panelRoots[SettingsPanel.ABOUT] = binding.panelAbout
-    }
-
-    private fun setupCategoryRailFocus() {
-        binding.rvCategories.post {
-            val items = mutableListOf<View>()
-            for (index in 0 until binding.rvCategories.childCount) {
-                val child = binding.rvCategories.getChildAt(index)
-                if (child.isFocusable && child.visibility == View.VISIBLE) {
-                    items.add(child)
-                }
-            }
-            FocusMapRegistry.mapVerticalChain(items)
-        }
     }
 
     private fun setupServerPanel() {
@@ -1944,64 +1943,15 @@ class SettingsActivity : BaseTvActivity() {
         }
     }
 
-    private val panelPreviewHandler = android.os.Handler(android.os.Looper.getMainLooper())
-
-    /**
-     * Resting on a rail category shows its panel without moving focus, so the remote reveals
-     * what each section contains. OK still enters the panel. Setup mode keeps its own flow.
-     */
-    private fun previewCategoryPanel(category: SettingsCategory) {
-        if (firstSetup) return
-        val panel = when (category.id) {
-            "server" -> SettingsPanel.SERVER
-            "player" -> SettingsPanel.PLAYER
-            "parental" -> SettingsPanel.PARENTAL
-            "interface" -> SettingsPanel.INTERFACE
-            "update" -> SettingsPanel.UPDATE
-            "about" -> SettingsPanel.ABOUT
-            else -> return
-        }
-        panelPreviewHandler.removeCallbacksAndMessages(null)
-        panelPreviewHandler.postDelayed({
-            if (!isFinishing && currentPanel != panel && binding.rvCategories.hasFocus()) {
-                showPanel(panel, focusPanel = false)
-                categoryAdapter.setSelectedCategory(category.id)
-            }
-        }, 180L)
-    }
-
     private fun showPanel(panel: SettingsPanel, focusPanel: Boolean = true) {
         val switchStartMs = System.currentTimeMillis()
 
-        // Save current focus if in a panel
-        currentFocus?.let { focused ->
-            if (focused.id != View.NO_ID) {
-                lastPanelFocusId[currentPanel] = focused.id
-            }
-        }
-        
+        // A highlight is not a selection. Commit only from click, OK or an explicit
+        // move into the pane. Never detach the visible pane just to enter it again.
         currentPanel = panel
-
-        // Hide all panels
-        binding.panelServer.visibility = View.GONE
-        binding.panelPlayer.visibility = View.GONE
-        binding.panelParental.visibility = View.GONE
-        binding.panelInterface.visibility = View.GONE
-        binding.panelUpdate.visibility = View.GONE
-        binding.panelAbout.visibility = View.GONE
-
-        // Show selected panel
-        val panelView = when (panel) {
-            SettingsPanel.SERVER -> binding.panelServer.also { it.visibility = View.VISIBLE }
-            SettingsPanel.PLAYER -> binding.panelPlayer.also { it.visibility = View.VISIBLE }
-            SettingsPanel.PARENTAL -> binding.panelParental.also { it.visibility = View.VISIBLE }
-            SettingsPanel.INTERFACE -> {
-                binding.panelInterface.also { it.visibility = View.VISIBLE }
-            }
-            SettingsPanel.UPDATE -> binding.panelUpdate.also { it.visibility = View.VISIBLE }
-            SettingsPanel.ABOUT -> {
-                binding.panelAbout.also { it.visibility = View.VISIBLE }
-            }
+        val panelView = getCurrentPanelView()
+        panelRoots.forEach { (key, root) ->
+            root.visibility = if (key == panel) View.VISIBLE else View.GONE
         }
 
         // Update category selection
@@ -2017,12 +1967,59 @@ class SettingsActivity : BaseTvActivity() {
         // Explicit links depend on logical XML order, not the first layout frame.
         applyPanelFocusMap(panel, panelView)
         
-        // Restore or set focus on panel
-        panelView.post {
-            if (focusPanel) restorePanelFocus(panel, panelView)
-            val duration = System.currentTimeMillis() - switchStartMs
-            Log.d("SettingsPanelPerf", "panel=${panel.name} switchDurationMs=$duration")
+        if (focusPanel) restorePanelFocus(panel, panelView)
+        Log.d("SettingsPanelPerf", "panel=$panel switchDurationMs=${System.currentTimeMillis() - switchStartMs}")
+    }
+
+    private fun enterHighlightedCategory() {
+        val rail = binding.rvCategories
+        val row = rail.findFocus()?.let(rail::findContainingItemView)
+        val position = row?.let(rail::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
+        val category = categoryAdapter.currentList.getOrNull(position)
+        if (row != null && category != null && category.id != "finish") {
+            row.performClick()
+        } else {
+            restorePanelFocus(currentPanel, getCurrentPanelView())
         }
+    }
+
+    // RecyclerView can temporarily detach the next row while scrolling on a short screen.
+    // Cancel an older target as soon as the user requests another row or enters a pane.
+    private var railTarget = RecyclerView.NO_POSITION
+    private fun focusRailRow(position: Int) {
+        val rail = binding.rvCategories
+        railTarget = position
+        val row = rail.findViewHolderForAdapterPosition(position)?.itemView
+        if (row?.requestFocus() == true) {
+            railTarget = RecyclerView.NO_POSITION
+            return
+        }
+        rail.doOnNextLayout {
+            if (railTarget == position && rail.isShown && !binding.pinDialogOverlay.isShown) {
+                railTarget = RecyclerView.NO_POSITION
+                rail.findViewHolderForAdapterPosition(position)?.itemView?.requestFocus()
+            }
+        }
+        rail.scrollToPosition(position)
+    }
+
+    private fun moveOnRail(delta: Int): Boolean {
+        val rail = binding.rvCategories
+        if (binding.tvVersion.hasFocus()) {
+            if (delta < 0 && categoryAdapter.itemCount > 0) focusRailRow(categoryAdapter.itemCount - 1)
+            return true
+        }
+        if (!rail.hasFocus()) return false
+        val row = rail.findFocus()?.let(rail::findContainingItemView)
+        val position = railTarget.takeIf { it >= 0 } ?: row?.let(rail::getChildAdapterPosition) ?: 0
+        val next = position + delta
+        if (next in 0 until categoryAdapter.itemCount) {
+            focusRailRow(next)
+        } else if (next >= categoryAdapter.itemCount && binding.tvVersion.isShown) {
+            railTarget = RecyclerView.NO_POSITION
+            binding.tvVersion.requestFocus()
+        }
+        return true
     }
 
     private fun focusCurrentCategory() {
@@ -2034,23 +2031,16 @@ class SettingsActivity : BaseTvActivity() {
             SettingsPanel.UPDATE -> 4
             SettingsPanel.ABOUT -> 5
         }
-        val manager = binding.rvCategories.layoutManager as? LinearLayoutManager
-        val target = manager?.findViewByPosition(targetPosition)
-        if (target?.requestFocus() != true) {
-            binding.rvCategories.scrollToPosition(targetPosition)
-            binding.rvCategories.post {
-                manager?.findViewByPosition(targetPosition)?.requestFocus()
-                    ?: binding.rvCategories.requestFocus()
-            }
-        }
+        focusRailRow(targetPosition)
     }
-    
+
     private fun restorePanelFocus(panel: SettingsPanel, panelView: View) {
+        railTarget = RecyclerView.NO_POSITION
         // Try to restore last focused view in this panel
         val savedFocusId = lastPanelFocusId[panel]
         if (savedFocusId != null && savedFocusId != View.NO_ID) {
             val savedView = panelView.findViewById<View>(savedFocusId)
-            if (savedView != null && savedView.isFocusable && savedView.isShown && savedView.requestFocus()) return
+            if (savedView != null && savedView.isFocusable && savedView.isEnabled && savedView.isShown && savedView.requestFocus()) return
         }
         
         // Otherwise, focus on first element in panel
@@ -2208,7 +2198,8 @@ class SettingsActivity : BaseTvActivity() {
 
         fun walk(node: View) {
             if (node.visibility != View.VISIBLE) return
-            if (node.isFocusable && node.id != View.NO_ID) {
+            if (node.isFocusable && node.id != View.NO_ID && node !== root &&
+                node !is android.widget.HorizontalScrollView && node !is RecyclerView) {
                 result.add(node)
             }
             if (node is ViewGroup) {
@@ -2387,8 +2378,23 @@ class SettingsActivity : BaseTvActivity() {
         }
     }
 
+    // Give the rail priority over ScrollView's spatial focus search, which can
+    // cross columns before Activity.onKeyDown sees the remote event.
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && !binding.pinDialogOverlay.isShown) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> if (moveOnRail(-1)) return true
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (moveOnRail(1)) return true
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (binding.rvCategories.hasFocus()) return handleHorizontalKey(event.keyCode)
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun handleTvKeyEvent(keyCode: Int, event: KeyEvent?): Boolean {
-        if (event?.action != KeyEvent.ACTION_DOWN) return false
+        if (event?.action != KeyEvent.ACTION_DOWN || binding.pinDialogOverlay.isShown) return false
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN -> {
@@ -2430,6 +2436,10 @@ class SettingsActivity : BaseTvActivity() {
             }
             return
         }
+        if (!firstSetup && getCurrentPanelView().hasFocus()) {
+            focusCurrentCategory()
+            return
+        }
         closeSettingsFromRemote()
     }
 
@@ -2453,7 +2463,7 @@ class SettingsActivity : BaseTvActivity() {
         val rtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
         val towardPanel = keyCode == if (rtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
         if (binding.rvCategories.hasFocus()) {
-            if (towardPanel) restorePanelFocus(currentPanel, getCurrentPanelView())
+            if (towardPanel) enterHighlightedCategory()
             return true
         }
         val focused = currentFocus ?: return false

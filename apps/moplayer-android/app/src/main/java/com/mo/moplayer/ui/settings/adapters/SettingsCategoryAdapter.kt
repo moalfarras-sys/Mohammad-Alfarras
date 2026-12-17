@@ -14,10 +14,12 @@ import com.mo.moplayer.ui.settings.SettingsActivity
 import com.mo.moplayer.util.FocusStyleHelper
 
 class SettingsCategoryAdapter(
-    private val onCategoryClick: (SettingsActivity.SettingsCategory) -> Unit,
-    /** TV rails preview a panel while the remote rests on a category, like system settings. */
-    private val onCategoryFocused: (SettingsActivity.SettingsCategory) -> Unit = {}
+    private val onCategoryClick: (SettingsActivity.SettingsCategory) -> Unit
 ) : ListAdapter<SettingsActivity.SettingsCategory, SettingsCategoryAdapter.CategoryViewHolder>(CategoryDiffCallback()) {
+
+    init { setHasStableIds(true) }
+
+    override fun getItemId(position: Int): Long = getItem(position).id.hashCode().toLong()
 
     private var selectedId: String = "server"
     private var accentColor: Int? = null
@@ -31,7 +33,7 @@ class SettingsCategoryAdapter(
         if (accentColor == color && this.appearance == appearance) return
         accentColor = color
         this.appearance = appearance
-        notifyDataSetChanged()
+        notifyItemRangeChanged(0, itemCount, "theme")
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CategoryViewHolder {
@@ -45,12 +47,13 @@ class SettingsCategoryAdapter(
     }
 
     fun setSelectedCategory(id: String) {
+        if (selectedId == id) return
         val oldId = selectedId
         selectedId = id
 
         currentList.forEachIndexed { index, category ->
             if (category.id == oldId || category.id == id) {
-                notifyItemChanged(index)
+                notifyItemChanged(index, "selection")
             }
         }
     }
@@ -83,9 +86,7 @@ class SettingsCategoryAdapter(
             } else {
                 ContextCompat.getColor(itemView.context, R.color.htc_text_secondary)
             }
-            tvName.setTextColor(labelColor)
             icon.setImageResource(category.iconRes)
-            icon.setColorFilter(iconColor)
 
             indicator.background = FocusStyleHelper.createSelectionIndicator(resolvedAccent)
             indicator.visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
@@ -94,22 +95,16 @@ class SettingsCategoryAdapter(
                 onCategoryClick(category)
             }
 
-            itemView.setOnFocusChangeListener { v, hasFocus ->
-                animateFocus(v, hasFocus)
-                if (hasFocus) onCategoryFocused(category)
+            // The marker belongs to the open section. The bright outline and label
+            // belong to the remote cursor. Neither changes the other.
+            fun highlight(focused: Boolean) {
+                val foreground = if (focused) android.graphics.Color.WHITE else labelColor
+                tvName.setTextColor(foreground)
+                icon.setColorFilter(if (focused) foreground else iconColor)
+                tvName.alpha = if (focused || isSelected) 1f else 0.94f
             }
-        }
-
-        private fun animateFocus(view: View, @Suppress("UNUSED_PARAMETER") hasFocus: Boolean) {
-            // The rail fills its viewport: keep the complete focus stroke inside it.
-            view.animate().cancel()
-            view.elevation = 0f
-            view.animate()
-                .translationX(0f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(120)
-                .start()
+            itemView.setOnFocusChangeListener { _, hasFocus -> highlight(hasFocus) }
+            highlight(itemView.hasFocus())
         }
     }
 
