@@ -975,15 +975,15 @@ class HomeActivity : BaseTvActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         com.mo.moplayer.ui.common.focus.FocusMotion.record(event)
         if (::screensaverController.isInitialized && screensaverController.handleKey(event)) return true
+        // Modal navigation is still user input. Do not let initial Home focus steal
+        // the cursor when the first interaction was opening weather by touch.
+        if (event.action == KeyEvent.ACTION_DOWN) focusController.recordUserNavigation()
         if (binding.weatherDetailsOverlay.isVisible) {
             // An asynchronous Home rebind must never move the cursor behind a modal sheet.
             if (event.action == KeyEvent.ACTION_DOWN && !binding.weatherDetailsOverlay.hasFocus()) {
                 binding.weatherDetailsOverlay.findViewById<View>(R.id.btnWeatherDetailsClose)?.requestFocusFromTouch()
             }
             return super.dispatchKeyEvent(event)
-        }
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            focusController.onUserKeyDown()
         }
         if (event.action == KeyEvent.ACTION_DOWN &&
             (event.keyCode == KeyEvent.KEYCODE_DPAD_UP ||
@@ -1023,6 +1023,9 @@ class HomeActivity : BaseTvActivity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (::screensaverController.isInitialized && screensaverController.handleTouch(ev)) return true
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && ::focusController.isInitialized) {
+            focusController.recordUserNavigation()
+        }
         return super.dispatchTouchEvent(ev)
     }
 

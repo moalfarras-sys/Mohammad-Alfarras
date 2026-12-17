@@ -52,7 +52,7 @@ class HomeFocusController(
         )
     }
 
-    fun onUserKeyDown() {
+    fun recordUserNavigation() {
         userHasNavigated = true
         initialContentFocusApplied = true
         lastKeyAtMs = SystemClock.uptimeMillis()
