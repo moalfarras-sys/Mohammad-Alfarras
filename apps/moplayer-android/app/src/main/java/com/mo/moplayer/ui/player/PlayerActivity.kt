@@ -1,5 +1,6 @@
 package com.mo.moplayer.ui.player
 
+import com.mo.moplayer.ui.common.design.ClassicControlStyle
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
@@ -1069,14 +1070,8 @@ class PlayerActivity : BaseTvActivity() {
             binding.btnAudio,
             binding.btnPlayerOptions
         )
-        iconButtons.forEach { btn ->
-            val l = btn.paddingLeft
-            val t = btn.paddingTop
-            val r = btn.paddingRight
-            val b = btn.paddingBottom
-            btn.background = FocusStyleHelper.createGlassIconButton(this, accentColor, appearance)
-            btn.setPadding(l, t, r, b)
-        }
+        val controls = ClassicControlStyle(appearance, accentColor)
+        iconButtons.forEach { controls.applyTo(it, pill = true) }
 
         setBackgroundPreservingPadding(
             binding.btnEngineBadge,

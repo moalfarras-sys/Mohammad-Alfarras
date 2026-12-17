@@ -67,10 +67,10 @@ class Weather3DWidget @JvmOverloads constructor(
 
         // TV/remote: make the widget itself focusable/clickable.
         isFocusable = true
-        isFocusableInTouchMode = true
+        isFocusableInTouchMode = false
         isClickable = true
         (this as ViewGroup).descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        background = null
+        background = widgetBackground(false)
         setPadding(0, 0, 0, 0)
         
         tvTemperature = findViewById(R.id.tvTemperature)
@@ -286,6 +286,7 @@ class Weather3DWidget @JvmOverloads constructor(
             WeatherService.WeatherCategory.FOGGY -> Color.rgb(190, 190, 190)
         }
         focusAccentColor = glowColor
+        background = widgetBackground(hasFocus())
         
         iconGlow.background?.colorFilter = PorterDuffColorFilter(glowColor, PorterDuff.Mode.SRC_IN)
     }
@@ -359,7 +360,7 @@ class Weather3DWidget @JvmOverloads constructor(
         } else {
             if (lowPowerMode) 2f else 4f
         }
-        background = if (hasFocus) createFocusBackground(focusAccentColor) else null
+        background = widgetBackground(hasFocus)
         val animator = animate()
             .scaleX(targetScale)
             .scaleY(targetScale)
@@ -382,11 +383,12 @@ class Weather3DWidget @JvmOverloads constructor(
         }
     }
 
-    private fun createFocusBackground(color: Int): GradientDrawable =
+    private fun widgetBackground(focused: Boolean): GradientDrawable =
         GradientDrawable().apply {
-            setColor(Color.argb(40, Color.red(color), Color.green(color), Color.blue(color)))
+            val color = androidx.core.graphics.ColorUtils.blendARGB(focusAccentColor, Color.WHITE, 0.55f)
+            setColor(if (focused) 0xe3193550.toInt() else 0x66071528)
             cornerRadius = dp(18f)
-            setStroke(dp(2f).toInt(), Color.argb(230, Color.red(color), Color.green(color), Color.blue(color)))
+            setStroke(dp(if (focused) 2f else 1f).toInt(), Color.argb(if (focused) 255 else 90, Color.red(color), Color.green(color), Color.blue(color)))
         }
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density

@@ -33,8 +33,15 @@ six settings sections. For the Live and library work, see the [Live TV roadmap](
   A moving clock that stalls or sustained buffering can trigger recovery after 18 s.
   Missing timestamps alone do not trigger recovery. Discard callbacks from previous
   tunes, leave the guide accessible with Back and retain all manual engine choices.
-- **Visual consistency**. Home and Live share higher contrast focus and backdrop
-  shading. Test the short rail width on phone landscape and the Arabic rail on TV.
+- **Controls and themes**. Home filters, the dock, forecast and player shortcuts share
+  a high-contrast cursor with dark text and icons. Selection has its own accent rim.
+  Check all seven appearances, both reading directions and a landscape phone. Weather
+  blends behind the header. Each cloud texture is baked once for the current renderer.
+- **Forecast**. Opening weather shows current conditions plus up to five forecast days.
+  Select a day by touch or the remote to see the date, condition and temperature range.
+  Keep current conditions separate from the forecast. Reuse tiles on refresh and preserve
+  the chosen date. Back closes the overlay and cancels outstanding requests for details.
+  Verify that a delayed response cannot open a closed overlay.
 
 The product references are [TiviMate](https://play.google.com/store/apps/details?id=ar.tvplayer.tv)
 for TV-first browsing and [Plex](https://support.plex.tv/articles/225877387-program-guide/)

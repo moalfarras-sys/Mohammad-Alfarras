@@ -1,5 +1,6 @@
 package com.mo.moplayer.ui.home
 
+import com.mo.moplayer.ui.common.design.ClassicControlStyle
 import android.content.Intent
 import android.os.Bundle
 import com.mo.moplayer.ui.common.design.ClassicAppearance
@@ -257,7 +258,31 @@ class HomeActivity : BaseTvActivity() {
         spotlightController.updateAppearance(appearance)
         if (::billboardController.isInitialized) billboardController.applyLook(appearance)
         if (::contentAdapter.isInitialized) contentAdapter.updateAppearance()
-        applyDockSurface(appearance)
+        styleHomeControls(appearance, themeManager.currentAccentColor.value)
+    }
+
+    private fun styleHomeControls(look: ClassicAppearance, accent: Int) {
+        applyDockSurface(look)
+        focusController.updateDockColors(accent)
+        val style = ClassicControlStyle(look, accent)
+        listOf(binding.btnLensOverview, binding.btnLensForYou, binding.btnLensLiveSaved,
+            binding.btnSearch, binding.btnSurprise).forEach { style.applyTo(it, pill = true) }
+        binding.spotlightActionPill.apply {
+            style.applyTo(this, pill = true)
+            isSelected = true
+            for (i in 0 until childCount) {
+                style.foreground(getChildAt(i))
+            }
+        }
+        // Keep clouds and wallpaper visible, with a continuous falloff under both header rows.
+        val shade = androidx.core.graphics.ColorUtils.blendARGB(look.background, look.surface, 0.22f)
+        fun veil(start: Int, end: Int) = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(androidx.core.graphics.ColorUtils.setAlphaComponent(shade, start),
+                androidx.core.graphics.ColorUtils.setAlphaComponent(shade, end))
+        )
+        binding.topSignalBar.background = veil(98, 148)
+        binding.topBar.background = veil(148, 218)
     }
 
     /** The dock follows the look: its own dark ground, corner scale and edge strength. */
@@ -299,7 +324,7 @@ class HomeActivity : BaseTvActivity() {
 
     override fun applyThemeToViews(color: Int) {
         super.applyThemeToViews(color)
-        focusController.updateDockColors(color)
+        styleHomeControls(themeManager.appearance.value, color)
         if (::contentAdapter.isInitialized) {
             contentAdapter.updateThemeColor(color)
         }
@@ -452,13 +477,7 @@ class HomeActivity : BaseTvActivity() {
             HomeLens.FOR_YOU to binding.btnLensForYou,
             HomeLens.LIVE_AND_SAVED to binding.btnLensLiveSaved
         )
-        val primaryColor = ContextCompat.getColor(this, R.color.cinematic_text_primary)
-        val secondaryColor = ContextCompat.getColor(this, R.color.cinematic_text_secondary)
-        pills.forEach { (pillLens, view) ->
-            val selected = pillLens == lens
-            view.isSelected = selected
-            view.setTextColor(if (selected) primaryColor else secondaryColor)
-        }
+        pills.forEach { (pillLens, view) -> view.isSelected = pillLens == lens }
     }
 
     private fun activeLensButton(): View = when (viewModel.selectedLens.value) {
@@ -935,6 +954,7 @@ class HomeActivity : BaseTvActivity() {
     }
 
     override fun handleTvKeyEvent(keyCode: Int, event: KeyEvent?): Boolean {
+        if (binding.weatherDetailsOverlay.isVisible) return false
         when (keyCode) {
             KeyEvent.KEYCODE_MENU -> {
                 startActivity(Intent(this, SettingsActivity::class.java))
@@ -955,6 +975,7 @@ class HomeActivity : BaseTvActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         com.mo.moplayer.ui.common.focus.FocusMotion.record(event)
         if (::screensaverController.isInitialized && screensaverController.handleKey(event)) return true
+        if (binding.weatherDetailsOverlay.isVisible) return super.dispatchKeyEvent(event)
         if (event.action == KeyEvent.ACTION_DOWN) {
             focusController.onUserKeyDown()
         }

@@ -686,6 +686,7 @@
                 <!-- Bottom cinematic metadata & action -->
                 <LinearLayout
                     android:id="@+id/spotlightMetaContainer"
+                    android:duplicateParentState="true"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="bottom"
@@ -769,6 +770,7 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="5dp">
                         <ImageView
+                            android:duplicateParentState="true"
                             android:layout_width="11dp"
                             android:layout_height="11dp"
                             android:importantForAccessibility="no"
@@ -776,6 +778,7 @@
                             app:tint="@color/cinematic_text_primary" />
                         <TextView
                             android:id="@+id/spotlightActionLabel"
+                            android:duplicateParentState="true"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="5dp"
@@ -840,6 +843,7 @@
 
             <ImageView
                 android:id="@+id/iconHome"
+                android:duplicateParentState="true"
                 android:layout_width="@dimen/dock_icon_size"
                 android:layout_height="@dimen/dock_icon_size"
                 android:src="@drawable/living_home"
@@ -847,6 +851,7 @@
 
             <TextView
                 android:id="@+id/labelHome"
+                android:duplicateParentState="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -875,6 +880,7 @@
 
             <ImageView
                 android:id="@+id/iconLive"
+                android:duplicateParentState="true"
                 android:layout_width="@dimen/dock_icon_size"
                 android:layout_height="@dimen/dock_icon_size"
                 android:src="@drawable/living_live_tv"
@@ -882,6 +888,7 @@
 
             <TextView
                 android:id="@+id/labelLive"
+                android:duplicateParentState="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -910,6 +917,7 @@
 
             <ImageView
                 android:id="@+id/iconMovies"
+                android:duplicateParentState="true"
                 android:layout_width="@dimen/dock_icon_size"
                 android:layout_height="@dimen/dock_icon_size"
                 android:src="@drawable/living_movie"
@@ -917,6 +925,7 @@
 
             <TextView
                 android:id="@+id/labelMovies"
+                android:duplicateParentState="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -945,6 +954,7 @@
 
             <ImageView
                 android:id="@+id/iconSeries"
+                android:duplicateParentState="true"
                 android:layout_width="@dimen/dock_icon_size"
                 android:layout_height="@dimen/dock_icon_size"
                 android:src="@drawable/living_series"
@@ -952,6 +962,7 @@
 
             <TextView
                 android:id="@+id/labelSeries"
+                android:duplicateParentState="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -980,6 +991,7 @@
 
             <ImageView
                 android:id="@+id/iconFavorites"
+                android:duplicateParentState="true"
                 android:layout_width="@dimen/dock_icon_size"
                 android:layout_height="@dimen/dock_icon_size"
                 android:src="@drawable/living_favorite"
@@ -987,6 +999,7 @@
 
             <TextView
                 android:id="@+id/labelFavorites"
+                android:duplicateParentState="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -1015,6 +1028,7 @@
 
             <ImageView
                 android:id="@+id/iconDockSearch"
+                android:duplicateParentState="true"
                 android:layout_width="@dimen/dock_icon_size"
                 android:layout_height="@dimen/dock_icon_size"
                 android:src="@drawable/living_search"
@@ -1022,6 +1036,7 @@
 
             <TextView
                 android:id="@+id/labelDockSearch"
+                android:duplicateParentState="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -1050,6 +1065,7 @@
 
             <ImageView
                 android:id="@+id/iconSettings"
+                android:duplicateParentState="true"
                 android:layout_width="@dimen/dock_icon_size"
                 android:layout_height="@dimen/dock_icon_size"
                 android:src="@drawable/living_settings"
@@ -1057,6 +1073,7 @@
 
             <TextView
                 android:id="@+id/labelSettings"
+                android:duplicateParentState="true"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"

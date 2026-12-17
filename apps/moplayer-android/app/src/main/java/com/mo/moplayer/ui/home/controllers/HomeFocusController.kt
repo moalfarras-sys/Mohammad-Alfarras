@@ -1,18 +1,15 @@
 package com.mo.moplayer.ui.home.controllers
 
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
+import com.mo.moplayer.ui.common.design.ClassicControlStyle
 import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewParent
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -88,72 +85,30 @@ class HomeFocusController(
     }
 
     fun updateDockColors(accentColor: Int) {
-        val selectedIndex = 0
-        dockItems.forEachIndexed { index, dockItem ->
-            val iconView = dockItem.getChildAt(0) as? ImageView
-            val labelView = dockItem.getChildAt(1) as? TextView
-
-            if (index == selectedIndex) {
-                iconView?.colorFilter = PorterDuffColorFilter(accentColor, PorterDuff.Mode.SRC_IN)
-                labelView?.setTextColor(accentColor)
-            } else {
-                iconView?.colorFilter = PorterDuffColorFilter(
-                    ContextCompat.getColor(activity, R.color.htc_text_secondary),
-                    PorterDuff.Mode.SRC_IN
-                )
-                labelView?.setTextColor(ContextCompat.getColor(activity, R.color.htc_text_secondary))
+        val style = ClassicControlStyle(themeManager.appearance.value, accentColor)
+        dockItems.forEach { item ->
+            style.applyTo(item)
+            for (index in 0 until item.childCount) {
+                val child = item.getChildAt(index)
+                style.foreground(child)
+                child.refreshDrawableState()
             }
         }
     }
 
     fun updateDockSelection(selectedIndex: Int) {
         currentDockIndex = selectedIndex
-
-        val icons = listOf(
-            binding.iconHome,
-            binding.iconLive,
-            binding.iconMovies,
-            binding.iconSeries,
-            binding.iconFavorites,
-            binding.iconDockSearch,
-            binding.iconSettings
-        )
-
-        val labels = listOf(
-            binding.labelHome,
-            binding.labelLive,
-            binding.labelMovies,
-            binding.labelSeries,
-            binding.labelFavorites,
-            binding.labelDockSearch,
-            binding.labelSettings
-        )
-
-        val accentColor = themeManager.currentAccentColor.value
-        val normalColor = ContextCompat.getColor(activity, R.color.htc_dock_icon_normal)
-        val textPrimaryColor = ContextCompat.getColor(activity, R.color.htc_text_primary)
-        val textSecondaryColor = ContextCompat.getColor(activity, R.color.htc_text_secondary)
-
-        dockItems.forEachIndexed { index, view ->
-            view.isSelected = (index == selectedIndex)
-        }
-
-        icons.forEachIndexed { index, icon ->
-            val color = if (index == selectedIndex) accentColor else normalColor
-            icon.setColorFilter(color)
-        }
-
-        val selectedTypeface = ResourcesCompat.getFont(activity, R.font.ui_body_bold)
-        val normalTypeface = ResourcesCompat.getFont(activity, R.font.ui_body_medium)
-        labels.forEachIndexed { index, label ->
-            val color = if (index == selectedIndex) textPrimaryColor else textSecondaryColor
-            label.setTextColor(color)
-            label.typeface = if (index == selectedIndex) selectedTypeface else normalTypeface
+        val selected = ResourcesCompat.getFont(activity, R.font.ui_body_bold)
+        val normal = ResourcesCompat.getFont(activity, R.font.ui_body_medium)
+        dockItems.forEachIndexed { index, item ->
+            item.isSelected = index == selectedIndex
+            (item.getChildAt(1) as? TextView)?.typeface = if (item.isSelected) selected else normal
         }
     }
 
     fun installFocusGuard() {
         binding.root.viewTreeObserver.addOnGlobalFocusChangeListener { oldFocus, newFocus ->
+            if (binding.weatherDetailsOverlay.isVisible) return@addOnGlobalFocusChangeListener
             val keyDriven = SystemClock.uptimeMillis() - lastKeyAtMs < 400
             if (keyDriven || newFocus == null) return@addOnGlobalFocusChangeListener
             val leftContent = oldFocus == null || !oldFocus.isAttachedToWindow ||
