@@ -13,6 +13,7 @@ import androidx.paging.LoadState
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
 import com.mo.moplayer.ui.common.AutoFitGridLayoutManager
+import com.mo.moplayer.ui.common.LibraryReturnFocus
 import com.mo.moplayer.R
 import com.mo.moplayer.data.local.entity.SeriesEntity
 import com.mo.moplayer.data.repository.IptvRepository
@@ -54,6 +55,7 @@ class SeriesActivity : BaseTvActivity() {
 
     private lateinit var categoryAdapter: CategoryAdapter
     private lateinit var seriesAdapter: SeriesAdapter
+    private val returnFocus = LibraryReturnFocus { seriesAdapter.peek(it)?.seriesId }
 
     // Preview panel
     private lateinit var previewBinding: PanelMoviePreviewBinding
@@ -567,6 +569,7 @@ class SeriesActivity : BaseTvActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            returnFocus.cancel()
             val grid = binding.rvMovies
             val layout = grid.layoutManager as? AutoFitGridLayoutManager
             if (layout?.handleLibraryKey(grid, binding.rvCategories, event.keyCode) == true) return true
@@ -576,6 +579,7 @@ class SeriesActivity : BaseTvActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            returnFocus.cancel()
             (binding.rvMovies.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
         }
         return super.dispatchTouchEvent(event)
@@ -599,10 +603,17 @@ class SeriesActivity : BaseTvActivity() {
 
     override fun onResume() {
         super.onResume()
+        returnFocus.restore(binding.rvMovies)
         binding.animatedBackground.resumeAnimation()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::binding.isInitialized) returnFocus.restore(binding.rvMovies)
+    }
+
     override fun onPause() {
+        returnFocus.remember(binding.rvMovies)
         (binding.rvMovies.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
         super.onPause()
         binding.animatedBackground.pauseAnimation()
