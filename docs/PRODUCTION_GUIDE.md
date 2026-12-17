@@ -124,12 +124,12 @@ cd apps/moplayer-android
 .\gradlew.bat assembleSideloadRelease -PincludeX86Abis=false
 ```
 
-Classic 3.2.0 / code 52 is hosted on
-[GitHub Releases](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.0).
+Classic 3.2.1 / code 53 is hosted on
+[GitHub Releases](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.1).
 The release carries the universal APK and the two ARM-specific APKs. Before
-applying `20261217124826_moplayer_classic_320_release.sql`, download and
+applying `20261217132042_moplayer_classic_321_release.sql`, download and
 verify the three public assets. Apply the migration after
-`20261208071224_moplayer_classic_310_release.sql`. Check the live release,
+`20261217124826_moplayer_classic_320_release.sql`. Check the live release,
 runtime config and download routes after applying it. The shared website
 fallback uses the same universal APK.
 

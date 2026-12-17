@@ -36,27 +36,27 @@ export type CurrentAppRelease = {
 export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   moplayer: {
     productSlug: "moplayer",
-    releaseId: "release-moplayer-3-2-0",
-    releaseSlug: "moplayer-3.2.0",
-    versionName: "3.2.0",
-    versionCode: 52,
-    publishedAt: "2026-12-17T12:48:26Z",
+    releaseId: "release-moplayer-3-2-1",
+    releaseSlug: "moplayer-3.2.1",
+    versionName: "3.2.1",
+    versionCode: 53,
+    publishedAt: "2026-12-17T13:20:42Z",
     minSdk: 24,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Classic 3.2.0 adds interactive five-day weather and clearer themed controls, keeps Settings on the chosen section, loads large libraries by page and improves live playback recovery.",
+      "MoPlayer Classic 3.2.1 keeps the remote on the selected film or series when returning from playback or details and protects the Settings cursor when resuming. Media3 can recover a slow VLC start for movies and episodes.",
     updateNotes:
-      "MoPlayer Classic 3.2.0 adds interactive five-day weather and clearer themed controls, keeps Settings on the chosen section, loads large libraries by page and improves live playback recovery.",
+      "MoPlayer Classic 3.2.1 keeps the remote on the selected film or series when returning from playback or details and protects the Settings cursor when resuming. Media3 can recover a slow VLC start for movies and episodes.",
     compatibilityNotes:
       "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
     asset: {
-      id: "asset-moplayer-3-2-0-universal",
+      id: "asset-moplayer-3-2-1-universal",
       label: "Recommended TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.0/app-sideload-universal-release.apk",
-      fileSizeBytes: 60896204,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.1/app-sideload-universal-release.apk",
+      fileSizeBytes: 60896852,
       checksumSha256:
-        "d9a3b1769e387943c9e88eaf050142e7bfe8dc0d590dfc7a2b68ce34569ff6bd",
+        "5bfe856a7d261fa878e77f26c1b17ae09b8192c50966bb0537e1e5f221964386",
     },
   },
   moplayer2: {

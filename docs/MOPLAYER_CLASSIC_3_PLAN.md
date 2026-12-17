@@ -6,11 +6,28 @@ out of scope here. Read `apps/moplayer-android/AGENTS.md` before editing; it hol
 binding engineering rules. This file is the product plan: where 3.0 stands, what is next,
 and how to verify it.
 
-Last updated: 2026-12-17. **Classic 3.2.0 / code 52 is the published sideload release**.
-The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.0)
+Last updated: 2026-12-17. **Classic 3.2.1 / code 53 is the published sideload release**.
+The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.1)
 hosts the signed universal, arm64-v8a and armeabi-v7a APKs. Migration
-`supabase/migrations/20261217124826_moplayer_classic_320_release.sql` records the release
-and its three assets. The previous 3.1.0 / code 38 release remains available for recovery.
+`supabase/migrations/20261217132042_moplayer_classic_321_release.sql` records the release
+and its three assets. The previous 3.2.0 / code 52 release remains available for recovery.
+
+## Classic 3.2.1 focus on return and playback recovery
+
+A poster ID is shared by many RecyclerView rows. Reusing the first match after
+playback could move the cursor from film 78 to 71. Keep the existing focused
+view on resume and ignore old preferences for repeated controls. Settings owns
+its category and panel focus independently. On a TV remote, select a poster
+away from the first column, open playback or series details, then press Back.
+Check the title as well as the column. Repeat with the interface in Arabic and
+English. See [Android view lookup](https://developer.android.com/reference/android/view/View#findViewById(int))
+and [RecyclerView focus](https://developer.android.com/reference/androidx/recyclerview/widget/RecyclerView#setPreserveFocusAfterLayout(boolean)).
+
+If the legacy VLC path times out opening an HTTP movie or episode on Android
+8 or later, try Media3 once with the same resume point. Preserve the engine
+preference. A failure during recovery must end that attempt. Keep the existing
+Live retry policy separate. Check [Media3 playback errors](https://developer.android.com/media/media3/exoplayer/listening-to-player-events)
+and [supported formats](https://developer.android.com/media/media3/exoplayer/supported-formats).
 
 ## Classic 3.2.0 remote and library update
 
