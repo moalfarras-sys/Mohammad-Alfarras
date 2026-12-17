@@ -78,6 +78,7 @@ class ClassicLivingSetupTest {
             waitFor(res.getString(R.string.living_look_title))
             focusOn(res.getString(R.string.pack_aurora))
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN) // Aurora -> Arctic glass pack
+            focusOn(res.getString(R.string.pack_arctic))
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
             capture("2-look")
             next()
@@ -94,6 +95,7 @@ class ClassicLivingSetupTest {
             waitFor(res.getString(R.string.living_clock_title))
             focusOn(res.getString(R.string.settings_clock_format_24))
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN) // 24h -> 12h
+            focusOn(res.getString(R.string.settings_clock_format_12))
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
             capture("4-clock")
             next()
@@ -101,6 +103,7 @@ class ClassicLivingSetupTest {
             waitFor(res.getString(R.string.living_library_title))
             focusOn(res.getString(R.string.living_layout_rows))
             ClassicRemoteInput.press(sideways) // Rows -> Grid
+            focusOn(res.getString(R.string.living_layout_grid))
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
             capture("5-library")
             next()
@@ -108,6 +111,7 @@ class ClassicLivingSetupTest {
             waitFor(res.getString(R.string.living_player_title))
             focusOn(res.getString(R.string.player_engine_vlc))
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN) // LibVLC -> Media3
+            focusOn(res.getString(R.string.player_engine_media3))
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
             capture("6-player")
             next()
@@ -121,7 +125,8 @@ class ClassicLivingSetupTest {
             next()
 
             waitFor(res.getString(R.string.living_ready_title))
-            compose.waitUntil(8_000) { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+            // AnimatedContent can still expose the previous step or Skip before Finish takes focus.
+            focusOn(res.getString(R.string.living_setup_finish))
             capture("9-ready")
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER) // "Enter MoPlayer" owns first focus
 
