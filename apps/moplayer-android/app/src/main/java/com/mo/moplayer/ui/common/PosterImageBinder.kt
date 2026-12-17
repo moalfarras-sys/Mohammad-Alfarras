@@ -1,5 +1,6 @@
 package com.mo.moplayer.ui.common
 
+import android.view.View
 import android.widget.ImageView
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -14,11 +15,21 @@ internal class PosterImageBinder(private val image: ImageView) {
     private var url: String? = null
     private var requestedWidth = 0
     private var requestedHeight = 0
-    private val maximumWidth = if (DevicePerformance.isLow(image.context)) 320 else 640
+    private val lowTier = DevicePerformance.isLow(image.context)
+    private val maximumWidth = if (lowTier) 320 else 640
+    private val loadSettledPoster = Runnable { if (image.isAttachedToWindow) loadAtCurrentSize() }
 
     init {
+        if (lowTier) {
+            image.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = scheduleLoad()
+                override fun onViewDetachedFromWindow(v: View) {
+                    v.removeCallbacks(loadSettledPoster)
+                }
+            })
+        }
         image.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
-            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) loadAtCurrentSize()
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) scheduleLoad()
         }
     }
 
@@ -34,7 +45,19 @@ internal class PosterImageBinder(private val image: ImageView) {
         requestedWidth = 0; requestedHeight = 0
         placeholder = PosterPlaceholderDrawable(title)
         image.setImageDrawable(placeholder)
-        loadAtCurrentSize()
+        scheduleLoad()
+    }
+
+    private fun scheduleLoad() {
+        if (!lowTier) {
+            loadAtCurrentSize()
+            return
+        }
+        // Off-screen prefetch and short-lived rows should not queue expensive decodes.
+        image.removeCallbacks(loadSettledPoster)
+        if (hasBinding && !url.isNullOrBlank() && image.isAttachedToWindow) {
+            image.postDelayed(loadSettledPoster, 160L)
+        }
     }
 
     private fun loadAtCurrentSize() {
@@ -46,8 +69,7 @@ internal class PosterImageBinder(private val image: ImageView) {
         requestedWidth = width; requestedHeight = height
         // Glide's view target cancels the previous owner; no position-based callback can
         // discard a valid cover merely because the same movie moved in a refreshed list.
-        clearRequest()
-        Glide.with(image).asBitmap().load(source)
+        Glide.with(image.context).asBitmap().load(source)
             .override(width, height).centerCrop().dontAnimate()
             .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
             .placeholder(placeholder).error(placeholder)
@@ -57,12 +79,15 @@ internal class PosterImageBinder(private val image: ImageView) {
     fun clear() {
         hasBinding = false
         itemId = null; url = null
-        requestedWidth = 0; requestedHeight = 0
         clearRequest()
         image.setImageDrawable(null)
     }
 
     private fun clearRequest() {
+        image.removeCallbacks(loadSettledPoster)
+        if (requestedWidth == 0) return
+        requestedWidth = 0
+        requestedHeight = 0
         // Clearing remains safe after the holder's Activity has been destroyed.
         Glide.with(image.context.applicationContext).clear(image)
     }

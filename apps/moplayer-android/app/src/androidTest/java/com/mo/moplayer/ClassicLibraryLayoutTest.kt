@@ -79,8 +79,12 @@ class ClassicLibraryLayoutTest {
 
             var expected = columns - 1
             repeat((itemCount - 1) / columns + 2) { row ->
-                if (expected / columns < (itemCount - 1) / columns) {
-                    expected = (expected + columns).coerceAtMost(itemCount - 1)
+                // The TCL can receive several Downs before the next layout frame.
+                val presses = if (row == 2 && columns <= 6) 4 else 1
+                repeat(presses) {
+                    if (expected / columns < (itemCount - 1) / columns) {
+                        expected = (expected + columns).coerceAtMost(itemCount - 1)
+                    }
                 }
                 waitForGrid {
                     var loaded = false
@@ -90,7 +94,16 @@ class ClassicLibraryLayoutTest {
                     }
                     loaded
                 }
-                ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN, waitForIdle = false)
+                if (presses == 1) {
+                    ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN, waitForIdle = false)
+                } else {
+                    scenario.onActivity { activity ->
+                        repeat(presses) {
+                            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN))
+                            activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN))
+                        }
+                    }
+                }
                 waitForGrid {
                     var focused = RecyclerView.NO_POSITION
                     scenario.onActivity { activity ->

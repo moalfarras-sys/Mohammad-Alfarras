@@ -86,20 +86,44 @@ class AutoFitGridLayoutManager(
         grid.stopScroll()
         grid.removeCallbacks(restoreFocus)
         pendingFocus = next
-        // Never focus a clipped poster. RecyclerView would start its own animated scroll
-        // concurrently with the remote scroll. Coalesce repeats into one pending destination.
-        if (!grid.isLayoutRequested && focusVisiblePoster(next)) return true
-        val rowHeight = item?.let(::getDecoratedMeasuredHeight)?.takeIf { it > 0 } ?: grid.height
-        val space = (grid.height - grid.paddingTop - grid.paddingBottom - rowHeight).coerceAtLeast(0)
-        scrollToPositionWithOffset(next, minOf(rowHeight, space))
+        // A partly visible next row is already attached. Scroll exactly one row
+        // synchronously and keep the old poster on screen until the new one owns focus.
+        // This avoids detaching the whole grid for every repeat on slow TV hardware.
+        if (focusVisiblePoster(next)) return true
+        if (item != null && position != RecyclerView.NO_POSITION &&
+            next - position in 1..spanCount && !grid.isComputingLayout
+        ) {
+            val rowHeight = getDecoratedMeasuredHeight(item)
+            val delta = (getDecoratedTop(item) + rowHeight - paddingTop).coerceIn(0, rowHeight)
+            if (delta > 0) grid.scrollBy(0, delta)
+            if (focusVisiblePoster(next)) return true
+        }
+        // While paging or skipping multiple rows, hold focus inside the grid itself.
+        // A detached holder must not make the header take the next key.
+        val mode = grid.descendantFocusability
+        try {
+            grid.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            grid.requestFocus()
+        } finally {
+            grid.descendantFocusability = mode
+        }
+        scrollToPositionWithOffset(next, 0)
         return true
+    }
+
+    override fun onRequestChildFocus(
+        parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?
+    ): Boolean {
+        // Down already positioned the row. A second smooth scroll could recycle
+        // the focused view half-way through the following key press.
+        return parent === libraryGrid || super.onRequestChildFocus(parent, state, child, focused)
     }
 
     private fun focusVisiblePoster(position: Int): Boolean {
         val poster = findViewByPosition(position) ?: return false
         if (getPosition(poster) != position || poster.height <= 0) return false
         if (poster.height <= height - paddingTop - paddingBottom &&
-            (poster.top < paddingTop || poster.bottom > height - paddingBottom)
+            (poster.top < 0 || poster.bottom > height)
         ) return false
         if (!poster.requestFocus(View.FOCUS_DOWN)) return false
         lastFocusedPosition = position
