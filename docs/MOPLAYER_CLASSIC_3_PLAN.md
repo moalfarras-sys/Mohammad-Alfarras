@@ -6,11 +6,26 @@ out of scope here. Read `apps/moplayer-android/AGENTS.md` before editing; it hol
 binding engineering rules. This file is the product plan: where 3.0 stands, what is next,
 and how to verify it.
 
-Last updated: 2026-12-17. **Classic 3.2.3 / code 55 is the published sideload release**.
-The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.3)
+Last updated: 2026-12-17. **Classic 3.2.4 / code 56 is the published sideload release**.
+The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.4)
 hosts the signed universal, arm64-v8a and armeabi-v7a APKs. Migration
-`supabase/migrations/20261217205533_moplayer_classic_323_release.sql` records the release
-and its three assets. The previous 3.2.2 / code 54 release remains available for recovery.
+`supabase/migrations/20261217221304_moplayer_classic_324_release.sql` records the release
+and its three assets. The previous 3.2.3 / code 55 release remains available for recovery.
+
+## Classic 3.2.4 library window size
+
+The Android 10 stop and resume test exposed a four-to-three column change
+when the system bars returned. Position 7 was no longer attached in a grid
+with six visible cards. Use a stable immersive area on both library screens.
+If the title still matches but is outside the viewport, reposition the remote
+cursor once and request focus after layout. A tap or key cancels the request.
+
+Run ClassicLibraryLayoutTest on the API 29 Pixel 2 with standard interface
+size and the API 36 TV. Keep the rapid Down and last-row checks in Arabic
+and English. Force the last poster off screen before requesting its return
+so the regression check is independent of system bar timing. See
+[WindowCompat](https://developer.android.com/reference/androidx/core/view/WindowCompat)
+and [LinearLayoutManager](https://developer.android.com/reference/androidx/recyclerview/widget/LinearLayoutManager#scrollToPositionWithOffset(int,int)).
 
 ## Classic 3.2.3 sign-in and remote return
 

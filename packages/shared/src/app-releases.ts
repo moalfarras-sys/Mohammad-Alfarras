@@ -36,27 +36,27 @@ export type CurrentAppRelease = {
 export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   moplayer: {
     productSlug: "moplayer",
-    releaseId: "release-moplayer-3-2-3",
-    releaseSlug: "moplayer-3.2.3",
-    versionName: "3.2.3",
-    versionCode: 55,
-    publishedAt: "2026-12-17T20:55:33Z",
+    releaseId: "release-moplayer-3-2-4",
+    releaseSlug: "moplayer-3.2.4",
+    versionName: "3.2.4",
+    versionCode: 56,
+    publishedAt: "2026-12-17T22:13:04Z",
     minSdk: 24,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Classic 3.2.3 adds a guided sign-in with permanent field labels, explicit smart paste and a password reveal control. It also improves remote navigation after returning to the movie and series grids.",
+      "MoPlayer Classic 3.2.4 keeps the selected movie or series in focus when Android resizes the grid. It includes guided sign-in, a password reveal button and optional link detection.",
     updateNotes:
-      "MoPlayer Classic 3.2.3 adds a guided sign-in with permanent field labels, explicit smart paste and a password reveal control. It also improves remote navigation after returning to the movie and series grids.",
+      "MoPlayer Classic 3.2.4 keeps the selected movie or series in focus when Android resizes the grid. It includes guided sign-in, a password reveal button and optional link detection.",
     compatibilityNotes:
       "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
     asset: {
-      id: "asset-moplayer-3-2-3-universal",
+      id: "asset-moplayer-3-2-4-universal",
       label: "Recommended TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.3/app-sideload-universal-release.apk",
-      fileSizeBytes: 60907484,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.4/app-sideload-universal-release.apk",
+      fileSizeBytes: 60907652,
       checksumSha256:
-        "f832a8e43840532c5259d678eb9fa511bc9a64d8156460cba5be7e00a1779a65",
+        "209be812d69e0cf0b4f057f8db31924c4fbc5d638c01beefe12b937f42bf6f5b",
     },
   },
   moplayer2: {
