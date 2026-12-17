@@ -10,7 +10,7 @@
     <string name="login_tagline">Your Premium IPTV Experience</string>
     <string name="login_panel_title">Connect to Server</string>
     <string name="login_panel_subtitle">Choose your connection method</string>
-    <string name="login_clean_title">Connect your IPTV source</string>
+    <string name="login_clean_title">Add your source</string>
     <string name="login_hero_badge">MOPLAYERAPP TV</string>
     <string name="login_hero_title">MoPlayer</string>
     <string name="login_hero_subtitle">Premium Android TV access</string>
@@ -18,7 +18,7 @@
     <string name="login_hero_feature_value_one">Glass UI</string>
     <string name="login_hero_feature_label_two">Focus</string>
     <string name="login_hero_feature_value_two">Remote ready</string>
-    <string name="login_form_subtitle">Use activation from the website, or add your Xtream/M3U server directly.</string>
+    <string name="login_form_subtitle">Choose a setup method or paste a link from your provider.</string>
     <string name="login_brand_mo">Mo</string>
     <string name="login_brand_player">Player</string>
     <string name="login_brand_byline">by Moalfarras</string>
@@ -27,11 +27,11 @@
     <string name="activation_entry_subtitle">Pair this TV with moalfarras.de using a secure device code.</string>
     <string name="activation_entry_button">Open activation screen</string>
     <string name="activation_entry_button_done">Activated - add a source</string>
-    <string name="login_choice_activation">Activate via website</string>
-    <string name="login_choice_activation_subtitle">Pair by QR or secure code</string>
-    <string name="login_choice_xtream">Add Xtream source</string>
-    <string name="login_choice_xtream_subtitle">Server URL, username, and password</string>
-    <string name="login_choice_m3u">Add M3U playlist</string>
+    <string name="login_choice_activation">Pair with your phone</string>
+    <string name="login_choice_activation_subtitle">Scan a QR code or enter a code</string>
+    <string name="login_choice_xtream">Xtream account</string>
+    <string name="login_choice_xtream_subtitle">Server, username and password</string>
+    <string name="login_choice_m3u">M3U playlist</string>
     <string name="home_empty_title">MoPlayer is ready</string>
     <string name="home_empty_subtitle">Refresh your source in Settings, or add one from Settings &gt; Server management.</string>
     <string name="home_empty_eyebrow">MOPLAYER</string>
@@ -39,8 +39,8 @@
     <string name="home_source_ready_subtitle">Open Live TV, Movies or Series from the dock below. Loaded: %1$d channels, %2$d movies, %3$d series.</string>
     <string name="home_source_ready_pending_subtitle">Loading your library from %1$s. Live TV, Movies and Series open as soon as it is ready.</string>
     <string name="source_status_label_format">%1$s - %2$s</string>
-    <string name="login_choice_m3u_subtitle">Playlist URL or local M3U file</string>
-    <string name="login_back_to_methods">Back to methods</string>
+    <string name="login_choice_m3u_subtitle">Use a link or a file on this device</string>
+    <string name="login_back_to_methods">Change method</string>
     <string name="login_iptv_explainer">A cinematic IPTV player for your live channels, movies, and series. Add your provider once and control everything with the TV remote.</string>
     <string name="login_source_chip_one">Xtream</string>
     <string name="login_source_chip_two">M3U</string>
@@ -750,10 +750,10 @@
     <string name="epg_channels_count">%1$d channels</string>
     <string name="activation_eyebrow">WEBSITE PAIRING</string>
     <string name="home_brand_tagline">Premium TV</string>
-    <string name="login_hint_server_url">Server URL</string>
+    <string name="login_hint_server_url">Server address</string>
     <string name="login_hint_username">Username</string>
     <string name="login_hint_password">Password</string>
-    <string name="login_hint_m3u_url">M3U playlist URL</string>
+    <string name="login_hint_m3u_url">Playlist link</string>
     <string name="login_designed_by">Designed by Moalfarras</string>
     <string name="action_resume">Resume</string>
     <string name="player_live_badge">● LIVE</string>
@@ -1163,4 +1163,20 @@
         <item quantity="other">%s titles</item>
     </plurals>
     <string name="settings_open_hint">Press OK to open</string>
+    <string name="login_paste_source">Paste and detect link</string>
+    <string name="login_xtream_help">Enter your account details or paste the full link into the server field.</string>
+    <string name="login_playlist_help">Paste your playlist link or choose a saved file.</string>
+    <string name="login_review">Check your details before connecting.</string>
+    <string name="login_paste_invalid">Copy a server or playlist link first.</string>
+    <string name="login_paste_incomplete">The account link is incomplete. Check your username and password.</string>
+    <string name="login_enter_user">Enter your username</string>
+    <string name="login_enter_password">Enter your password</string>
+    <string name="login_reveal">Show password</string>
+    <string name="login_conceal">Hide password</string>
+    <string name="login_import_link">Import from link</string>
+    <string name="login_import_file">Choose a file</string>
+    <string name="login_connect_account">Connect to server</string>
+    <string name="login_paired">Paired · Manage on the website</string>
+    <string name="login_server_example" translatable="false">https://example.com:8080</string>
+    <string name="login_playlist_example" translatable="false">https://example.com/list.m3u</string>
 </resources>

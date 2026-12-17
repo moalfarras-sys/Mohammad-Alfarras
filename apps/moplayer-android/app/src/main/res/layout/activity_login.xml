@@ -75,14 +75,16 @@
 
     <com.mo.moplayer.ui.widgets.Weather3DWidget
         android:id="@+id/weatherWidget"
-        android:layout_width="wrap_content"
+        android:layout_width="184dp"
+        android:minHeight="54dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
-        android:layout_marginEnd="28dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginStart="14dp"
+        android:nextFocusDown="@id/btnChooseActivation"
         android:alpha="0.88"
         android:scaleX="0.84"
         android:scaleY="0.84"
-        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
     <androidx.constraintlayout.widget.Guideline
@@ -95,7 +97,7 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="40dp"
+        android:layout_marginStart="28dp"
         android:layout_marginEnd="24dp"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -108,19 +110,22 @@
              real white wordmark (the PNG's navy wordmark disappears on dark backgrounds). -->
         <FrameLayout
             android:id="@+id/logoHaloContainer"
-            android:layout_width="@dimen/login_brand_mark_width"
+            android:layout_width="0dp"
+            app:layout_constraintWidth_max="236dp"
+            app:layout_constraintHorizontal_bias="0"
+            app:layout_constraintEnd_toEndOf="parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_login_brand_glow"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingVertical="8dp"
+            android:paddingVertical="4dp"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
             <ImageView
                 android:id="@+id/imgLogoClean"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/login_brand_mark_height"
+                android:layout_height="104dp"
                 android:layout_gravity="center"
                 android:adjustViewBounds="true"
                 android:contentDescription="@string/cd_logo"
@@ -188,9 +193,10 @@
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/loginScroll"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="32dp"
+        android:layout_marginEnd="22dp"
         android:layout_marginTop="12dp"
         android:layout_marginBottom="12dp"
         android:clipChildren="false"
@@ -211,7 +217,7 @@
         android:background="@drawable/bg_premium_clean_panel"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:padding="18dp">
+        android:padding="14dp">
 
         <LinearLayout
             android:id="@+id/setupChoicePanel"
@@ -227,6 +233,7 @@
 
             <LinearLayout
                 android:id="@+id/btnChooseActivation"
+                android:nextFocusUp="@id/weatherWidget"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:minHeight="@dimen/login_clean_choice_primary_height"
@@ -271,29 +278,31 @@
                         android:layout_height="wrap_content"
                         android:text="@string/login_choice_activation"
                         android:textColor="@color/login_white"
-                        android:textSize="@dimen/login_clean_action_title_size"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
+                        android:id="@+id/activationHint"
                         android:text="@string/login_choice_activation_subtitle"
                         android:textColor="@color/color_text_primary_80"
-                        android:textSize="@dimen/login_clean_action_subtitle_size" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <TextView
                     android:id="@+id/tvQrBadge"
                     android:layout_width="wrap_content"
-                    android:layout_height="@dimen/login_clean_action_chip_height"
+                    android:layout_height="wrap_content"
+                    android:minHeight="26dp"
                     android:background="@drawable/bg_login_qr_chip"
                     android:gravity="center"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:text="QR"
                     android:textColor="@color/login_white"
-                    android:textSize="@dimen/login_clean_action_subtitle_size"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <ImageView
@@ -351,16 +360,16 @@
                         android:layout_height="wrap_content"
                         android:text="@string/login_choice_xtream"
                         android:textColor="@color/login_white"
-                        android:textSize="@dimen/login_clean_action_title_secondary_size"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
                         android:text="@string/login_choice_xtream_subtitle"
                         android:textColor="@color/color_text_primary_80"
-                        android:textSize="@dimen/login_clean_action_subtitle_size" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <ImageView
@@ -381,6 +390,7 @@
                 android:clipToPadding="false"
                 android:focusable="true"
                 android:gravity="center_vertical"
+                android:nextFocusDown="@id/btnPasteSource"
                 android:nextFocusUp="@id/btnChooseXtream"
                 android:orientation="horizontal"
                 android:paddingStart="@dimen/login_clean_choice_padding_horizontal"
@@ -415,16 +425,16 @@
                         android:layout_height="wrap_content"
                         android:text="@string/login_choice_m3u"
                         android:textColor="@color/login_white"
-                        android:textSize="@dimen/login_clean_action_title_secondary_size"
+                        android:textSize="16sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
                         android:text="@string/login_choice_m3u_subtitle"
                         android:textColor="@color/color_text_primary_80"
-                        android:textSize="@dimen/login_clean_action_subtitle_size" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <ImageView
@@ -433,79 +443,25 @@
                     android:src="@drawable/ic_chevron_right"
                     app:tint="@color/color_text_primary_80" />
             </LinearLayout>
-        </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/sourceModeTabs"
-            android:layout_width="0dp"
-            android:layout_height="@dimen/login_clean_tabs_height"
-            android:layout_marginTop="18dp"
-            android:background="@drawable/bg_login_tab_glass"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="3dp"
-            android:visibility="gone"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-
-            <TextView
-                android:id="@+id/btnTabXtreamClean"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@drawable/selector_login_tab_hero"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:minHeight="0dp"
-                android:minWidth="0dp"
-                android:nextFocusDown="@id/etServerUrlClean"
-                android:nextFocusRight="@id/btnTabM3uClean"
-                android:text="@string/tab_xtream"
-                android:textAllCaps="false"
-                android:textColor="@color/login_white"
-                android:textSize="@dimen/login_clean_button_text_size"
-                android:textStyle="bold" />
-
-            <Space
-                android:layout_width="4dp"
-                android:layout_height="1dp" />
-
-            <TextView
-                android:id="@+id/btnTabM3uClean"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@drawable/selector_login_tab_hero"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:minHeight="0dp"
-                android:minWidth="0dp"
-                android:nextFocusDown="@id/etM3uUrlClean"
-                android:nextFocusLeft="@id/btnTabXtreamClean"
-                android:text="@string/tab_m3u"
-                android:textAllCaps="false"
-                android:textColor="@color/login_white"
-                android:textSize="@dimen/login_clean_button_text_size"
-                android:textStyle="bold" />
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnPasteSource"
+                style="@style/LoginAction"
+                android:drawableStart="@drawable/ic_login_paste"
+                android:nextFocusUp="@id/btnChooseM3u"
+                android:nextFocusDown="@id/btnPasteSource"
+                android:text="@string/login_paste_source" />
         </LinearLayout>
 
         <ViewFlipper
             android:id="@+id/viewFlipperLoginClean"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
             android:measureAllChildren="false"
-            android:inAnimation="@android:anim/fade_in"
-            android:outAnimation="@android:anim/fade_out"
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/sourceModeTabs">
+            app:layout_constraintTop_toBottomOf="@id/setupChoicePanel">
 
             <LinearLayout
                 android:id="@+id/formXtreamClean"
@@ -513,109 +469,77 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <TextView
+                    style="@style/LoginFieldLabel"
+                    android:labelFor="@+id/etServerUrlClean"
+                    android:text="@string/login_hint_server_url" />
+
                 <EditText
-                    android:id="@+id/etServerUrlClean"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/login_clean_field_height"
-                    android:layout_marginBottom="8dp"
-                    android:background="@drawable/bg_login_input_hero"
-                    android:gravity="start|center_vertical"
-                    android:hint="@string/login_hint_server_url"
-                    android:imeOptions="actionNext"
+                    android:id="@id/etServerUrlClean"
+                    style="@style/LoginEditor"
+                    android:hint="@string/login_server_example"
+                    android:saveEnabled="false"
+                    android:imeOptions="actionNext|flagNoFullscreen|flagNoExtractUi"
                     android:inputType="textUri"
-                    android:layoutDirection="ltr"
-                    android:minHeight="0dp"
-                    android:nextFocusDown="@id/etUsernameClean"
-                    android:nextFocusUp="@id/btnTabXtreamClean"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:scrollHorizontally="true"
-                    android:singleLine="true"
-                    android:textColor="@color/login_white"
-                    android:textColorHint="@color/color_text_primary_80"
-                    android:textDirection="ltr"
-                    android:textSize="@dimen/login_clean_form_text_size"
-                    tools:ignore="Autofill,LabelFor" />
+                    tools:ignore="Autofill" />
+
+                <TextView
+                    style="@style/LoginFieldLabel"
+                    android:labelFor="@+id/etUsernameClean"
+                    android:text="@string/login_hint_username" />
 
                 <EditText
-                    android:id="@+id/etUsernameClean"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/login_clean_field_height"
-                    android:layout_marginBottom="8dp"
-                    android:background="@drawable/bg_login_input_hero"
-                    android:gravity="start|center_vertical"
-                    android:hint="@string/login_hint_username"
-                    android:imeOptions="actionNext"
-                    android:inputType="text"
-                    android:minHeight="0dp"
-                    android:nextFocusDown="@id/etPasswordClean"
-                    android:nextFocusUp="@id/etServerUrlClean"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:scrollHorizontally="true"
-                    android:singleLine="true"
-                    android:textColor="@color/login_white"
-                    android:textColorHint="@color/color_text_primary_80"
-                    android:textSize="@dimen/login_clean_form_text_size"
-                    tools:ignore="Autofill,LabelFor" />
+                    android:id="@id/etUsernameClean"
+                    style="@style/LoginEditor"
+                    android:layoutDirection="locale"
+                    android:textAlignment="viewStart"
+                    android:autofillHints="username"
+                    android:hint="@string/login_enter_user"
+                    android:imeOptions="actionNext|flagNoFullscreen|flagNoExtractUi"
+                    android:inputType="textNoSuggestions" />
 
-                <FrameLayout
+                <TextView
+                    style="@style/LoginFieldLabel"
+                    android:labelFor="@+id/etPasswordClean"
+                    android:text="@string/login_hint_password" />
+
+                <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="@dimen/login_clean_field_height"
-                    android:layout_marginBottom="10dp">
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
                     <EditText
-                        android:id="@+id/etPasswordClean"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:background="@drawable/bg_login_input_hero"
-                        android:gravity="start|center_vertical"
-                        android:hint="@string/login_hint_password"
-                        android:imeOptions="actionDone"
+                        android:id="@id/etPasswordClean"
+                        style="@style/LoginEditor"
+                        android:layout_width="0dp"
+                        android:layout_marginBottom="0dp"
+                        android:layout_weight="1"
+                        android:layoutDirection="locale"
+                        android:textAlignment="viewStart"
+                        android:autofillHints="password"
+                        android:hint="@string/login_enter_password"
+                        android:imeOptions="actionDone|flagNoFullscreen|flagNoExtractUi|flagNoPersonalizedLearning"
                         android:inputType="textPassword"
-                        android:minHeight="0dp"
-                        android:nextFocusDown="@id/btnConnectClean"
-                        android:nextFocusUp="@id/etUsernameClean"
-                        android:paddingStart="14dp"
-                        android:paddingEnd="42dp"
-                        android:scrollHorizontally="true"
-                        android:singleLine="true"
-                        android:textColor="@color/login_white"
-                        android:textColorHint="@color/color_text_primary_80"
-                        android:textSize="@dimen/login_clean_form_text_size"
-                        tools:ignore="Autofill,LabelFor" />
+                        android:saveEnabled="false" />
 
                     <ImageButton
                         android:id="@+id/btnTogglePasswordClean"
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:layout_gravity="end|center_vertical"
-                        android:layout_marginEnd="8dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@string/cd_toggle_password"
-                        android:src="@drawable/ic_visibility_off"
-                        app:tint="@color/color_text_hint" />
-                </FrameLayout>
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_login_input_hero"
+                        android:contentDescription="@string/login_reveal"
+                        android:focusable="true"
+                        android:src="@drawable/ic_visibility"
+                        app:tint="@color/login_white" />
+                </LinearLayout>
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnConnectClean"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/login_clean_button_height"
-                    android:background="@drawable/bg_login_button_primary_hero"
-                    app:backgroundTint="@null"
-                    android:tag="living_control"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:minHeight="0dp"
-                    android:minWidth="0dp"
-                    android:nextFocusDown="@id/btnBackToMethodsClean"
-                    android:nextFocusUp="@id/etPasswordClean"
-                    android:stateListAnimator="@null"
-                    android:text="@string/btn_connect"
-                    android:textAllCaps="false"
-                    android:textColor="#07131F"
-                    android:textSize="@dimen/login_clean_button_text_size"
-                    android:textStyle="bold" />
+                    style="@style/LoginAction"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/login_connect_account" />
             </LinearLayout>
 
             <LinearLayout
@@ -624,153 +548,43 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <TextView
+                    style="@style/LoginFieldLabel"
+                    android:labelFor="@+id/etM3uUrlClean"
+                    android:text="@string/login_hint_m3u_url" />
+
                 <EditText
-                    android:id="@+id/etM3uUrlClean"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/login_clean_field_height"
-                    android:layout_marginBottom="8dp"
-                    android:background="@drawable/bg_login_input_hero"
-                    android:gravity="start|center_vertical"
-                    android:hint="@string/login_hint_m3u_url"
-                    android:imeOptions="actionDone"
+                    android:id="@id/etM3uUrlClean"
+                    style="@style/LoginEditor"
+                    android:hint="@string/login_playlist_example"
+                    android:imeOptions="actionDone|flagNoFullscreen|flagNoExtractUi|flagNoPersonalizedLearning"
                     android:inputType="textUri"
-                    android:layoutDirection="ltr"
-                    android:minHeight="0dp"
-                    android:nextFocusDown="@id/btnImportM3uClean"
-                    android:nextFocusUp="@id/btnTabM3uClean"
-                    android:paddingStart="14dp"
-                    android:paddingEnd="14dp"
-                    android:scrollHorizontally="true"
-                    android:singleLine="true"
-                    android:textColor="@color/login_white"
-                    android:textColorHint="@color/color_text_primary_80"
-                    android:textDirection="ltr"
-                    android:textSize="@dimen/login_clean_form_text_size"
-                    tools:ignore="Autofill,LabelFor" />
+                    android:saveEnabled="false"
+                    tools:ignore="Autofill" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnImportM3uClean"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/login_clean_button_height"
-                    android:layout_marginBottom="8dp"
-                    android:background="@drawable/bg_login_button_primary_hero"
-                    app:backgroundTint="@null"
-                    android:tag="living_control"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:minHeight="0dp"
-                    android:minWidth="0dp"
-                    android:nextFocusDown="@id/btnImportM3uLocalClean"
-                    android:nextFocusUp="@id/etM3uUrlClean"
-                    android:stateListAnimator="@null"
-                    android:text="@string/btn_import_m3u"
-                    android:textAllCaps="false"
-                    android:textColor="#07131F"
-                    android:textSize="@dimen/login_clean_button_text_size"
-                    android:textStyle="bold" />
+                    style="@style/LoginAction"
+                    android:text="@string/login_import_link" />
 
-                <Button
+                <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnImportM3uLocalClean"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/login_clean_button_height"
-                    android:background="@drawable/bg_login_button_secondary_hero"
-                    app:backgroundTint="@null"
-                    android:tag="living_control"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:minHeight="0dp"
-                    android:minWidth="0dp"
-                    android:nextFocusDown="@id/btnBackToMethodsClean"
-                    android:nextFocusUp="@id/btnImportM3uClean"
-                    android:stateListAnimator="@null"
-                    android:text="@string/btn_import_m3u_local"
-                    android:textAllCaps="false"
-                    android:textColor="@color/login_white"
-                    android:textSize="@dimen/login_clean_button_text_size" />
+                    style="@style/LoginAction"
+                    android:drawableStart="@drawable/ic_login_file"
+                    android:text="@string/login_import_file" />
             </LinearLayout>
         </ViewFlipper>
 
-        <Button
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnBackToMethodsClean"
+            style="@style/LoginAction"
             android:layout_width="0dp"
-            android:layout_height="@dimen/login_clean_button_back_height"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_login_button_secondary_hero"
-            app:backgroundTint="@null"
-            android:tag="living_control"
-            android:focusable="true"
-            android:gravity="center"
-            android:minHeight="0dp"
-            android:minWidth="0dp"
-            android:stateListAnimator="@null"
-            android:text="@string/setup_back_to_methods"
-            android:textAllCaps="false"
-            android:textColor="@color/login_white"
-            android:textSize="@dimen/login_clean_button_text_size"
+            android:drawableStart="@drawable/ic_login_back"
+            android:text="@string/login_back_to_methods"
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/viewFlipperLoginClean" />
-
-        <LinearLayout
-            android:id="@+id/activationEntryCard"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_login_method_card_default"
-            android:clickable="true"
-            android:focusable="true"
-            android:nextFocusDown="@id/btnOpenActivationClean"
-            android:nextFocusUp="@id/btnConnectClean"
-            android:orientation="vertical"
-            android:paddingStart="14dp"
-            android:paddingTop="12dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="12dp"
-            android:visibility="gone"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/btnBackToMethodsClean">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/activation_entry_title"
-                android:textColor="@color/login_white"
-                android:textSize="@dimen/login_clean_action_title_secondary_size"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:lineSpacingExtra="2dp"
-                android:text="@string/activation_entry_subtitle"
-                android:textColor="@color/color_text_primary_80"
-                android:textSize="@dimen/login_clean_action_subtitle_size" />
-
-            <Button
-                android:id="@+id/btnOpenActivationClean"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/login_clean_button_back_height"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_login_button_secondary_hero"
-                app:backgroundTint="@null"
-                android:tag="living_control"
-                android:focusable="true"
-                android:gravity="center"
-                android:minHeight="0dp"
-                android:minWidth="0dp"
-                android:nextFocusDown="@id/btnTabXtreamClean"
-                android:nextFocusLeft="@id/btnTabXtreamClean"
-                android:nextFocusRight="@id/btnTabM3uClean"
-                android:nextFocusUp="@id/activationEntryCard"
-                android:stateListAnimator="@null"
-                android:text="@string/activation_entry_button"
-                android:textAllCaps="false"
-                android:textColor="@color/login_white"
-                android:textSize="@dimen/login_clean_button_text_size" />
-        </LinearLayout>
 
         <TextView
             android:id="@+id/tvErrorClean"
@@ -778,16 +592,15 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_login_error_chip"
-            android:focusable="true"
-            android:focusableInTouchMode="true"
+            android:accessibilityLiveRegion="polite"
             android:gravity="center"
             android:padding="10dp"
             android:textColor="@color/login_white"
-            android:textSize="@dimen/login_clean_error_text_size"
+            android:textSize="13sp"
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/activationEntryCard"
+            app:layout_constraintTop_toBottomOf="@id/btnBackToMethodsClean"
             tools:text="Connection error"
             tools:visibility="visible" />
 
