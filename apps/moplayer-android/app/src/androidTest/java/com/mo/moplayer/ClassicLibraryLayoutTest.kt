@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
@@ -112,6 +113,20 @@ class ClassicLibraryLayoutTest {
                         focused = current?.let(grid::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
                     }
                     focused == expected
+                }
+                if (row == 0) {
+                    // Leaving for playback must not restore the first attached
+                    // poster just because it has the same layout ID.
+                    scenario.moveToState(Lifecycle.State.CREATED)
+                    scenario.moveToState(Lifecycle.State.RESUMED)
+                    waitForGrid {
+                        var retained = false
+                        scenario.onActivity { activity ->
+                            val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                            retained = grid.findViewHolderForAdapterPosition(expected)?.itemView?.hasFocus() == true
+                        }
+                        retained
+                    }
                 }
                 if (row == 1) {
                     // Paging can move Android focus to the header when a card is temporarily detached.

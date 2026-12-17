@@ -55,6 +55,20 @@ class PlayerEngineManagerTest {
         verify { exo.detachView() }
     }
 
+    @Test fun recoveryAfterVlcTimeoutDoesNotLoopAndNextLoadCanStillUseVlc() {
+        val ui = mockk<PlayerEngine.Callback>(relaxed = true)
+        manager.addCallback(ui)
+        manager.play("https://example.test/one", "One", 1234, allowVlcFallback = false)
+        verify { exo.play("https://example.test/one", "One", 1234) }
+        val failure = PlayerEngine.PlaybackError.Source()
+        exoCallbacks.last().onPlaybackError(failure)
+        verify(exactly = 1) { ui.onPlaybackError(failure) }
+        verify(exactly = 0) { vlc.play(any(), any(), any()) }
+        manager.play("https://example.test/two", "Two", 0)
+        exoCallbacks.last().onPlaybackError(failure)
+        verify(exactly = 1) { vlc.play("https://example.test/two", "Two", any()) }
+    }
+
     @Test fun previousLoadCallbacksCannotSwitchTheNewLoadToVlc() {
         manager.play("https://example.test/one", "One", 0)
         val stale = exoCallbacks.last()

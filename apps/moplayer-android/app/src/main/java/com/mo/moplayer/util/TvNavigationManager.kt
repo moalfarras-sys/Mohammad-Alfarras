@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.edit
+import androidx.recyclerview.widget.RecyclerView
 
 /**
  * Centralized manager for TV remote navigation
@@ -43,12 +44,24 @@ object TvNavigationManager {
         }
     }
 
-    /**
-     * Save the focused view ID for a specific screen
-     */
-    fun saveFocusState(screenId: String, viewId: Int) {
-        if (viewId == View.NO_ID) return
+    // Every inflated row shares its child IDs. Looking up one of them by ID
+    // on resume moves the cursor to the first attached row, even offscreen.
+    private fun View.isRecyclerItem(): Boolean {
+        var ancestor = parent
+        while (ancestor is View) {
+            if (ancestor is RecyclerView) return true
+            ancestor = ancestor.parent
+        }
+        return false
+    }
+
+    fun saveFocusState(screenId: String, focused: View) {
         if (!::prefs.isInitialized) return
+        val viewId = focused.id
+        if (viewId == View.NO_ID || focused.isRecyclerItem()) {
+            clearFocusState(screenId)
+            return
+        }
         prefs.edit {
             putInt("$KEY_PREFIX_FOCUS$screenId", viewId)
         }
@@ -60,11 +73,20 @@ object TvNavigationManager {
      * @return true if focus was successfully restored
      */
     fun restoreFocusState(screenId: String, rootView: View): Boolean {
+        // The live hierarchy knows the exact poster, episode or button. Only
+        // fall back to a stored ID if Android has no usable focus to keep.
+        rootView.findFocus()?.let { current ->
+            if (current.isShown && current.isEnabled && current.isFocusable) return true
+        }
         ensureInitializedFromView(rootView)
         if (!::prefs.isInitialized) return false
         val viewId = prefs.getInt("$KEY_PREFIX_FOCUS$screenId", View.NO_ID)
         if (viewId != View.NO_ID) {
             val view = rootView.findViewById<View>(viewId)
+            if (view?.isRecyclerItem() == true) {
+                clearFocusState(screenId) // Saved by older releases.
+                return false
+            }
             if (view != null && view.isFocusable && view.isShown && view.isEnabled) {
                 val requested = view.requestFocus()
                 Log.d(TAG, "Restored focus for $screenId to id=$viewId success=$requested")

@@ -202,6 +202,7 @@ class PlayerActivity : BaseTvActivity() {
             if (
                 requestToken != activePlaybackToken ||
                 hasStartedPlayback ||
+                handedOff ||
                 isDestroying ||
                 isFinishing ||
                 isDestroyed
@@ -213,6 +214,18 @@ class PlayerActivity : BaseTvActivity() {
                 "PlayerActivity",
                 "Playback open timed out after ${timeoutMs}ms (attempt=$liveRetryCount)"
             )
+            // A cold VLC start can stall while probing a remote movie. Try Media3
+            // once for this title, keeping the saved position and engine preference.
+            if (!isLiveStream && engineManager == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                (streamUrl.startsWith("https://", true) || streamUrl.startsWith("http://", true)) &&
+                playbackRequested && !pausedForLifecycle
+            ) {
+                stopLegacyVlcPlayerAsync(releaseLibVlc = true)
+                useExoPlayerPrimary = true
+                initPlaybackEngine(allowVlcFallback = false)
+                updateEngineBadgeText()
+                return@Runnable
+            }
             if (engineManager != null) {
                 runCatching { engineManager?.stop() }
             } else {
@@ -571,7 +584,7 @@ class PlayerActivity : BaseTvActivity() {
      * Initialize the modern dual-engine playback system.
      * Uses ExoPlayer if user selected it in settings; otherwise VLC.
      */
-    private fun initPlaybackEngine() {
+    private fun initPlaybackEngine(allowVlcFallback: Boolean = true) {
         if (streamUrl.isEmpty()) return
         playbackRequested = true
         pausedForLifecycle = false
@@ -656,7 +669,7 @@ class PlayerActivity : BaseTvActivity() {
         })
 
         val requestToken = ++activePlaybackToken
-        engineManager?.play(streamUrl, title, resumePosition)
+        engineManager?.play(streamUrl, title, resumePosition, allowVlcFallback)
         schedulePlaybackOpenTimeout(requestToken)
     }
 
