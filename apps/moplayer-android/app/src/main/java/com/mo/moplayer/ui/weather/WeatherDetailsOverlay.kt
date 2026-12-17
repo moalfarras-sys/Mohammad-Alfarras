@@ -113,14 +113,19 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
         val card = findViewById<View>(R.id.weatherDetailsCard)
         val h = card.paddingLeft
         val v = card.paddingTop
-        card.background = FocusStyleHelper.createPanelSurface(context, accent, look)
+        card.background = FocusStyleHelper.createPanelSurface(context, accent, look).apply {
+            // Keep the forecast readable over busy artwork and the running clock.
+            colors = intArrayOf(look.surface, look.background)
+        }
         card.setPadding(h, v, h, v)
         actions.forEach { controls.applyTo(it) }
         selectedDay = null
         visibility = VISIBLE
         alpha = 0f
         animate().alpha(1f).setDuration(160).start()
-        btnClose.requestFocus()
+        // A touch on Home may leave focus behind the sheet until the first D-pad event.
+        // Leave touch mode here so the first arrow operates on the forecast.
+        btnClose.requestFocusFromTouch()
         findViewById<View>(R.id.weatherDetailsScroll).scrollTo(0, 0)
     }
 
@@ -309,6 +314,13 @@ class WeatherDetailsOverlay @JvmOverloads constructor(
                 gravity = Gravity.CENTER
             }
             val iv = ImageView(context).apply {
+                isDuplicateParentStateEnabled = true
+                background = android.graphics.drawable.StateListDrawable().apply {
+                    addState(intArrayOf(android.R.attr.state_focused), android.graphics.drawable.GradientDrawable().apply {
+                        shape = android.graphics.drawable.GradientDrawable.OVAL
+                        setColor(0xff254462.toInt())
+                    })
+                }
                 setImageResource(resolveWeatherIcon(day.conditionCode, isDay = true))
                 layoutParams = LinearLayout.LayoutParams((22 * density).toInt(), (22 * density).toInt()).apply {
                     topMargin = (4 * density).toInt()

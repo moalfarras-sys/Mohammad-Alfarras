@@ -975,7 +975,13 @@ class HomeActivity : BaseTvActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         com.mo.moplayer.ui.common.focus.FocusMotion.record(event)
         if (::screensaverController.isInitialized && screensaverController.handleKey(event)) return true
-        if (binding.weatherDetailsOverlay.isVisible) return super.dispatchKeyEvent(event)
+        if (binding.weatherDetailsOverlay.isVisible) {
+            // An asynchronous Home rebind must never move the cursor behind a modal sheet.
+            if (event.action == KeyEvent.ACTION_DOWN && !binding.weatherDetailsOverlay.hasFocus()) {
+                binding.weatherDetailsOverlay.findViewById<View>(R.id.btnWeatherDetailsClose)?.requestFocusFromTouch()
+            }
+            return super.dispatchKeyEvent(event)
+        }
         if (event.action == KeyEvent.ACTION_DOWN) {
             focusController.onUserKeyDown()
         }
