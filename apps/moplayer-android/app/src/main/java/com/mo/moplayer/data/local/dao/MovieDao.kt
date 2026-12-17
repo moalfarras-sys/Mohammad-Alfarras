@@ -1,6 +1,5 @@
 package com.mo.moplayer.data.local.dao
 
-import androidx.paging.PagingSource
 import androidx.room.*
 import com.mo.moplayer.data.local.entity.MovieEntity
 import kotlinx.coroutines.flow.Flow
@@ -20,11 +19,37 @@ interface MovieDao {
     fun getMoviesByCategory(serverId: Long, categoryId: String): Flow<List<MovieEntity>>
     
     // Paging queries
-    @Query("SELECT * FROM movies WHERE serverId = :serverId ORDER BY CASE WHEN serverOrder > 0 THEN 0 ELSE 1 END, serverOrder ASC, addedTimestamp DESC, name COLLATE NOCASE ASC")
-    fun getAllMoviesPaged(serverId: Long): PagingSource<Int, MovieEntity>
+    @Query("""
+        SELECT * FROM (
+            SELECT * FROM movies INDEXED BY index_movies_serverId_serverOrder
+            WHERE serverId = :serverId AND serverOrder > 0
+            ORDER BY serverOrder ASC, addedTimestamp DESC, name COLLATE NOCASE ASC, rowid
+        )
+        UNION ALL
+        SELECT * FROM (
+            SELECT * FROM movies INDEXED BY index_movies_serverId_serverOrder
+            WHERE serverId = :serverId AND serverOrder <= 0
+            ORDER BY serverOrder ASC, addedTimestamp DESC, name COLLATE NOCASE ASC, rowid
+        )
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getAllMoviesPaged(serverId: Long, limit: Int, offset: Int): List<MovieEntity>
     
-    @Query("SELECT * FROM movies WHERE serverId = :serverId AND categoryId = :categoryId ORDER BY CASE WHEN serverOrder > 0 THEN 0 ELSE 1 END, serverOrder ASC, addedTimestamp DESC, name COLLATE NOCASE ASC")
-    fun getMoviesByCategoryPaged(serverId: Long, categoryId: String): PagingSource<Int, MovieEntity>
+    @Query("""
+        SELECT * FROM (
+            SELECT * FROM movies INDEXED BY index_movies_serverId_categoryId_serverOrder
+            WHERE serverId = :serverId AND categoryId = :categoryId AND serverOrder > 0
+            ORDER BY serverOrder ASC, addedTimestamp DESC, name COLLATE NOCASE ASC, rowid
+        )
+        UNION ALL
+        SELECT * FROM (
+            SELECT * FROM movies INDEXED BY index_movies_serverId_categoryId_serverOrder
+            WHERE serverId = :serverId AND categoryId = :categoryId AND serverOrder <= 0
+            ORDER BY serverOrder ASC, addedTimestamp DESC, name COLLATE NOCASE ASC, rowid
+        )
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getMoviesByCategoryPaged(serverId: Long, categoryId: String, limit: Int, offset: Int): List<MovieEntity>
     
     @Query("SELECT * FROM movies WHERE movieId = :movieId")
     suspend fun getMovieById(movieId: String): MovieEntity?

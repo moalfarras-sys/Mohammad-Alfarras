@@ -84,7 +84,8 @@ object AppModule {
                 MoPlayerDatabase.MIGRATION_5_6,
                 MoPlayerDatabase.MIGRATION_6_7,
                 MoPlayerDatabase.MIGRATION_7_8,
-                MoPlayerDatabase.MIGRATION_8_9
+                MoPlayerDatabase.MIGRATION_8_9,
+                MoPlayerDatabase.MIGRATION_9_10
             )
             // Legacy schemas before v5 did not ship schema files in this project. Preserve all
             // current v5 installs; only very old unknown schemas can fall back destructively.

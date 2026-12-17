@@ -5,7 +5,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import androidx.core.view.doOnNextLayout
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.math.max
@@ -31,17 +30,23 @@ class AutoFitGridLayoutManager(
     private var categoryFocusMode = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     private var categoryWasFocusable = false
     private var libraryGrid: RecyclerView? = null
-    private var recoveryScrollPosition = RecyclerView.NO_POSITION
+    private var recoveriesLeft = 0
     private val restoreFocus = Runnable {
         val grid = libraryGrid ?: return@Runnable
-        if (!grid.hasWindowFocus() || grid.layoutManager !== this || itemCount == 0 ||
-            grid.findFocus()?.let(grid::findContainingItemView) != null
-        ) return@Runnable
+        if (!grid.hasWindowFocus() || grid.layoutManager !== this || itemCount == 0) return@Runnable
+        if (pendingFocus == RecyclerView.NO_POSITION && grid.findFocus()?.let(grid::findContainingItemView) != null) {
+            return@Runnable
+        }
+        // A temporary detach can send Android focus to the header. Limit recovery to this
+        // key press. Repeated scroll / focus / recycle cycles otherwise keep decoding posters
+        // when the remote is idle on a slow TV.
+        if (recoveriesLeft <= 0) return@Runnable
+        recoveriesLeft--
         val target = pendingFocus.takeIf { it != RecyclerView.NO_POSITION } ?: lastFocusedPosition
         val position = target.coerceIn(0, itemCount - 1)
-        if (!focusPoster(position) && recoveryScrollPosition != position) {
-            recoveryScrollPosition = position
-            scrollToPosition(position)
+        if (!focusVisiblePoster(position) && recoveriesLeft > 0) {
+            pendingFocus = position
+            scrollToPositionWithOffset(position, 0)
         }
     }
     private val libraryFocusObserver = ViewTreeObserver.OnGlobalFocusChangeListener { _, newFocus ->
@@ -76,30 +81,29 @@ class AutoFitGridLayoutManager(
 
         val lastRow = (itemCount - 1) / spanCount
         val next = if (from / spanCount >= lastRow) from else (from + spanCount).coerceAtMost(itemCount - 1)
-        if (next == position) return true
+        recoveriesLeft = 3
+        if (next == position && pendingFocus == RecyclerView.NO_POSITION) return true
         grid.stopScroll()
-        if (focusPoster(next)) return true
-
-        val rowHeight = item?.let(::getDecoratedMeasuredHeight)?.takeIf { it > 0 } ?: grid.height
-        grid.scrollBy(0, rowHeight)
-        if (focusPoster(next)) return true
+        grid.removeCallbacks(restoreFocus)
         pendingFocus = next
-        scrollToPosition(next)
-        grid.doOnNextLayout {
-            grid.post {
-                if (pendingFocus == next && grid.hasWindowFocus() && grid.layoutManager === this) {
-                    focusPoster(next)
-                }
-            }
-        }
+        // Never focus a clipped poster. RecyclerView would start its own animated scroll
+        // concurrently with the remote scroll. Coalesce repeats into one pending destination.
+        if (!grid.isLayoutRequested && focusVisiblePoster(next)) return true
+        val rowHeight = item?.let(::getDecoratedMeasuredHeight)?.takeIf { it > 0 } ?: grid.height
+        val space = (grid.height - grid.paddingTop - grid.paddingBottom - rowHeight).coerceAtLeast(0)
+        scrollToPositionWithOffset(next, minOf(rowHeight, space))
         return true
     }
 
-    private fun focusPoster(position: Int): Boolean {
-        if (findViewByPosition(position)?.requestFocus(View.FOCUS_DOWN) != true) return false
+    private fun focusVisiblePoster(position: Int): Boolean {
+        val poster = findViewByPosition(position) ?: return false
+        if (getPosition(poster) != position || poster.height <= 0) return false
+        if (poster.height <= height - paddingTop - paddingBottom &&
+            (poster.top < paddingTop || poster.bottom > height - paddingBottom)
+        ) return false
+        if (!poster.requestFocus(View.FOCUS_DOWN)) return false
         lastFocusedPosition = position
         pendingFocus = RecyclerView.NO_POSITION
-        recoveryScrollPosition = RecyclerView.NO_POSITION
         return true
     }
 
@@ -118,7 +122,7 @@ class AutoFitGridLayoutManager(
         libraryGrid = null
         pendingFocus = RecyclerView.NO_POSITION
         lastFocusedPosition = RecyclerView.NO_POSITION
-        recoveryScrollPosition = RecyclerView.NO_POSITION
+        recoveriesLeft = 0
     }
 
     override fun onDetachedFromWindow(view: RecyclerView, recycler: RecyclerView.Recycler) {
@@ -129,10 +133,13 @@ class AutoFitGridLayoutManager(
     override fun onLayoutCompleted(state: RecyclerView.State?) {
         super.onLayoutCompleted(state)
         val grid = libraryGrid ?: return
-        if (grid.findFocus()?.let(grid::findContainingItemView) == null) scheduleFocusRecovery(grid)
+        if (pendingFocus != RecyclerView.NO_POSITION || grid.findFocus()?.let(grid::findContainingItemView) == null) {
+            scheduleFocusRecovery(grid)
+        }
     }
 
     private fun scheduleFocusRecovery(grid: RecyclerView) {
+        if (recoveriesLeft <= 0) return
         grid.removeCallbacks(restoreFocus)
         grid.post(restoreFocus)
     }
@@ -149,7 +156,10 @@ class AutoFitGridLayoutManager(
         val available = width - paddingLeft - paddingRight
         if (available > 0 && columnWidthPx > 0 && available != lastWidth) {
             lastWidth = available
-            val columns = (available / columnWidthPx).coerceIn(max(1, minColumns), max(minColumns, maxColumns))
+            // Splitting the remainder across three posters made them too tall for a
+            // second row on 960 x 540 dp TVs. Allow a small shrink before losing a column.
+            val preferred = if (minColumns == 3) columnWidthPx - columnWidthPx / 10 else columnWidthPx
+            val columns = (available / preferred).coerceIn(max(1, minColumns), max(minColumns, maxColumns))
             if (columns != spanCount) spanCount = columns
         }
         super.onLayoutChildren(recycler, state)

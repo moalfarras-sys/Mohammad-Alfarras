@@ -1,8 +1,6 @@
 package com.mo.moplayer.data.repository
 
 import android.content.Context
-import androidx.paging.Pager
-import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.room.withTransaction
 import com.google.gson.GsonBuilder
@@ -810,21 +808,13 @@ class IptvRepository @Inject constructor(
     
     // Movies with Pagination
     fun getMoviesPaginated(serverId: Long, categoryId: String?): Flow<PagingData<MovieEntity>> {
-        return Pager(
-            config = PagingConfig(
-                pageSize = 50,
-                prefetchDistance = 15,
-                enablePlaceholders = false,
-                initialLoadSize = 50
-            ),
-            pagingSourceFactory = {
-                if (categoryId.isNullOrEmpty()) {
-                    movieDao.getAllMoviesPaged(serverId)
-                } else {
-                    movieDao.getMoviesByCategoryPaged(serverId, categoryId)
-                }
+        return catalogPages(database, "movies") { limit, offset ->
+            if (categoryId.isNullOrEmpty()) {
+                movieDao.getAllMoviesPaged(serverId, limit, offset)
+            } else {
+                movieDao.getMoviesByCategoryPaged(serverId, categoryId, limit, offset)
             }
-        ).flow
+        }
     }
     
     suspend fun fetchAndSaveMovies(server: ServerEntity): Resource<Int> = withContext(Dispatchers.IO) {
@@ -956,21 +946,13 @@ class IptvRepository @Inject constructor(
     
     // Series with Pagination
     fun getSeriesPaginated(serverId: Long, categoryId: String?): Flow<PagingData<SeriesEntity>> {
-        return Pager(
-            config = PagingConfig(
-                pageSize = 50,
-                prefetchDistance = 15,
-                enablePlaceholders = false,
-                initialLoadSize = 50
-            ),
-            pagingSourceFactory = {
-                if (categoryId.isNullOrEmpty()) {
-                    seriesDao.getAllSeriesPaged(serverId)
-                } else {
-                    seriesDao.getSeriesByCategoryPaged(serverId, categoryId)
-                }
+        return catalogPages(database, "series") { limit, offset ->
+            if (categoryId.isNullOrEmpty()) {
+                seriesDao.getAllSeriesPaged(serverId, limit, offset)
+            } else {
+                seriesDao.getSeriesByCategoryPaged(serverId, categoryId, limit, offset)
             }
-        ).flow
+        }
     }
     
     suspend fun fetchAndSaveSeries(server: ServerEntity): Resource<Int> = withContext(Dispatchers.IO) {
