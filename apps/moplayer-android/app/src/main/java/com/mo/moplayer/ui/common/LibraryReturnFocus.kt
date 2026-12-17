@@ -1,6 +1,7 @@
 package com.mo.moplayer.ui.common
 
 import androidx.core.view.doOnPreDraw
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 /** One return to a visible poster. On Android 10 window focus may arrive before
@@ -25,7 +26,7 @@ internal class LibraryReturnFocus(private val keyAt: (Int) -> String?) {
         settle(grid, poster, 3)
     }
 
-    private fun settle(grid: RecyclerView, poster: Poster, frames: Int) {
+    private fun settle(grid: RecyclerView, poster: Poster, frames: Int, canReposition: Boolean = true) {
         // Only while the window settles. Any new touch, key or pause invalidates
         // this exact request, even if the viewer returns to the same title twice.
         grid.doOnPreDraw {
@@ -34,18 +35,26 @@ internal class LibraryReturnFocus(private val keyAt: (Int) -> String?) {
                 scheduled = null
                 return@doOnPreDraw
             }
-            val item = grid.findViewHolderForAdapterPosition(poster.position)?.itemView
-            if (item != null && item.isShown && !grid.hasPendingAdapterUpdates()) {
-                if (keyAt(poster.position) != poster.key) {
+            if (grid.isShown && !grid.hasPendingAdapterUpdates()) {
+                if (poster.position >= (grid.adapter?.itemCount ?: 0) || keyAt(poster.position) != poster.key) {
                     cancel()
                     return@doOnPreDraw
                 }
-                if (!item.hasFocus()) {
+                val item = grid.findViewHolderForAdapterPosition(poster.position)?.itemView
+                val layout = grid.layoutManager
+                if (item == null && poster.remote && canReposition && layout is LinearLayoutManager) {
+                    // A narrower window can move the selected title beyond the attached rows.
+                    // Bring it back once and let the next layout attach its view before focusing.
+                    layout.scrollToPositionWithOffset(poster.position, 0)
+                    settle(grid, poster, 2, canReposition = false)
+                    return@doOnPreDraw
+                }
+                if (item != null && item.isShown && !item.hasFocus()) {
                     if (poster.remote && grid.isInTouchMode) item.requestFocusFromTouch()
                     else item.requestFocus()
                 }
             }
-            if (frames > 1) settle(grid, poster, frames - 1) else cancel()
+            if (frames > 1) settle(grid, poster, frames - 1, canReposition) else cancel()
         }
         grid.postInvalidateOnAnimation()
     }

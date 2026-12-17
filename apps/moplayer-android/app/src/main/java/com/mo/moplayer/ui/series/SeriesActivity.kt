@@ -8,6 +8,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.viewModels
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.paging.LoadState
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -76,6 +77,8 @@ class SeriesActivity : BaseTvActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep the grid width stable while Android restores the immersive system bars.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         binding = ActivityMoviesBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.tvScreenTitle.setText(R.string.series_title)
