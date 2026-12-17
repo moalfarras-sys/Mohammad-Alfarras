@@ -36,27 +36,27 @@ export type CurrentAppRelease = {
 export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   moplayer: {
     productSlug: "moplayer",
-    releaseId: "release-moplayer-3-2-2",
-    releaseSlug: "moplayer-3.2.2",
-    versionName: "3.2.2",
-    versionCode: 54,
-    publishedAt: "2026-12-17T17:57:13Z",
+    releaseId: "release-moplayer-3-2-3",
+    releaseSlug: "moplayer-3.2.3",
+    versionName: "3.2.3",
+    versionCode: 55,
+    publishedAt: "2026-12-17T20:55:33Z",
     minSdk: 24,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Classic 3.2.2 restores the selected movie or series after returning to the library on older Android devices. It also includes the Settings navigation, Live recovery and interactive weather updates.",
+      "MoPlayer Classic 3.2.3 adds a guided sign-in with permanent field labels, explicit smart paste and a password reveal control. It also improves remote navigation after returning to the movie and series grids.",
     updateNotes:
-      "MoPlayer Classic 3.2.2 restores the selected movie or series after returning to the library on older Android devices. It also includes the Settings navigation, Live recovery and interactive weather updates.",
+      "MoPlayer Classic 3.2.3 adds a guided sign-in with permanent field labels, explicit smart paste and a password reveal control. It also improves remote navigation after returning to the movie and series grids.",
     compatibilityNotes:
       "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
     asset: {
-      id: "asset-moplayer-3-2-2-universal",
+      id: "asset-moplayer-3-2-3-universal",
       label: "Recommended TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.2/app-sideload-universal-release.apk",
-      fileSizeBytes: 60897356,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.3/app-sideload-universal-release.apk",
+      fileSizeBytes: 60907484,
       checksumSha256:
-        "2aaaa9ddc0fb9d6053e1cafb23c211c664097b1ab384c59fbc4e53575215962f",
+        "f832a8e43840532c5259d678eb9fa511bc9a64d8156460cba5be7e00a1779a65",
     },
   },
   moplayer2: {

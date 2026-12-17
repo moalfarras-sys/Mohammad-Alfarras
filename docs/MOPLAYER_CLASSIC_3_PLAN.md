@@ -6,11 +6,25 @@ out of scope here. Read `apps/moplayer-android/AGENTS.md` before editing; it hol
 binding engineering rules. This file is the product plan: where 3.0 stands, what is next,
 and how to verify it.
 
-Last updated: 2026-12-17. **Classic 3.2.2 / code 54 is the published sideload release**.
-The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.2)
+Last updated: 2026-12-17. **Classic 3.2.3 / code 55 is the published sideload release**.
+The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.3)
 hosts the signed universal, arm64-v8a and armeabi-v7a APKs. Migration
-`supabase/migrations/20261217175713_moplayer_classic_322_release.sql` records the release
-and its three assets. The previous 3.2.1 / code 53 release remains available for recovery.
+`supabase/migrations/20261217205533_moplayer_classic_323_release.sql` records the release
+and its three assets. The previous 3.2.2 / code 54 release remains available for recovery.
+
+## Classic 3.2.3 sign-in and remote return
+
+The entry screen uses persistent field labels, scalable controls and a separate
+password reveal button. A user-initiated paste previews the account, server
+or playlist locally before connecting. Never read the clipboard on resume.
+Keep the URL left to right, the password hidden by default and the cursor
+where the viewer is editing. Back restores the method the viewer selected.
+
+Run ClassicLoginVisualTest in Arabic and English with large type on the
+phone and TV. Check the landscape keyboard, the reveal button, the error
+message and a long signed playlist URL. Use only synthetic links for captures.
+Repeat ClassicLibraryLayoutTest after window reattachment on API 29. The
+short pre-draw restoration is cancelled by new input or a different title.
 
 ## Classic 3.2.2 library focus on older Android devices
 
