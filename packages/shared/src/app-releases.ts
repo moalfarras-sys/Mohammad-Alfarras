@@ -36,27 +36,27 @@ export type CurrentAppRelease = {
 export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   moplayer: {
     productSlug: "moplayer",
-    releaseId: "release-moplayer-3-3-0",
-    releaseSlug: "moplayer-3.3.0",
-    versionName: "3.3.0",
-    versionCode: 57,
-    publishedAt: "2026-12-18T15:18:46Z",
+    releaseId: "release-moplayer-3-3-1",
+    releaseSlug: "moplayer-3.3.1",
+    versionName: "3.3.1",
+    versionCode: 58,
+    publishedAt: "2026-12-18T16:07:57Z",
     minSdk: 24,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Classic 3.3.0 keeps native live TV playing in the guide, simplifies player settings and sign-in, and improves title search, episode selection and pause controls.",
+      "MoPlayer Classic 3.3.1 adds local discovery in Search, clearer season cards, handheld episode progress and separate library counts in Settings.",
     updateNotes:
-      "MoPlayer Classic 3.3.0 keeps native live TV playing in the guide, simplifies player settings and sign-in, and improves title search, episode selection and pause controls.",
+      "MoPlayer Classic 3.3.1 adds local discovery in Search, clearer season cards, handheld episode progress and separate library counts in Settings.",
     compatibilityNotes:
       "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
     asset: {
-      id: "asset-moplayer-3-3-0-universal",
+      id: "asset-moplayer-3-3-1-universal",
       label: "Recommended TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.3.0/app-sideload-universal-release.apk",
-      fileSizeBytes: 60920188,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.3.1/app-sideload-universal-release.apk",
+      fileSizeBytes: 60926953,
       checksumSha256:
-        "91b1b2a578e7664fb2babe2e49f6f5b73e4e255c01a0e06f50ed5f9b8a93eaa8",
+        "ff26a64fbdbca0beb68897c4c0dc08c73abadfe5eaa608e33cb9d94a5b049614",
     },
   },
   moplayer2: {
