@@ -6,11 +6,65 @@ out of scope here. Read `apps/moplayer-android/AGENTS.md` before editing; it hol
 binding engineering rules. This file is the product plan: where 3.0 stands, what is next,
 and how to verify it.
 
-Last updated: 2026-12-17. **Classic 3.2.4 / code 56 is the published sideload release**.
-The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.2.4)
+Last updated: 2026-12-18. **Classic 3.3.0 / code 57 is the published sideload release**.
+The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.3.0)
 hosts the signed universal, arm64-v8a and armeabi-v7a APKs. Migration
-`supabase/migrations/20261217221304_moplayer_classic_324_release.sql` records the release
-and its three assets. The previous 3.2.3 / code 55 release remains available for recovery.
+`supabase/migrations/20261218151846_moplayer_classic_330_release.sql` records the release
+and its three assets. The previous 3.2.4 / code 56 release remains available for recovery.
+
+## Classic 3.3.0 guide, search and controls
+
+The native live surface docks in the browser without opening a second
+preview. The caption identifies the audible channel while guide information
+follows the cursor. OK on the same station restores full screen. Media3
+and external playback still use the separate player and return to the guide.
+Test the identity of the VLC instance with the local TS fixture, then check
+the actual video on hardware. Check both RTL and LTR with a remote.
+
+Player settings now start with the profile, live previews and picture in
+picture. Advanced controls expand on demand. On handhelds, the action
+beside the keyboard moves between editors or uses the original submit
+handler. Large playlist imports show the parser count. Search tries up
+to 240 local prefix matches after a miss. Correction is optional for
+repository callers. Resume within a season follows recent watch history.
+An explicit VOD pause shows remaining time and any available synopsis.
+
+Poster cards in movies, series, favorites and search share a two-tone
+selection plate. Readability depends on title contrast as well as the
+poster outline. Check both kinds of cards on Home, all seven themes,
+and low-memory TVs with focus scaling disabled.
+
+The TCL measured an intermediate 5000 px wide grid between layouts at
+998 px. That changed six columns to ten and selected the previous row.
+All four grids use fixed parent constraints. Keep child measurement out
+of speculative layout passes. ClassicLibraryLayoutTest now exercises the
+observed AT_MOST pass, direction reversals, caption contrast and a burst
+across a 50-item paging boundary. Keep an outstanding row only while the
+adapter can append data and clear it on navigation away.
+See [RecyclerView measurement](https://developer.android.com/reference/androidx/recyclerview/widget/RecyclerView.LayoutManager#isAutoMeasureEnabled())
+and [Paging load states](https://developer.android.com/topic/libraries/architecture/paging/load-state).
+
+A narrow strip of the following row can already be attached at the
+viewport edge. Scroll that row into view on the next animation frame.
+Do not resolve a pending movement to the closest old poster. Test one
+Down at a time, then burst and reverse. Compare actual content IDs, even
+when the cursor appears in the same part of the screen. Verify focus
+before and after resizing, leaving the activity and resuming it.
+
+Burst navigation accumulates both directions until the next grid layout.
+The first row still hands Up to the header. Check a reversal mid-burst and
+return from a detached card on Android 10. For Media3, a confirmed HTTP 407
+or Android's wrapped HTTP_PROXY_AUTH protocol exception stops automatic
+retries and decoder fallback. Retry remains under viewer control. Keep
+timeouts and format recovery separate. A 407 alone cannot establish
+subscription expiry. See [Media3 playback errors](https://developer.android.com/media/media3/exoplayer/listening-to-player-events)
+and [HTTP 407](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.8).
+
+Run ClassicSettingsNavigationTest, ClassicLiveNavigationTest,
+ClassicFormatsAndSearchTest, ClassicPlayerVisualTest and the visual suites.
+Check the phone IME manually because test keyboards differ. See
+[TV navigation](https://developer.android.com/training/tv/get-started/navigation)
+and [keyboard insets](https://developer.android.com/develop/ui/views/layout/sw-keyboard).
 
 ## Classic 3.2.4 library window size
 
