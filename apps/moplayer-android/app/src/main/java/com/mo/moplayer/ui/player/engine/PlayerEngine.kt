@@ -101,6 +101,8 @@ interface PlayerEngine {
     data class TrackInfo(val index: Int, val label: String, val language: String?, val selected: Boolean = false)
 
     sealed class PlaybackError(val message: String) {
+        object AccessChallenge : PlaybackError("HTTP 407")
+
         class Network(url: String, cause: Throwable? = null) :
             PlaybackError("Network error: ${cause?.message ?: url}")
 
@@ -117,4 +119,18 @@ interface PlayerEngine {
     enum class ScaleMode {
         FIT, FILL, CENTER_CROP, RATIO_4_3, ORIGINAL
     }
+}
+
+/** Android's HttpEngine checks Proxy.type() in the 407 branch of followUpRequest.
+ * If the peer closes its connection, the route and the configured proxy can both
+ * be absent. Match that specific platform failure, never an arbitrary NPE.
+ */
+internal fun isPlatformAccessChallenge(error: Throwable): Boolean {
+    if (error is java.net.ProtocolException) {
+        return error.message?.startsWith("Received HTTP_PROXY_AUTH (407)") == true
+    }
+    if (error !is NullPointerException || error.message?.contains("java.net.Proxy.type()") != true) return false
+    val origin = error.stackTrace.firstOrNull() ?: return false
+    return origin.className == "com.android.okhttp.internal.http.HttpEngine" &&
+        origin.methodName == "followUpRequest"
 }

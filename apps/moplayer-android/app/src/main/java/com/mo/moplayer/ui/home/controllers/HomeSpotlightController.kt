@@ -115,15 +115,31 @@ class HomeSpotlightController(
         applyAccentColor(accentColor)
     }
 
-    fun updateAppearance(mode: ClassicAppearance) {
-        appearance = mode
-        applySpotlightSurface()
+    private var sparse = false
+
+    fun updateShelfDensity(largestRow: Int) {
+        val next = largestRow in 1..2
+        if (next == sparse) return
+        sparse = next
+        updateShowcaseWidth()
+    }
+
+    private fun updateShowcaseWidth() {
         val params = binding.btnSpotlightPill.layoutParams as LinearLayout.LayoutParams
-        val weight = mode.spotlightWeight
+        val weight = if (sparse) maxOf(0.78f, appearance.spotlightWeight) else appearance.spotlightWeight
         if (params.weight != weight) {
             params.weight = weight
             binding.btnSpotlightPill.layoutParams = params
         }
+        val roomy = activity.resources.configuration.screenHeightDp >= 480
+        binding.spotlightTitle.textSize = if (sparse && roomy) 24f else if (roomy) 20f else 17f
+        binding.spotlightActionLabel.textSize = if (roomy) 14f else 12f
+    }
+
+    fun updateAppearance(mode: ClassicAppearance) {
+        appearance = mode
+        applySpotlightSurface()
+        updateShowcaseWidth()
         if (!mode.decorative && binding.btnSpotlightPill.isVisible) {
             scheduleUpdate(null, fromUserFocus = false, delayMs = 0L)
         } else if (mode.decorative && currentItem == null && defaultSpotlightItem != null) {
@@ -168,7 +184,7 @@ class HomeSpotlightController(
 
     fun onContentFocused(item: ContentItem) {
         userBrowsingItem = true
-        scheduleUpdate(item, fromUserFocus = true, delayMs = 75L)
+        scheduleUpdate(item, fromUserFocus = true, delayMs = if (shouldUseReducedStartupVisuals()) 165L else 75L)
     }
 
     override fun onResume(owner: LifecycleOwner) {
@@ -370,9 +386,10 @@ class HomeSpotlightController(
         val targetWidth = binding.btnSpotlightPill.width.takeIf { it > 0 } ?: 420
         val targetHeight = binding.btnSpotlightPill.height.takeIf { it > 0 } ?: 620
 
+        val compact = shouldUseReducedStartupVisuals()
         val target = object : CustomTarget<Drawable>(
-            targetWidth.coerceIn(320, 640),
-            targetHeight.coerceIn(420, 900)
+            targetWidth.coerceIn(320, if (compact) 480 else 640),
+            targetHeight.coerceIn(420, if (compact) 660 else 900)
         ) {
             override fun onResourceReady(resource: Drawable, transition: Transition<in Drawable>?) {
                 if (activeGlideTarget === this) activeGlideTarget = null
@@ -522,6 +539,7 @@ class HomeSpotlightController(
         if (!needsEnrich || item.type == ContentType.CHANNEL) return
 
         enrichJob = activity.lifecycleScope.launch {
+            if (userBrowsingItem && shouldUseReducedStartupVisuals()) delay(300L)
             val enriched: ContentItem = when (item.type) {
                 ContentType.MOVIE -> {
                     val movie = repository.getMovieById(item.id) ?: return@launch

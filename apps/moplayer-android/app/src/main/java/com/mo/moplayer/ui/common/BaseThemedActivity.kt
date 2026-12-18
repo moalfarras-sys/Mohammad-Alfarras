@@ -424,6 +424,7 @@ abstract class BaseThemedActivity : AppCompatActivity() {
 
             val appearance = themeManager.appearance.value
             when (child.tag) {
+                "classic_row" -> com.mo.moplayer.ui.common.design.ClassicControlStyle(appearance, color).applyRow(child)
                 "living_control" -> {
                     child.background = FocusStyleHelper.createLivingControl(child.context, color, appearance)
                     // MaterialButton otherwise paints the theme tint over the Living surface.

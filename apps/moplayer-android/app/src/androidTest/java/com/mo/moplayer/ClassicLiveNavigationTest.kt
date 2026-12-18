@@ -111,6 +111,36 @@ class ClassicLiveNavigationTest {
                 press(KeyEvent.KEYCODE_BACK)
                 waitForChannelFocus(playing)
                 waitForNativePlayback()
+                var original: MediaPlayer? = null
+                waitUntil("the original stream is docked in the preview") {
+                    withResumed<LiveTvActivity> { live ->
+                        val dock = live.findViewById<View>(R.id.miniPreviewContainer)
+                        val frame = live.findViewById<View>(R.id.liveVideoFrame)
+                        val label = live.findViewById<TextView>(R.id.dockedChannelName)
+                        original = live.javaClass.getDeclaredField("mediaPlayer").apply { isAccessible = true }.get(live) as? MediaPlayer
+                        frame.isShown && dock.width > 0 && frame.width == dock.width && frame.height == dock.height &&
+                            label.isShown && label.text.contains(playing)
+                    }
+                }
+                press(KeyEvent.KEYCODE_DPAD_DOWN)
+                waitForChannelFocus("QA 10003")
+                SystemClock.sleep(900)
+                waitForNativePlayback(playing)
+                waitUntil("the focused station has no borrowed video quality") {
+                    withResumed<LiveTvActivity> { !it.findViewById<View>(R.id.tvQuality).isShown }
+                }
+                press(KeyEvent.KEYCODE_DPAD_UP)
+                waitForChannelFocus(playing)
+                press(KeyEvent.KEYCODE_DPAD_CENTER)
+                waitUntil("OK expands the same player without reopening the stream") {
+                    withResumed<LiveTvActivity> { live ->
+                        val frame = live.findViewById<View>(R.id.liveVideoFrame)
+                        val player = live.javaClass.getDeclaredField("mediaPlayer").apply { isAccessible = true }.get(live)
+                        val preview = live.javaClass.getDeclaredField("previewPlayer").apply { isAccessible = true }.get(live)
+                        original != null && original === player && preview == null && frame.width == frame.rootView.width &&
+                            !live.findViewById<View>(R.id.fullScreenOverlay).isShown
+                    }
+                }
                 press(KeyEvent.KEYCODE_CHANNEL_DOWN)
                 waitForNativePlayback("QA 10003")
                 press(KeyEvent.KEYCODE_BACK)

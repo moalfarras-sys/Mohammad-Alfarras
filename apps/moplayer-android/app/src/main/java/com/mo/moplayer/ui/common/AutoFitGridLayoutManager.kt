@@ -23,6 +23,12 @@ class AutoFitGridLayoutManager(
     private val maxColumns: Int = 10
 ) : GridLayoutManager(context, max(1, minColumns)) {
 
+    // Every host assigns the grid a fixed viewport (match width, weighted height).
+    // AutoMeasure lays out children during speculative AT_MOST passes. Artwork on
+    // a 1080p TCL produced widths up to 5000 px, changed six columns to ten and
+    // then recycled the just-focused row when the real width returned.
+    override fun isAutoMeasureEnabled(): Boolean = false
+
     private var lastWidth = -1
     private var pendingFocus = RecyclerView.NO_POSITION
     private var lastFocusedPosition = RecyclerView.NO_POSITION
@@ -30,17 +36,82 @@ class AutoFitGridLayoutManager(
     private var categoryFocusMode = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     private var categoryWasFocusable = false
     private var libraryGrid: RecyclerView? = null
+    private var viewportWidth = 0
+    private var viewportHeight = 0
+    private var frameQueued = false
+    private var canAppend = false
+    private var requestedBeyondPage = RecyclerView.NO_POSITION
+    private var alignmentAttempts = 0
+
+    // Move the existing window for an adjacent row. On TVs where only a few
+    // pixels of that row are attached, a layout with a positive anchor offset
+    // can keep the *old* focused item visible and undo the requested move.
+    private val moveCursor = Runnable {
+        frameQueued = false
+        val grid = libraryGrid ?: return@Runnable
+        if (grid.layoutManager !== this || !grid.hasWindowFocus() || itemCount == 0) {
+            releaseLibraryFocus()
+            return@Runnable
+        }
+        if (pendingFocus == RecyclerView.NO_POSITION) return@Runnable
+        val target = pendingFocus.coerceIn(0, itemCount - 1)
+        if (focusVisiblePoster(target)) return@Runnable
+        val attached = grid.findViewHolderForAdapterPosition(target)?.itemView
+        if (attached != null && !grid.isComputingLayout) {
+            val dy = when {
+                attached.top < paddingTop -> attached.top - paddingTop
+                else -> attached.bottom + paddingBottom - grid.height
+            }
+            if (dy != 0) grid.scrollBy(0, dy)
+            if (focusVisiblePoster(target)) return@Runnable
+        }
+        // A fast burst can jump beyond the attached holders. Align the new row
+        // inside the viewport, then focus its exact adapter position before draw.
+        scrollToPositionWithOffset(target, 0)
+    }
+
+    private fun queueMove(grid: RecyclerView) {
+        if (frameQueued) return
+        frameQueued = true
+        grid.postOnAnimation(moveCursor)
+    }
     // onLayoutCompleted precedes RecyclerView's own focus restoration. Settle the
     // remote cursor after that work but before Android can draw a focused header.
     private val gridCursor = ViewTreeObserver.OnPreDrawListener {
         val grid = libraryGrid
         if (grid != null && grid.hasWindowFocus() && grid.layoutManager === this && itemCount > 0) {
             val item = grid.findFocus()?.let(grid::findContainingItemView)
-            if (pendingFocus != RecyclerView.NO_POSITION || item == null || !isVisiblePoster(item)) {
+            val resized = viewportWidth != grid.width || viewportHeight != grid.height
+            viewportWidth = grid.width
+            viewportHeight = grid.height
+            if (pendingFocus != RecyclerView.NO_POSITION) {
+                // A draw can precede the layout requested by a key. Never commit
+                // the previous poster as a substitute for a pending remote move.
+                if (!frameQueued && !focusVisiblePoster(pendingFocus.coerceAtMost(itemCount - 1))) {
+                    if (alignmentAttempts++ < 2) queueMove(grid) else restoreVisibleCursor(grid)
+                }
+            } else if (resized && lastFocusedPosition in 0 until itemCount) {
+                // Android 10 can select a different, fully visible holder on resize.
+                // Re-anchor once for this geometry, never on every steady-state draw.
+                if (!focusVisiblePoster(lastFocusedPosition)) {
+                    pendingFocus = lastFocusedPosition
+                    alignmentAttempts = 0
+                    queueMove(grid)
+                }
+            } else if (item == null) {
+                // Never replace a focused title with its neighbour just because
+                // the bottom of its card is temporarily clipped.
                 restoreVisibleCursor(grid)
             }
         }
         true
+    }
+
+    /** The view returned by findFocus can already be a replacement holder during resize. */
+    internal fun remotePosition(grid: RecyclerView): Int? {
+        if (grid !== libraryGrid) return null
+        return (pendingFocus.takeIf { it != RecyclerView.NO_POSITION } ?: lastFocusedPosition)
+            .takeIf { it in 0 until itemCount }
     }
 
     private fun restoreVisibleCursor(grid: RecyclerView) {
@@ -62,56 +133,99 @@ class AutoFitGridLayoutManager(
                 distance = score
             }
         }
-        if (closest != RecyclerView.NO_POSITION) focusVisiblePoster(closest)
+        if (closest == RecyclerView.NO_POSITION || !focusVisiblePoster(closest)) releaseLibraryFocus()
     }
 
-    fun handleLibraryKey(grid: RecyclerView, categories: RecyclerView, keyCode: Int): Boolean {
-        if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN) {
+    /** Paging has no placeholder cards. Preserve a burst past the loaded window
+     * only until the adapter appends, a request fails, or the viewer leaves. */
+    fun updatePage(grid: RecyclerView, canLoadMore: Boolean, refreshing: Boolean) {
+        canAppend = canLoadMore && !refreshing
+        if (refreshing) requestedBeyondPage = RecyclerView.NO_POSITION
+        val desired = requestedBeyondPage
+        if (libraryGrid !== grid || desired == RecyclerView.NO_POSITION) return
+        val count = grid.adapter?.itemCount ?: 0
+        if (count == 0) {
+            releaseLibraryFocus()
+            return
+        }
+        val destination = availablePosition(desired, count)
+        if (destination == lastFocusedPosition || destination == pendingFocus) return
+        pendingFocus = destination
+        alignmentAttempts = 0
+        queueMove(grid)
+    }
+
+    private fun availablePosition(desired: Int, count: Int): Int {
+        if (desired < count || !canAppend) {
+            requestedBeyondPage = RecyclerView.NO_POSITION
+            return desired.coerceAtMost(count - 1)
+        }
+        requestedBeyondPage = desired
+        // Keep the intended column on the last fully loaded row, so binding
+        // those items also triggers Paging's normal prefetch.
+        val column = desired % spanCount
+        if (count <= column) return count - 1
+        return column + (count - 1 - column) / spanCount * spanCount
+    }
+
+    fun handleLibraryKey(grid: RecyclerView, categories: RecyclerView?, keyCode: Int): Boolean {
+        val up = keyCode == KeyEvent.KEYCODE_DPAD_UP
+        if (!up && keyCode != KeyEvent.KEYCODE_DPAD_DOWN) {
             releaseLibraryFocus()
             return false
         }
         val item = grid.findFocus()?.let(grid::findContainingItemView)
         val position = item?.let(grid::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
         if (position != RecyclerView.NO_POSITION) {
-            if (categoryRail == null) {
-                categoryRail = categories
-                categoryFocusMode = categories.descendantFocusability
-                categoryWasFocusable = categories.isFocusable
-                categories.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                categories.isFocusable = false
+            if (libraryGrid == null) {
+                if (categories != null) {
+                    categoryRail = categories
+                    categoryFocusMode = categories.descendantFocusability
+                    categoryWasFocusable = categories.isFocusable
+                    categories.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    categories.isFocusable = false
+                }
                 libraryGrid = grid
+                viewportWidth = grid.width
+                viewportHeight = grid.height
                 grid.viewTreeObserver.addOnPreDrawListener(gridCursor)
             }
-            lastFocusedPosition = position
+            if (pendingFocus == RecyclerView.NO_POSITION) lastFocusedPosition = position
         }
         if (libraryGrid !== grid) return false
         if (itemCount == 0) return true
 
-        val from = (pendingFocus.takeIf { it != RecyclerView.NO_POSITION } ?: lastFocusedPosition)
-            .coerceIn(0, itemCount - 1)
+        if (up) requestedBeyondPage = RecyclerView.NO_POSITION
+        val from = requestedBeyondPage.takeIf { it != RecyclerView.NO_POSITION }
+            ?: remotePosition(grid) ?: return false
 
-        val lastRow = (itemCount - 1) / spanCount
-        val next = if (from / spanCount >= lastRow) from else (from + spanCount).coerceAtMost(itemCount - 1)
-        if (next == position && pendingFocus == RecyclerView.NO_POSITION) return true
-        grid.stopScroll()
-        pendingFocus = next
-        if (focusVisiblePoster(next)) return true
-        // A partly visible next row is already attached. Keep both rows alive by
-        // scrolling only the missing distance. A burst can coalesce into one layout.
-        val target = grid.findViewHolderForAdapterPosition(next)?.itemView
-        if (target != null && !grid.isComputingLayout && !grid.isLayoutRequested) {
-            val dy = target.bottom + paddingBottom - grid.height
-            if (dy > 0) grid.scrollBy(0, dy)
+        if (up && from < spanCount) {
+            // Let the header receive Up only after the first row is visible.
+            if (pendingFocus != RecyclerView.NO_POSITION) return true
+            releaseLibraryFocus()
+            return false
+        }
+        val next = when {
+            up -> from - spanCount
+            !canAppend && from / spanCount == (itemCount - 1) / spanCount -> from
+            else -> availablePosition(from + spanCount, itemCount)
+        }
+        if (next == (pendingFocus.takeIf { it != RecyclerView.NO_POSITION } ?: lastFocusedPosition)) return true
+        if (pendingFocus == RecyclerView.NO_POSITION) {
+            grid.stopScroll()
             if (focusVisiblePoster(next)) return true
         }
-        scrollToPositionWithOffset(next, 0)
+        // Account for every key, including a direction reversal within a frame.
+        pendingFocus = next
+        alignmentAttempts = 0
+        queueMove(grid)
         return true
     }
 
     override fun onRequestChildFocus(
         parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?
     ): Boolean {
-        // Down already positioned the row. A second smooth scroll could recycle
+        // Vertical navigation already positioned the row. A second smooth scroll could recycle
         // the focused view half-way through the following key press.
         return parent === libraryGrid || super.onRequestChildFocus(parent, state, child, focused)
     }
@@ -131,7 +245,11 @@ class AutoFitGridLayoutManager(
     }
 
     fun releaseLibraryFocus() {
+        frameQueued = false
+        alignmentAttempts = 0
+        requestedBeyondPage = RecyclerView.NO_POSITION
         libraryGrid?.let { grid ->
+            grid.removeCallbacks(moveCursor)
             if (grid.viewTreeObserver.isAlive) {
                 grid.viewTreeObserver.removeOnPreDrawListener(gridCursor)
             }

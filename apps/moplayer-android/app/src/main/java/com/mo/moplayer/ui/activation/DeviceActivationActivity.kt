@@ -84,9 +84,26 @@ class DeviceActivationActivity : BaseThemedActivity() {
                 binding.btnCheckStatus.requestFocus()
             }
         }
+        // The QR screen can also open from a touch-mode login or return from a browser.
+        binding.btnCheckStatus.isFocusableInTouchMode = true
         addRemoteFeedback(binding.btnCheckStatus)
         addRemoteFeedback(binding.btnAddSource)
         binding.btnCheckStatus.requestFocus()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::binding.isInitialized) restoreMissingFocus()
+    }
+
+    private fun restoreMissingFocus() {
+        binding.btnCheckStatus.post {
+            if (!isFinishing && !isDestroyed && hasWindowFocus() && currentFocus == null &&
+                binding.btnCheckStatus.isShown
+            ) {
+                binding.btnCheckStatus.requestFocus()
+            }
+        }
     }
 
     override fun getAnimatedBackground(): AnimatedBackground = binding.activationBackground
@@ -111,9 +128,11 @@ class DeviceActivationActivity : BaseThemedActivity() {
     }
 
     private fun setAddSourceEnabled(enabled: Boolean) {
+        if (!enabled && binding.btnAddSource.hasFocus()) binding.btnCheckStatus.requestFocus()
         binding.btnAddSource.isEnabled = enabled
         binding.btnAddSource.isFocusable = enabled
         binding.btnAddSource.alpha = if (enabled) 1f else 0.45f
+        if (hasWindowFocus() && currentFocus == null) restoreMissingFocus()
     }
 
     private fun createActivationCode() {

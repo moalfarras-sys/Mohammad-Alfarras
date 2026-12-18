@@ -8,6 +8,9 @@ import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.KeyEvent
+import android.view.MotionEvent
+import com.mo.moplayer.ui.common.AutoFitGridLayoutManager
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -310,7 +313,7 @@ class SearchActivity : BaseTvActivity() {
             // Columns follow the grid's real width; each card fills its cell at poster ratio.
             val columnWidth = (SEARCH_POSTER_WIDTH_DP * resources.displayMetrics.density).toInt() +
                 resources.getDimensionPixelSize(com.mo.moplayer.R.dimen.card_margin) * 2
-            layoutManager = com.mo.moplayer.ui.common.AutoFitGridLayoutManager(
+            layoutManager = AutoFitGridLayoutManager(
                 this@SearchActivity, columnWidth, minColumns = 3, maxColumns = 10
             )
             adapter = searchAdapter
@@ -334,6 +337,9 @@ class SearchActivity : BaseTvActivity() {
         container.removeAllViews()
         val visible = queries.isNotEmpty()
         binding.recentSearchesHeader.isVisible = visible
+        binding.searchEmptyIcon.isVisible = !visible
+        binding.tvEmptySubtitle.isVisible = !visible
+        if (visible) binding.tvEmptyTitle.setText(R.string.search_resume_prompt)
         binding.btnClearSearchHistory.background = com.mo.moplayer.util.FocusStyleHelper.createChipBackground(
             this, themeManager.currentAccentColor.value, themeManager.appearance.value
         )
@@ -352,13 +358,17 @@ class SearchActivity : BaseTvActivity() {
                 minHeight = (48 * dp).toInt()
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setTextColor(getColor(R.color.htc_text_primary))
-                background = com.mo.moplayer.util.FocusStyleHelper.createChipBackground(this@SearchActivity, accent, appearance)
+                maxWidth = (300 * dp).toInt()
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+                com.mo.moplayer.ui.common.design.ClassicControlStyle(appearance, accent).applyTo(this, pill = true)
                 setPadding((16 * dp).toInt(), (8 * dp).toInt(), (16 * dp).toInt(), (8 * dp).toInt())
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT
                 ).also { if (index > 0) it.marginStart = (8 * dp).toInt() }
                 setOnClickListener {
+                    binding.etSearch.requestFocus()
                     binding.etSearch.setText(query)
                     binding.etSearch.setSelection(query.length)
                     viewModel.commitSearch(query)
@@ -369,7 +379,7 @@ class SearchActivity : BaseTvActivity() {
 
     private fun observeViewModel() {
         viewModel.recentSearches.observe(this) { queries ->
-            if (viewModel.searchQuery.value.isNullOrBlank()) bindRecentSearches(queries)
+            if (viewModel.searchQuery.value.isNullOrBlank()) showIdleState()
         }
         viewModel.searchResults.observe(this) { results ->
             searchAdapter.submitList(results)
@@ -533,7 +543,24 @@ class SearchActivity : BaseTvActivity() {
         binding.animatedBackground.resumeAnimation()
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val grid = binding.rvSearchResults
+            val layout = grid.layoutManager as? AutoFitGridLayoutManager
+            if (layout?.handleLibraryKey(grid, null, event.keyCode) == true) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            (binding.rvSearchResults.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onPause() {
+        (binding.rvSearchResults.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
         super.onPause()
         binding.animatedBackground.pauseAnimation()
     }

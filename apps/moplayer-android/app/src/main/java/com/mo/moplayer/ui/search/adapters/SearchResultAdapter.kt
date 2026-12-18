@@ -1,6 +1,7 @@
 package com.mo.moplayer.ui.search.adapters
 
 import android.view.KeyEvent
+import com.mo.moplayer.ui.common.design.ClassicPosterStyle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -38,10 +39,12 @@ class SearchResultAdapter(
     inner class SearchResultViewHolder(
         private val binding: ItemSearchResultBinding
     ) : RecyclerView.ViewHolder(binding.root) {
+        private val posterStyle = ClassicPosterStyle(binding.root, binding.root, binding.tvTitle, themeManager)
 
         private var remoteShortcutManager: RemoteShortcutManager? = null
 
         fun bind(result: SearchResult) {
+            posterStyle.refresh()
             when (result) {
                 is SearchResult.Channel -> bindChannel(result)
                 is SearchResult.Movie -> bindMovie(result)
@@ -164,9 +167,7 @@ class SearchResultAdapter(
             val scale = if (hasFocus) TvCinematicTokens.FOCUS_SCALE else 1.0f
             val elevation = if (hasFocus) TvCinematicTokens.CARD_ELEVATION_FOCUSED else TvCinematicTokens.CARD_ELEVATION_REST
 
-            // Note: This layout uses selector_card_focus drawable instead of separate focusBorder/focusGlow views
-            // Dynamic colors could be applied here if needed in the future
-
+            if (com.mo.moplayer.util.DevicePerformance.isLow(view.context)) return
             view.animate()
                 .scaleX(scale)
                 .scaleY(scale)

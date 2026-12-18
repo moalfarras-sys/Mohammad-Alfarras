@@ -13,6 +13,7 @@
     android:clipToPadding="false">
 
     <LinearLayout
+        android:duplicateParentState="true"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
@@ -82,6 +83,7 @@
         <!-- Title -->
         <TextView
             android:id="@+id/tvTitle"
+            android:duplicateParentState="true"
         android:textDirection="locale"
         android:textAlignment="viewStart"
             android:layout_width="match_parent"

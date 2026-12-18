@@ -36,27 +36,27 @@ export type CurrentAppRelease = {
 export const currentAppReleases: Record<ManagedAppSlug, CurrentAppRelease> = {
   moplayer: {
     productSlug: "moplayer",
-    releaseId: "release-moplayer-3-2-4",
-    releaseSlug: "moplayer-3.2.4",
-    versionName: "3.2.4",
-    versionCode: 56,
-    publishedAt: "2026-12-17T22:13:04Z",
+    releaseId: "release-moplayer-3-3-0",
+    releaseSlug: "moplayer-3.3.0",
+    versionName: "3.3.0",
+    versionCode: 57,
+    publishedAt: "2026-12-18T15:18:46Z",
     minSdk: 24,
     targetSdk: 36,
     releaseNotes:
-      "MoPlayer Classic 3.2.4 keeps the selected movie or series in focus when Android resizes the grid. It includes guided sign-in, a password reveal button and optional link detection.",
+      "MoPlayer Classic 3.3.0 keeps native live TV playing in the guide, simplifies player settings and sign-in, and improves title search, episode selection and pause controls.",
     updateNotes:
-      "MoPlayer Classic 3.2.4 keeps the selected movie or series in focus when Android resizes the grid. It includes guided sign-in, a password reveal button and optional link detection.",
+      "MoPlayer Classic 3.3.0 keeps native live TV playing in the guide, simplifies player settings and sign-in, and improves title search, episode selection and pause controls.",
     compatibilityNotes:
       "Recommended universal TV APK for Android 7.0+ with arm64-v8a and armeabi-v7a native code included.",
     asset: {
-      id: "asset-moplayer-3-2-4-universal",
+      id: "asset-moplayer-3-3-0-universal",
       label: "Recommended TV APK",
       abi: "universal",
-      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.2.4/app-sideload-universal-release.apk",
-      fileSizeBytes: 60907652,
+      url: "https://github.com/moalfarras-sys/Mohammad-alfarras/releases/download/moplayer-android-3.3.0/app-sideload-universal-release.apk",
+      fileSizeBytes: 60920188,
       checksumSha256:
-        "209be812d69e0cf0b4f057f8db31924c4fbc5d638c01beefe12b937f42bf6f5b",
+        "91b1b2a578e7664fb2babe2e49f6f5b73e4e255c01a0e06f50ed5f9b8a93eaa8",
     },
   },
   moplayer2: {

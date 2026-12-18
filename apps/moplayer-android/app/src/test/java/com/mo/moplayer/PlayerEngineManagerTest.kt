@@ -2,6 +2,7 @@ package com.mo.moplayer
 
 import com.mo.moplayer.ui.player.engine.PlayerEngine
 import com.mo.moplayer.ui.player.engine.PlayerEngineManager
+import com.mo.moplayer.ui.player.engine.isPlatformAccessChallenge
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -30,6 +31,30 @@ class PlayerEngineManagerTest {
         assertEquals(0, exoCreated)
         assertEquals(1, vlcCreated)
         verify(exactly = 1) { vlc.release() }
+    }
+
+    @Test fun onlyKnownPlatformChallengesAreClassifiedAs407() {
+        assertTrue(isPlatformAccessChallenge(java.net.ProtocolException(
+            "Received HTTP_PROXY_AUTH (407) code while not using proxy"
+        )))
+        assertFalse(isPlatformAccessChallenge(java.net.ProtocolException("Unexpected end of stream 407")))
+        val missingRoute = NullPointerException("java.net.Proxy.type() on a null object reference")
+        assertFalse(isPlatformAccessChallenge(missingRoute))
+        missingRoute.stackTrace = arrayOf(StackTraceElement(
+            "com.android.okhttp.internal.http.HttpEngine", "followUpRequest", null, 914
+        ))
+        assertTrue(isPlatformAccessChallenge(missingRoute))
+    }
+
+    @Test fun accessChallengeReachesViewerWithoutOpeningAnotherStream() {
+        val ui = mockk<PlayerEngine.Callback>(relaxed = true)
+        manager.addCallback(ui)
+        manager.play("https://example.test/stream", "TV", 0)
+        val challenge = PlayerEngine.PlaybackError.AccessChallenge
+        exoCallbacks.last().onPlaybackError(challenge)
+        verify(exactly = 1) { ui.onPlaybackError(challenge) }
+        assertEquals(0, vlcCreated)
+        manager.release()
     }
 
     @Test fun fallbackReleasesBothEnginesExactlyOnce() {

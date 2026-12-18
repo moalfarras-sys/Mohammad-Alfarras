@@ -40,7 +40,7 @@ interface WatchHistoryDao {
     /**
      * Get all watch history entries belonging to a series
      */
-    @Query("SELECT * FROM watch_history WHERE seriesId = :seriesId AND UPPER(type) IN ('SERIES', 'EPISODE')")
+    @Query("SELECT * FROM watch_history WHERE seriesId = :seriesId AND UPPER(type) IN ('SERIES', 'EPISODE') ORDER BY lastWatched DESC")
     suspend fun getHistoryForSeries(seriesId: String): List<WatchHistoryEntity>
     
     /**

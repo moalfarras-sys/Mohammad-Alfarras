@@ -1,5 +1,6 @@
 package com.mo.moplayer.ui.livetv.adapters
 
+import com.mo.moplayer.ui.common.design.ClassicControlStyle
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -234,22 +235,25 @@ class ChannelTiviMateAdapter(
             }
         }
 
+        private fun rowTint(resting: Int): ColorStateList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf(android.R.attr.state_pressed), intArrayOf()),
+            intArrayOf(0xff10263d.toInt(), 0xff10263d.toInt(), resting)
+        )
+
         private fun ensureContainerSurface(accentColor: Int) {
             if (lastSurfaceAccent == accentColor && lastSurfaceAppearance == appearance) return
             lastSurfaceAccent = accentColor
             lastSurfaceAppearance = appearance
-            binding.channelContainer.background = FocusStyleHelper.createCardSurface(
-                context = binding.root.context,
-                accentColor = accentColor,
-                appearance = appearance,
-                cornerRadiusDp = 12f
-            )
+            val style = ClassicControlStyle(appearance, accentColor)
+            style.applyTo(binding.channelContainer)
+            style.foreground(binding.tvChannelName)
+            style.foreground(binding.tvEpgTitle)
         }
 
         private fun ensurePlayingIndicatorDrawable(accentColor: Int) {
             if (lastIndicatorAccent == accentColor) return
             lastIndicatorAccent = accentColor
-            binding.playingIndicator.background = FocusStyleHelper.createSelectionIndicator(accentColor)
+            binding.playingIndicator.background = FocusStyleHelper.createSelectionIndicator(0xff46dfb2.toInt())
         }
 
         fun updatePlayingState(isPlaying: Boolean) {
@@ -264,10 +268,9 @@ class ChannelTiviMateAdapter(
                 binding.playingIndicator.visibility = if (isPlaying) View.VISIBLE else View.GONE
                 ensurePlayingIndicatorDrawable(accentColor)
                 binding.channelContainer.isSelected = isPlaying
-                binding.tvChannelNumber.setTextColor(
-                    if (isPlaying) accentColor
-                    else ContextCompat.getColor(binding.root.context, R.color.htc_text_secondary)
-                )
+                binding.tvChannelNumber.setTextColor(rowTint(
+                    if (isPlaying) 0xff69e5ca.toInt() else ContextCompat.getColor(binding.root.context, R.color.htc_text_secondary)
+                ))
                 if (!binding.channelContainer.hasFocus()) {
                     binding.focusGlow.alpha = if (isPlaying) 0.3f else 0f
                 }
@@ -288,7 +291,7 @@ class ChannelTiviMateAdapter(
                         shape = GradientDrawable.OVAL
                         setColor(accentColor)
                     }
-                    binding.tvEpgTime.setTextColor(accentColor)
+                    binding.tvEpgTime.setTextColor(rowTint(accentColor))
                 }
                 binding.tvEpgTime.text = epg.getStartTimeFormatted()
                 binding.tvEpgTitle.text = epg.title
@@ -367,7 +370,7 @@ class ChannelTiviMateAdapter(
                             "FHD", "HEVC" -> accentColor
                             else -> ColorUtils.blendARGB(Color.WHITE, accentColor, 0.35f)
                         }
-                        binding.tvQuality.setTextColor(badgeColor)
+                        binding.tvQuality.setTextColor(rowTint(badgeColor))
                         binding.tvQuality.background = FocusStyleHelper.createBadgePill(
                             accentColor = badgeColor,
                             fillAlpha = 38,
@@ -395,10 +398,9 @@ class ChannelTiviMateAdapter(
                 ensurePlayingIndicatorDrawable(accentColor)
                 binding.channelContainer.isSelected = isPlaying
 
-                binding.tvChannelNumber.setTextColor(
-                    if (isPlaying) accentColor
-                    else ContextCompat.getColor(context, R.color.htc_text_secondary)
-                )
+                binding.tvChannelNumber.setTextColor(rowTint(
+                    if (isPlaying) 0xff69e5ca.toInt() else ContextCompat.getColor(context, R.color.htc_text_secondary)
+                ))
 
             } catch (e: Exception) {
                 Log.e("ChannelViewHolder", "Error binding view at position $position", e)
@@ -406,7 +408,7 @@ class ChannelTiviMateAdapter(
         }
 
         private fun animateFocus(hasFocus: Boolean, isPlaying: Boolean) {
-            val glowAlpha = if (hasFocus) 0.7f else if (isPlaying) 0.3f else 0f
+            val glowAlpha = if (hasFocus) 0.32f else if (isPlaying) 0.15f else 0f
             val borderAlpha = if (hasFocus) 1f else 0f
 
             if (hasFocus) {
@@ -449,11 +451,11 @@ class ChannelTiviMateAdapter(
             ensureContainerSurface(color)
             ensurePlayingIndicatorDrawable(color)
             if (isCurrentlyPlaying) {
-                binding.tvChannelNumber.setTextColor(color)
+                binding.tvChannelNumber.setTextColor(rowTint(0xff69e5ca.toInt()))
             }
             if (binding.tvEpgTime.visibility == View.VISIBLE) {
                 lastEpgDotColor = color
-                binding.tvEpgTime.setTextColor(color)
+                binding.tvEpgTime.setTextColor(rowTint(color))
                 binding.epgDot.background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(color)
@@ -496,7 +498,7 @@ class ChannelTiviMateAdapter(
             } else {
                 ContextCompat.getColor(context, R.color.htc_text_tertiary)
             }
-            ImageViewCompat.setImageTintList(binding.ivFavorite, ColorStateList.valueOf(tintColor))
+            ImageViewCompat.setImageTintList(binding.ivFavorite, if (isFavorite) ColorStateList.valueOf(tintColor) else rowTint(tintColor))
         }
     }
 

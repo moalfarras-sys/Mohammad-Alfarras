@@ -79,20 +79,37 @@ class ClassicLibraryLayoutTest {
                 columns > 0
             }
 
+            // Reproduce the TCL boundary: leave only a strip of the following
+            // row attached. One isolated press must land on the next title.
+            scenario.onActivity { activity ->
+                val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                val first = requireNotNull(grid.findViewHolderForAdapterPosition(columns - 1)).itemView
+                val margin = (first.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+                (grid.layoutParams as android.widget.LinearLayout.LayoutParams).also { params ->
+                    params.weight = 0f
+                    params.height = (first.bottom + margin + grid.paddingBottom + 3).coerceAtMost(grid.height)
+                    grid.layoutParams = params
+                }
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             var expected = columns - 1
             repeat((itemCount - 1) / columns + 2) { row ->
                 // The TCL can receive several Downs before the next layout frame.
-                val presses = if (row == 2 && columns <= 6) 4 else 1
+                val crossesPage = row == 2 && columns <= 6
+                val presses = if (crossesPage) 60 / columns else 1
                 repeat(presses) {
                     if (expected / columns < (itemCount - 1) / columns) {
                         expected = (expected + columns).coerceAtMost(itemCount - 1)
                     }
                 }
+                // Inject only once the window that received the previous press is
+                // ready for input again after activity recreation / system bars.
                 waitForGrid {
                     var loaded = false
                     scenario.onActivity { activity ->
                         val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
-                        loaded = (grid.adapter?.itemCount ?: 0) > expected
+                        loaded = activity.hasWindowFocus() && grid.isLaidOut && !grid.isLayoutRequested &&
+                            (crossesPage || (grid.adapter?.itemCount ?: 0) > expected)
                     }
                     loaded
                 }
@@ -112,10 +129,32 @@ class ClassicLibraryLayoutTest {
                         val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
                         val current = activity.currentFocus?.let(grid::findContainingItemView)
                         focused = current?.let(grid::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
+                        if (focused == expected) {
+                            val title = requireNotNull(current).findViewById<android.widget.TextView>(R.id.tvTitle)
+                            assertEquals("The caption must follow the actual focused poster",
+                                0xff081525.toInt(), title.currentTextColor)
+                        }
                     }
                     focused == expected
                 }
                 if (row == 0) {
+                    scenario.onActivity { activity ->
+                        val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                        (grid.layoutParams as android.widget.LinearLayout.LayoutParams).also { params ->
+                            params.weight = 1f
+                            params.height = 0
+                            grid.layoutParams = params
+                        }
+                    }
+                    waitForGrid {
+                        var ready = false
+                        scenario.onActivity { activity ->
+                            val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                            ready = !grid.isLayoutRequested &&
+                                grid.findViewHolderForAdapterPosition(expected)?.itemView?.hasFocus() == true
+                        }
+                        ready
+                    }
                     // Leaving for playback must not restore the first attached
                     // poster just because it has the same layout ID.
                     scenario.moveToState(Lifecycle.State.CREATED)
@@ -130,6 +169,31 @@ class ClassicLibraryLayoutTest {
                     }
                 }
                 if (row == 1) {
+                    // Simulate the intermediate artwork measurement observed on TCL.
+                    // A tentative upper bound is not a change to the grid viewport.
+                    scenario.onActivity { activity ->
+                        val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                        val layout = grid.layoutManager as GridLayoutManager
+                        val priorColumns = layout.spanCount
+                        val width = grid.width
+                        val height = grid.height
+                        grid.measure(
+                            View.MeasureSpec.makeMeasureSpec(5_000, View.MeasureSpec.AT_MOST),
+                            View.MeasureSpec.makeMeasureSpec(1_676, View.MeasureSpec.AT_MOST)
+                        )
+                        assertEquals(priorColumns, layout.spanCount)
+                        grid.measure(
+                            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+                        )
+                        grid.requestLayout()
+                    }
+                    InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                    scenario.onActivity { activity ->
+                        val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                        assertTrue("Poster changed after measuring artwork",
+                            grid.findViewHolderForAdapterPosition(expected)?.itemView?.hasFocus() == true)
+                    }
                     // Paging can move Android focus to the header when a card is temporarily detached.
                     scenario.onActivity { activity ->
                         assertTrue(activity.findViewById<View>(R.id.btnBack).requestFocus())
@@ -146,12 +210,29 @@ class ClassicLibraryLayoutTest {
                 }
             }
             assertEquals(itemCount - 1, expected)
+            // Burst upward and reverse direction before the next layout.
+            scenario.onActivity { activity ->
+                repeat(6) { i ->
+                    val code = if (i < 5) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+            }
+            val reversed = expected - 4 * columns
+            waitForGrid {
+                var retained = false
+                scenario.onActivity { activity ->
+                    val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                    retained = grid.findViewHolderForAdapterPosition(reversed)?.itemView?.hasFocus() == true
+                }
+                retained
+            }
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_RIGHT, waitForIdle = false)
             scenario.onActivity { activity ->
                 val rail = activity.findViewById<RecyclerView>(R.id.rvCategories)
                 assertTrue(rail.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS)
             }
-            verifyRecycledPoster(scenario, expected)
+            verifyRecycledPoster(scenario, reversed)
         }
     }
 

@@ -150,6 +150,7 @@
 
         <TextView
             android:id="@+id/tvTitle"
+            android:duplicateParentState="true"
             android:textDirection="locale"
             android:textAlignment="viewStart"
             android:layout_width="0dp"

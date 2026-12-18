@@ -106,6 +106,21 @@ class ClassicSettingsNavigationTest {
                             assertTrue("Panel $i did not get focus in $language",
                                 activity.findViewById<View>(visible).hasFocus())
                         }
+                        if (visible == R.id.panelPlayer) {
+                            scenario.onActivity { activity ->
+                                assertEquals(R.id.optionPlaybackProfile, activity.currentFocus?.id)
+                                assertFalse(activity.findViewById<View>(R.id.optionPlayerSelection).isShown)
+                                val value = activity.findViewById<android.widget.TextView>(R.id.tvPlaybackProfileValue)
+                                assertTrue(android.graphics.Color.red(value.currentTextColor) < 80)
+                            }
+                            repeat(3) { ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN) }
+                            ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
+                            ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_DOWN)
+                            scenario.onActivity { assertEquals(R.id.optionPlayerSelection, it.currentFocus?.id) }
+                            ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_UP)
+                            ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_CENTER)
+                            scenario.onActivity { assertFalse(it.findViewById<View>(R.id.optionPlayerSelection).isShown) }
+                        }
                         ClassicRemoteInput.press(KeyEvent.KEYCODE_BACK)
                         checkRail(i, visible)
                     }

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils.blendARGB
@@ -13,9 +14,10 @@ import androidx.core.graphics.ColorUtils.setAlphaComponent
 
 /** Light cursor, tinted selection, quiet resting surface. All three are legible over video or sky. */
 class ClassicControlStyle(private val look: ClassicAppearance, accent: Int) {
-    private val light = blendARGB(Color.WHITE, accent, 0.21f)
-    private val tint = blendARGB(look.surface, accent, 0.24f)
-    private val edge = blendARGB(accent, Color.WHITE, 0.48f)
+    private val tone = look.highlight(accent)
+    private val light = blendARGB(Color.WHITE, tone, 0.20f)
+    private val tint = blendARGB(look.surface, tone, 0.25f)
+    private val edge = blendARGB(tone, Color.WHITE, 0.48f)
     private val ink = 0xff071425.toInt()
     private val pressed = intArrayOf(attr.state_pressed)
     private val focused = intArrayOf(attr.state_focused)
@@ -34,6 +36,19 @@ class ClassicControlStyle(private val look: ClassicAppearance, accent: Int) {
             }
             is TextView -> view.setTextColor(text)
         }
+    }
+
+    /** One focus owner for the row. Labels follow its state, switches retain their checked tint. */
+    fun applyRow(row: View) {
+        applyTo(row)
+        fun syncLabels(group: ViewGroup) {
+            for (index in 0 until group.childCount) {
+                val child = group.getChildAt(index)
+                if (child is android.widget.CompoundButton || child.isFocusable) continue
+                if (child is ViewGroup) syncLabels(child) else foreground(child)
+            }
+        }
+        if (row is ViewGroup) syncLabels(row)
     }
 
     fun applyTo(view: View, pill: Boolean = false) {

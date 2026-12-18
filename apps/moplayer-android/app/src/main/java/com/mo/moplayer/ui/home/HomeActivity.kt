@@ -530,6 +530,7 @@ class HomeActivity : BaseTvActivity() {
 
     private fun observeViewModel() {
         viewModel.contentRows.observe(this) { rows ->
+            spotlightController.updateShelfDensity(rows.orEmpty().maxOfOrNull { it.items.size } ?: 0)
             contentAdapter.submitList(rows?.let { ArrayList(it) })
             homeRowsEmpty = rows.isNullOrEmpty()
             renderHomeEmptyState()

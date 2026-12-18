@@ -94,6 +94,13 @@ interface ContentSearchDao {
         limit: Int,
         contentTypes: List<String> = listOf("channel", "movie", "series", "episode")
     ): List<ContentSearchEntity>
+    @Query(
+        """SELECT rowid, * FROM content_search_index
+           WHERE serverId = :serverId AND contentType IN (:contentTypes)
+             AND content_search_index MATCH :prefixes LIMIT 240"""
+    )
+    suspend fun recoveryCandidates(serverId: Long, contentTypes: List<String>, prefixes: String): List<ContentSearchEntity>
+
     @Query("SELECT COUNT(*) FROM content_search_index WHERE serverId = :serverId")
     suspend fun countByServer(serverId: Long): Int
 }

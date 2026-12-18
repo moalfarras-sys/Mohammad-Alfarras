@@ -2,6 +2,7 @@ package com.mo.moplayer.util
 
 import android.content.Context
 import android.graphics.Color
+import com.mo.moplayer.ui.common.design.highlight
 import android.graphics.drawable.ClipDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -230,13 +231,14 @@ object FocusStyleHelper {
         cornerRadiusDp: Float = appearance.panelCornerDp
     ): GradientDrawable {
         val density = context.resources.displayMetrics.density
-        val tintedFill = ColorUtils.blendARGB(appearance.panelBackground, accentColor, appearance.accentTintStrength)
+        val tone = appearance.highlight(accentColor)
+        val tintedFill = ColorUtils.blendARGB(appearance.panelBackground, tone, appearance.accentTintStrength)
         val top = ColorUtils.setAlphaComponent(
-            ColorUtils.blendARGB(tintedFill, appearance.surface, 0.28f),
+            ColorUtils.blendARGB(tintedFill, appearance.surface, 0.40f),
             Color.alpha(tintedFill)
         )
         val borderColor = ColorUtils.setAlphaComponent(
-            ColorUtils.blendARGB(Color.WHITE, accentColor, 0.35f),
+            ColorUtils.blendARGB(Color.WHITE, tone, 0.46f),
             (appearance.panelBorderAlpha * 255).toInt().coerceIn(24, 150)
         )
         return GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(top, tintedFill)).apply {
@@ -316,7 +318,7 @@ object FocusStyleHelper {
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = CARD_CORNER_RADIUS * density
-            setStroke((FOCUS_BORDER_WIDTH * density).toInt(), accentColor)
+            setStroke((FOCUS_BORDER_WIDTH * density).toInt(), ColorUtils.blendARGB(accentColor, Color.WHITE, 0.55f))
             setColor(Color.TRANSPARENT)
         }
     }

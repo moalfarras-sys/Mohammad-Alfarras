@@ -75,7 +75,8 @@ class HomeAmbientController(
         if (CrashGuard.shouldUseSafeMode(activity)) return
         paletteJob?.cancel()
         paletteJob = activity.lifecycleScope.launch {
-            delay(90L)
+            // Avoid extracting a fresh palette and repainting the full screen for skipped posters.
+            delay(if (shouldUseReducedStartupVisuals()) 460L else 90L)
             val fallback = themeManager.currentAccentColor.value
             val palette = ArtworkPaletteExtractor.extract(activity, item.posterUrl, fallback)
             applyAmbientPalette(palette)

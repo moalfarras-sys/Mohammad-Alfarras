@@ -1,6 +1,7 @@
 package com.mo.moplayer.ui.movies.adapters
 
 import android.view.KeyEvent
+import com.mo.moplayer.ui.common.design.ClassicPosterStyle
 import android.view.View
 import android.view.ViewGroup
 import androidx.paging.PagingDataAdapter
@@ -85,11 +86,13 @@ class MovieAdapter(
         private val binding: ItemContentCardBinding,
         private val wide: Boolean = false
     ) : RecyclerView.ViewHolder(binding.root) {
+        private val posterStyle = ClassicPosterStyle(binding.root, binding.contentLayout, binding.tvTitle, themeManager)
 
         private var remoteShortcutManager: RemoteShortcutManager? = null
         private val poster = PosterImageBinder(binding.ivPoster)
 
         fun bind(movie: MovieEntity?, @Suppress("UNUSED_PARAMETER") position: Int) {
+            posterStyle.refresh()
             // Reset all visible state so recycled views never show previous item data
             binding.tvTitle.text = movie?.name?.takeIf { it.isNotBlank() } ?: binding.root.context.getString(R.string.unknown_title)
             binding.ratingBadge.visibility = View.GONE
@@ -215,6 +218,7 @@ class MovieAdapter(
          * Update focus colors when theme changes
          */
         fun updateFocusColors(color: Int) {
+            posterStyle.refresh()
             if (binding.root.hasFocus()) {
                 binding.focusBorder?.background = FocusStyleHelper.createFocusBorder(color, binding.root.resources.displayMetrics.density)
                 binding.focusGlow?.background = FocusStyleHelper.createFocusGlow(color, binding.root.resources.displayMetrics.density)

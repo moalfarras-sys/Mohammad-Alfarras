@@ -128,7 +128,7 @@
                 android:text="@string/search_all"
                 android:textAllCaps="false"
                 android:textColor="@color/htc_text_primary"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:focusable="true"
                 android:nextFocusUp="@id/etSearch"
                 android:nextFocusRight="@id/chipChannels"
@@ -150,7 +150,7 @@
                 android:text="@string/search_channels"
                 android:textAllCaps="false"
                 android:textColor="@color/htc_text_primary"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:focusable="true"
                 android:nextFocusUp="@id/etSearch"
                 android:nextFocusLeft="@id/chipAll"
@@ -173,7 +173,7 @@
                 android:text="@string/search_movies"
                 android:textAllCaps="false"
                 android:textColor="@color/htc_text_primary"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:focusable="true"
                 android:nextFocusUp="@id/etSearch"
                 android:nextFocusLeft="@id/chipChannels"
@@ -195,7 +195,7 @@
                 android:text="@string/search_series"
                 android:textAllCaps="false"
                 android:textColor="@color/htc_text_primary"
-                android:textSize="13sp"
+                android:textSize="14sp"
                 android:focusable="true"
                 android:nextFocusUp="@id/etSearch"
                 android:nextFocusLeft="@id/chipMovies"
@@ -238,6 +238,7 @@
             android:visibility="gone">
 
             <ImageView
+                android:id="@+id/searchEmptyIcon"
                 android:layout_width="64dp"
                 android:layout_height="64dp"
                 android:background="@drawable/bg_premium_clean_panel"
@@ -282,7 +283,7 @@
                     android:layout_height="wrap_content"
                     android:text="@string/search_recent_title"
                     android:textColor="@color/htc_text_secondary"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
 
                 <TextView
                     android:id="@+id/btnClearSearchHistory"
@@ -295,7 +296,7 @@
                     android:paddingHorizontal="14dp"
                     android:text="@string/search_clear_recent"
                     android:textColor="@color/htc_text_primary"
-                    android:textSize="13sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <HorizontalScrollView

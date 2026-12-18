@@ -129,6 +129,8 @@
 
                 <TextView
                     android:id="@+id/tvSubtitle"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/cinematic_text_secondary"
@@ -147,6 +149,21 @@
                     android:textSize="14sp"
                     tools:text="Now • The Long Coast" />
             </LinearLayout>
+
+            <TextView
+                android:id="@+id/pauseSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="8dp"
+                android:background="@drawable/bg_player_next_panel"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textAlignment="viewStart"
+                android:textSize="15sp"
+                android:textColor="@color/cinematic_text_primary"
+                android:visibility="gone" />
 
             <ProgressBar
                 android:id="@+id/liveProgramProgress"

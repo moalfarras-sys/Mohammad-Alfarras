@@ -145,6 +145,7 @@ class SettingsActivity : BaseTvActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean("advancedPlayer", binding.advancedPlayer.visibility == View.VISIBLE)
         outState.putString("setupSection", setupSection)
         outState.putString(EXTRA_OPEN_PANEL, currentPanel.name)
     }
@@ -177,6 +178,7 @@ class SettingsActivity : BaseTvActivity() {
         setupCategories()
         setupServerPanel()
         setupPlayerPanel()
+        setAdvancedPlayer(savedInstanceState?.getBoolean("advancedPlayer") == true)
         setupParentalPanel()
         setupInterfacePanel()
         setupUpdatePanel()
@@ -462,7 +464,18 @@ class SettingsActivity : BaseTvActivity() {
             .show()
     }
 
+    private fun setAdvancedPlayer(expanded: Boolean) {
+        binding.advancedPlayer.visibility = if (expanded) View.VISIBLE else View.GONE
+        binding.toggleAdvancedPlayer.setText(if (expanded) R.string.player_advanced_hide else R.string.player_advanced_show)
+        binding.toggleAdvancedPlayer.isSelected = expanded
+    }
+
     private fun setupPlayerPanel() {
+        binding.toggleAdvancedPlayer.setOnClickListener {
+            setAdvancedPlayer(binding.advancedPlayer.visibility != View.VISIBLE)
+            applyPanelFocusMap(SettingsPanel.PLAYER, binding.panelPlayer)
+        }
+
         // Player selection
         binding.optionPlayerSelection?.setOnClickListener {
             showPlayerSelectionDialog()
@@ -2186,7 +2199,7 @@ class SettingsActivity : BaseTvActivity() {
     private fun getPanelPreferredFirstFocusable(panel: SettingsPanel): View? {
         val preferred = when (panel) {
             SettingsPanel.SERVER -> binding.btnRefreshServer
-            SettingsPanel.PLAYER -> binding.optionPlayerSelection
+            SettingsPanel.PLAYER -> binding.optionPlaybackProfile
             SettingsPanel.PARENTAL -> binding.optionParentalEnabled
             SettingsPanel.INTERFACE -> binding.optionBackground
             SettingsPanel.UPDATE -> binding.btnCheckAppUpdate

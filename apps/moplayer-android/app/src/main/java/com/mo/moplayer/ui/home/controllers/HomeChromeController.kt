@@ -355,6 +355,7 @@ class HomeChromeController(
 
         val coversBackground = showSky && layer == SkyLayer.FULL
         skyCoversBackground = coversBackground
+        updateStaticLayer()
         binding.animatedBackground.visibility = if (coversBackground) View.INVISIBLE else View.VISIBLE
         // The photo scrim is pure overdraw under an opaque sky; weak TV GPUs feel every layer.
         if (coversBackground) binding.homeWallpaperScrim.visibility = View.GONE
@@ -436,8 +437,21 @@ class HomeChromeController(
     var skyCoversBackground = false
         private set
 
+    // A static sky contains many paths and gradients. Keep one GPU texture on constrained TVs
+    // while Home is visible. Cap it at 1080p and release it before the decoder needs memory.
+    private fun updateStaticLayer() {
+        val sky = binding.livingSky
+        val metrics = activity.resources.displayMetrics
+        val cache = skyRequested && !billboardActive && skyCoversBackground && lastSkyQuality == SkyQuality.STATIC &&
+            DevicePerformance.isLow(activity) && sky.isHardwareAccelerated &&
+            metrics.widthPixels.toLong() * metrics.heightPixels in 1..2_073_600L
+        val target = if (cache) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_NONE
+        if (sky.layerType != target) sky.setLayerType(target, null)
+    }
+
     fun setSkyRunning(running: Boolean) {
         skyRequested = running
+        updateStaticLayer()
         binding.livingSky.setHostRunning(running && !billboardActive)
     }
 
@@ -446,6 +460,7 @@ class HomeChromeController(
 
     fun setBillboardActive(active: Boolean) {
         billboardActive = active
+        updateStaticLayer()
         binding.livingSky.setHostRunning(skyRequested && !active)
     }
 

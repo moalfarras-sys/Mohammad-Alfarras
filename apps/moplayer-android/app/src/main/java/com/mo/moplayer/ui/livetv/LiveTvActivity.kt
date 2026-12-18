@@ -4,6 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Rect
+import android.view.Gravity
+import android.widget.FrameLayout
+import androidx.core.view.doOnPreDraw
+import androidx.core.view.isVisible
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -92,8 +97,6 @@ class LiveTvActivity : BaseTvActivity() {
     private var previewPlayer: MediaPlayer? = null
     private var previewChannel: ChannelEntity? = null
     private var isPreviewEnabled = true
-    /** Accounts limited to one stream: a preview next to a playing channel would cut one of them. */
-    private var singleConnectionAccount = false
     /** Live output formats the active provider allows; see LiveStreamRouting. */
     private var liveAllowedFormats: Set<String>? = null
     private var preferMedia3 = false
@@ -231,7 +234,9 @@ class LiveTvActivity : BaseTvActivity() {
         performanceTier = DevicePerformance.tier(this)
         binding = ActivityLiveTvBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.vlcVideoLayout.visibility = View.GONE
+        binding.miniPreviewContainer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (overlayVisible && currentChannel != null) placeLiveVideo()
+        }
         binding.liveIdleBackdrop.visibility = View.VISIBLE
 
         initAnimations()
@@ -274,7 +279,6 @@ class LiveTvActivity : BaseTvActivity() {
             !api24SafePlayerMode &&
             performanceTier != DevicePerformance.Tier.LOW
         val activeServer = runCatching { repository.getActiveServerSync() }.getOrNull()
-        singleConnectionAccount = activeServer?.maxConnections?.let { it in 1..1 } ?: false
         liveAllowedFormats = LiveStreamRouting.allowedFormats(activeServer?.serverInfo)
         liveSourceIsXtream = activeServer?.serverType.equals("xtream", ignoreCase = true)
         val playerType = playerPreferences.getPlayerType()
@@ -632,7 +636,7 @@ class LiveTvActivity : BaseTvActivity() {
                         cancelLiveOpenTimeout()
                         if (overlayVisible) resetOverlayTimeout()
                         handler.removeCallbacks(rebufferShowRunnable)
-                        binding.vlcVideoLayout.visibility = View.VISIBLE
+                        placeLiveVideo()
                         binding.liveIdleBackdrop.visibility = View.GONE
                         setLoadingOverlayVisible(false)
                         binding.networkErrorView.hide()
@@ -857,6 +861,7 @@ class LiveTvActivity : BaseTvActivity() {
                     MediaPlayer.Event.Playing -> {
                         binding.previewLoading.visibility = View.GONE
                         binding.noPreviewPlaceholder.visibility = View.GONE
+                        binding.tvLiveBadge.isVisible = true
                     }
                     MediaPlayer.Event.Buffering -> {
                         if (event.buffering < 100f) {
@@ -882,7 +887,8 @@ class LiveTvActivity : BaseTvActivity() {
      * default)
      */
     private fun startVideoPreview(channel: ChannelEntity) {
-        if (!isPreviewEnabled || performanceTier == DevicePerformance.Tier.LOW) {
+        // The dock always shows the audible stream. Moving the cursor only requests guide data.
+        if (currentChannel != null || !isPreviewEnabled || performanceTier == DevicePerformance.Tier.LOW) {
             stopVideoPreview()
             return
         }
@@ -902,19 +908,6 @@ class LiveTvActivity : BaseTvActivity() {
             return
         }
 
-        // Don't preview the currently playing channel
-        if (channel.channelId == currentChannel?.channelId) {
-            stopVideoPreview()
-            return
-        }
-
-        // One-connection accounts: the provider drops the playing channel (or the preview) when a
-        // second stream opens, so the preview only runs while nothing else is playing.
-        if (singleConnectionAccount && (hasStartedPlayback || binding.loadingOverlay.visibility == View.VISIBLE)) {
-            stopVideoPreview()
-            return
-        }
-
         // Don't restart if same channel
         if (channel.channelId == previewChannel?.channelId && previewPlayer?.isPlaying == true) {
             return
@@ -926,7 +919,7 @@ class LiveTvActivity : BaseTvActivity() {
         // Delay preview start to avoid loading on quick scrolling
         previewDelayHandler.postDelayed(
                 {
-                    if (!isPreviewEnabled || !canFocusBrowser()) return@postDelayed
+                    if (!isPreviewEnabled || currentChannel != null || !canFocusBrowser()) return@postDelayed
                     try {
                         previewChannel = channel
 
@@ -999,6 +992,7 @@ class LiveTvActivity : BaseTvActivity() {
             // Clear reference
             previewChannel = null
 
+            binding.tvLiveBadge.isVisible = false
             // Hide preview UI elements
             binding.previewLoading.visibility = View.GONE
             binding.noPreviewPlaceholder.visibility = View.VISIBLE
@@ -1149,42 +1143,25 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     private fun updateQualityIndicator() {
-        val videoTrack = mediaPlayer?.currentVideoTrack
-        if (videoTrack != null) {
-            val height = videoTrack.height
-            val qualityText =
-                    when {
-                        height >= 2160 -> "4K"
-                        height >= 1440 -> "2K"
-                        height >= 1080 -> "FHD"
-                        height >= 720 -> "HD"
-                        height >= 480 -> "SD"
-                        else -> null
-                    }
-
-            if (qualityText != null) {
-                // Update quality in overlay panel
-                binding.tvQuality.text = qualityText
-                binding.tvQuality.visibility = View.VISIBLE
-
-                // Update quality in info bar
-                binding.tvInfoBarQuality.text = qualityText
-                binding.tvInfoBarQuality.visibility = View.VISIBLE
-
-                // Color based on quality
-                val bgColor =
-                        when (qualityText) {
-                            "4K" -> ContextCompat.getColor(this, R.color.htc_accent_gold)
-                            "2K", "FHD" -> ContextCompat.getColor(this, R.color.htc_accent_green)
-                            else -> ContextCompat.getColor(this, R.color.htc_text_tertiary)
-                        }
-                binding.tvQuality.setBackgroundColor(bgColor)
-                binding.tvInfoBarQuality.setBackgroundColor(bgColor)
-            } else {
-                binding.tvQuality.visibility = View.GONE
-                binding.tvInfoBarQuality.visibility = View.GONE
-            }
+        val height = mediaPlayer?.currentVideoTrack?.height ?: 0
+        val label = when {
+            height >= 2160 -> "4K"
+            height >= 1440 -> "2K"
+            height >= 1080 -> "FHD"
+            height >= 720 -> "HD"
+            height >= 480 -> "SD"
+            else -> null
         }
+        binding.tvInfoBarQuality.isVisible = label != null
+        binding.tvInfoBarQuality.text = label
+        binding.tvQuality.text = label
+        showFocusedQuality()
+    }
+
+    // Only the playing station has a measured resolution. Names may advertise a different one.
+    private fun showFocusedQuality() {
+        binding.tvQuality.isVisible = hasStartedPlayback && binding.tvInfoBarQuality.isVisible &&
+            currentChannel != null && currentChannel?.channelId == focusedOrCurrentChannel?.channelId
     }
 
     private fun setupGroupList() {
@@ -1282,9 +1259,7 @@ class LiveTvActivity : BaseTvActivity() {
         // Add click listener to video layout to toggle overlay when screen is tapped
         // This allows touch-enabled TVs and tablets to show the menu without a remote
         binding.vlcVideoLayout.setOnClickListener {
-            if (!overlayVisible) {
-                toggleOverlay()
-            }
+            if (overlayVisible) hideOverlay() else showOverlay()
         }
         binding.liveIdleBackdrop.setOnClickListener {
             if (!overlayVisible) showOverlay()
@@ -1352,6 +1327,7 @@ class LiveTvActivity : BaseTvActivity() {
         binding.tvChannelNumber.text = channelIndex?.toString().orEmpty()
         binding.tvChannelName.text = channel.name
         focusedOrCurrentChannel = channel
+        showFocusedQuality()
         updateQuickActionsState(channel)
 
         // Load EPG for focused channel
@@ -1448,7 +1424,7 @@ class LiveTvActivity : BaseTvActivity() {
 
         viewModel.filteredChannels.observe(this) { channels ->
             // Use safe wrapper to prevent view hierarchy crashes during rapid updates
-            safelyUpdateAdapter(channels, viewModel.currentChannel.value?.channelId)
+            safelyUpdateAdapter(channels, currentChannel?.channelId)
 
             val isFiltering = viewModel.favoritesOnly.value == true || !viewModel.searchQuery.value.isNullOrBlank()
 
@@ -1513,6 +1489,9 @@ class LiveTvActivity : BaseTvActivity() {
             binding.tvInfoBarNowPlaying.text = ""
         }
 
+        binding.nextDivider.isVisible = currentEpg != null && nextEpg != null
+        binding.nextHeader.isVisible = nextEpg != null
+        binding.nextLine.isVisible = nextEpg != null
         if (nextEpg != null) {
             binding.tvNextProgram.text = nextEpg.title
             binding.tvNextTime.text = nextEpg.getStartTimeFormatted()
@@ -1543,6 +1522,7 @@ class LiveTvActivity : BaseTvActivity() {
             channelSwitchCount++
             lastChannelSwitchStartedAtMs = SystemClock.uptimeMillis()
             currentChannel = channel
+            binding.tvInfoBarQuality.isVisible = false
             updateChannelInfo(channel)
             safelyUpdateAdapter(viewModel.filteredChannels.value, channel.channelId)
             setLoadingOverlayVisible(true)
@@ -1618,7 +1598,7 @@ class LiveTvActivity : BaseTvActivity() {
             }
             player.media = media
             media.release()
-            binding.vlcVideoLayout.visibility = View.VISIBLE
+            placeLiveVideo()
             player.play()
             scheduleLiveOpenTimeout(requestToken)
         } catch (e: Exception) {
@@ -1659,6 +1639,8 @@ class LiveTvActivity : BaseTvActivity() {
         handler.removeCallbacks(rebufferShowRunnable)
         hasStartedPlayback = false
         currentChannel = null
+        showFocusedQuality()
+        binding.liveVideoFrame.isVisible = false
         stopMainPlayerAsync(releaseLibVlc = false)
         setLoadingOverlayVisible(false)
         fullPlayer.launch(Intent(this, PlayerActivity::class.java).apply {
@@ -1674,6 +1656,7 @@ class LiveTvActivity : BaseTvActivity() {
     private fun updateChannelInfo(channel: ChannelEntity) {
         val channelIndex = viewModel.currentChannelIndex.value?.plus(1) ?: 1
         focusedOrCurrentChannel = channel
+        showFocusedQuality()
         updateQuickActionsState(channel)
 
         // Update overlay panel info
@@ -1843,6 +1826,33 @@ class LiveTvActivity : BaseTvActivity() {
         handler.postDelayed(openingFocusRunnable, delayMs)
     }
 
+    /** Resize the original surface in root coordinates, without detaching VLC or re-opening the URL. */
+    private fun placeLiveVideo() {
+        val frame = binding.liveVideoFrame
+        val channel = currentChannel ?: return
+        val rect = Rect()
+        if (overlayVisible) {
+            val dock = binding.miniPreviewContainer
+            if (dock.width == 0 || dock.height == 0 || !dock.isShown) return
+            dock.getDrawingRect(rect)
+            binding.root.offsetDescendantRectToMyCoords(dock, rect)
+        }
+        val lp = frame.layoutParams as FrameLayout.LayoutParams
+        val width = if (overlayVisible) rect.width() else ViewGroup.LayoutParams.MATCH_PARENT
+        val height = if (overlayVisible) rect.height() else ViewGroup.LayoutParams.MATCH_PARENT
+        if (lp.width != width || lp.height != height || lp.leftMargin != rect.left || lp.topMargin != rect.top) {
+            lp.width = width
+            lp.height = height
+            // The rect is in physical root coordinates, also on Arabic layouts.
+            lp.gravity = Gravity.TOP or Gravity.LEFT
+            lp.setMargins(rect.left, rect.top, 0, 0)
+            frame.layoutParams = lp
+        }
+        binding.dockedChannelName.isVisible = overlayVisible && hasStartedPlayback
+        if (overlayVisible) binding.dockedChannelName.text = getString(R.string.badge_live) + "  ·  " + channel.name
+        frame.isVisible = true
+    }
+
     private fun showOverlay(fromBack: Boolean = false) {
         if (isFinishing || isDestroying || isDestroyed) return
         browseAfterBack = fromBack
@@ -1856,7 +1866,9 @@ class LiveTvActivity : BaseTvActivity() {
 
         binding.darkOverlay.visibility = View.VISIBLE
         binding.fullScreenOverlay.visibility = View.VISIBLE
-        if (performanceTier != DevicePerformance.Tier.LOW) {
+        if (currentChannel != null) {
+            binding.fullScreenOverlay.doOnPreDraw { if (overlayVisible) placeLiveVideo() }
+        } else if (performanceTier != DevicePerformance.Tier.LOW) {
             binding.darkOverlay.startAnimation(fadeInAnimation)
             binding.fullScreenOverlay.startAnimation(slideInAnimation)
         }
@@ -1909,7 +1921,10 @@ class LiveTvActivity : BaseTvActivity() {
         // Ensure preview container is hidden immediately
         binding.miniPreviewContainer.visibility = View.GONE
 
-        if (performanceTier == DevicePerformance.Tier.LOW) {
+        if (currentChannel != null) placeLiveVideo()
+        if (currentChannel != null || performanceTier == DevicePerformance.Tier.LOW) {
+            binding.fullScreenOverlay.clearAnimation()
+            binding.darkOverlay.clearAnimation()
             binding.fullScreenOverlay.visibility = View.GONE
             binding.darkOverlay.visibility = View.GONE
         } else {
@@ -2015,8 +2030,14 @@ class LiveTvActivity : BaseTvActivity() {
     }
 
     private fun tune(channel: ChannelEntity, debounce: Boolean = false) {
+        val resumeDock = overlayVisible && hasStartedPlayback && channel.channelId == currentChannel?.channelId &&
+            mediaPlayer?.isPlaying == true && !retryScheduled
         hideOverlay()
         cancelPendingZapPlay()
+        if (resumeDock) {
+            updateChannelInfo(channel)
+            return
+        }
         retryScheduled = false
         if (debounce) scheduleZapPlay(channel) else playChannel(channel)
     }
@@ -2241,6 +2262,11 @@ class LiveTvActivity : BaseTvActivity() {
             if (event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT) {
                 openingFocusPending = false
                 handler.removeCallbacks(openingFocusRunnable)
+                // Switching from a pointer to a remote should land on a station, not the guide icon.
+                if (binding.rvChannels.isInTouchMode && currentFocus == null && channelAdapter.itemCount > 0) {
+                    binding.rvChannels.requestFocusFromTouch()
+                    return returnToChannelList()
+                }
             }
             val isRtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
             val towardChannels = if (isRtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT

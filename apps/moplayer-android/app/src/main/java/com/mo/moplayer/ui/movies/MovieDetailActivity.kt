@@ -142,6 +142,7 @@ class MovieDetailActivity : BaseTvActivity() {
             if (progress > 0) {
                 binding.progressOverlay.visibility = View.VISIBLE
                 binding.progressBar.progress = progress
+                binding.btnResume.text = getString(R.string.spotlight_cta_resume, progress)
                 binding.btnResume.visibility = View.VISIBLE
             } else {
                 binding.progressOverlay.visibility = View.GONE

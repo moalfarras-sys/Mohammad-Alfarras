@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import com.mo.moplayer.ui.common.design.highlight
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -188,6 +189,7 @@ class ContentItemAdapter(
                 titleParams.gravity = gravity
                 binding.tvTitle.layoutParams = titleParams
                 binding.tvTitle.setBackgroundResource(if (posterLayout) R.drawable.living_caption else 0)
+                lastStrokeColor = Int.MIN_VALUE
             }
             val verticalPad = if (heightPx < (56 * density).roundToInt()) (3 * density).roundToInt() else (6 * density).roundToInt()
             val horizontalPad = (10 * density).roundToInt()
@@ -213,15 +215,22 @@ class ContentItemAdapter(
         fun updateFocusColors(color: Int) {
             val focused = binding.root.hasFocus()
             val restingAlpha = (themeManager.appearance.value.panelBorderAlpha * 160).roundToInt().coerceIn(24, 110)
-            val targetStrokeColor = if (focused) ColorUtils.blendARGB(color, android.graphics.Color.WHITE, 0.56f)
-                else ColorUtils.setAlphaComponent(color, restingAlpha)
+            val tone = themeManager.appearance.value.highlight(color)
+            val targetStrokeColor = if (focused) ColorUtils.blendARGB(tone, android.graphics.Color.WHITE, 0.75f)
+                else ColorUtils.setAlphaComponent(tone, restingAlpha)
             val targetStrokeWidth = ((if (focused) 2.5f else 1f) * density).roundToInt()
             if (lastStrokeColor != targetStrokeColor) {
                 lastStrokeColor = targetStrokeColor
                 binding.root.strokeColor = targetStrokeColor
                 val surface = themeManager.appearance.value.cardBackground
                 val fill = ColorUtils.setAlphaComponent(surface, maxOf(android.graphics.Color.alpha(surface), 0xE6))
-                binding.root.setCardBackgroundColor(if (focused) ColorUtils.blendARGB(fill, color, 0.26f) else fill)
+                val lightCaption = focused && binding.tvTitle.background == null
+                binding.root.setCardBackgroundColor(when {
+                    lightCaption -> ColorUtils.blendARGB(android.graphics.Color.WHITE, tone, 0.20f)
+                    focused -> ColorUtils.blendARGB(fill, tone, 0.26f)
+                    else -> fill
+                })
+                binding.tvTitle.setTextColor(if (lightCaption) 0xff081525.toInt() else android.graphics.Color.WHITE)
             }
             if (lastStrokeWidth != targetStrokeWidth) {
                 lastStrokeWidth = targetStrokeWidth

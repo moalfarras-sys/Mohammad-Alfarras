@@ -767,12 +767,12 @@
                         android:duplicateParentState="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="5dp">
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="7dp">
                         <ImageView
                             android:duplicateParentState="true"
-                            android:layout_width="11dp"
-                            android:layout_height="11dp"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_play"
                             app:tint="@color/cinematic_text_primary" />
@@ -781,7 +781,7 @@
                             android:duplicateParentState="true"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="5dp"
+                            android:layout_marginStart="7dp"
                             android:fontFamily="@font/ui_body_bold"
                             android:includeFontPadding="false"
                             android:maxLines="1"

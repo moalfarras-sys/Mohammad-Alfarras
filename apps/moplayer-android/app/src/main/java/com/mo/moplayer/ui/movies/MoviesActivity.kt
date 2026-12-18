@@ -9,7 +9,6 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
 import com.mo.moplayer.ui.common.AutoFitGridLayoutManager
@@ -467,7 +466,7 @@ class MoviesActivity : BaseTvActivity() {
                     if (layoutStyle == com.mo.moplayer.util.TvUiPreferences.LayoutStyle.GRID) {
                         posterGridLayoutManager(metrics.widthDp)
                     } else {
-                        GridLayoutManager(this@MoviesActivity, 1)
+                        AutoFitGridLayoutManager(this@MoviesActivity, 1, minColumns = 1, maxColumns = 1)
                     }
             }
         }
@@ -475,6 +474,11 @@ class MoviesActivity : BaseTvActivity() {
         // Add load state listener for paging
         movieAdapter.addLoadStateListener { loadState ->
             val isRefreshing = loadState.refresh is LoadState.Loading
+            (binding.rvMovies.layoutManager as? AutoFitGridLayoutManager)?.updatePage(
+                binding.rvMovies,
+                canLoadMore = loadState.append !is LoadState.Error && !loadState.append.endOfPaginationReached,
+                refreshing = isRefreshing
+            )
             binding.loadingOverlay.visibility = if (isRefreshing && movieAdapter.itemCount == 0) View.VISIBLE else View.GONE
 
             if (loadState.refresh is LoadState.NotLoading) {

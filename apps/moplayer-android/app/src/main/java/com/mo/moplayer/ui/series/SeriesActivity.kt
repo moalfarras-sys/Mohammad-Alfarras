@@ -419,7 +419,7 @@ class SeriesActivity : BaseTvActivity() {
                     if (layoutStyle == com.mo.moplayer.util.TvUiPreferences.LayoutStyle.GRID) {
                         posterGridLayoutManager(metrics.widthDp)
                     } else {
-                        androidx.recyclerview.widget.GridLayoutManager(this@SeriesActivity, 1)
+                        AutoFitGridLayoutManager(this@SeriesActivity, 1, minColumns = 1, maxColumns = 1)
                     }
             }
         }
@@ -427,6 +427,11 @@ class SeriesActivity : BaseTvActivity() {
         // Add load state listener for paging
         seriesAdapter.addLoadStateListener { loadState ->
             val isRefreshing = loadState.refresh is LoadState.Loading
+            (binding.rvMovies.layoutManager as? AutoFitGridLayoutManager)?.updatePage(
+                binding.rvMovies,
+                canLoadMore = loadState.append !is LoadState.Error && !loadState.append.endOfPaginationReached,
+                refreshing = isRefreshing
+            )
             binding.loadingOverlay.visibility = if (isRefreshing && seriesAdapter.itemCount == 0) View.VISIBLE else View.GONE
 
             if (loadState.refresh is LoadState.NotLoading) {
