@@ -11,7 +11,10 @@ import com.mo.moplayer.data.repository.IptvRepository
 import com.mo.moplayer.data.repository.ServerScope
 import com.mo.moplayer.data.repository.UnifiedContentType
 import com.mo.moplayer.data.repository.UnifiedSearchFilters
+import com.mo.moplayer.util.ParentalLockManager
 import com.mo.moplayer.util.SearchHistoryManager
+import com.mo.moplayer.util.isAdultCategoryName
+import kotlinx.coroutines.flow.first
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +27,8 @@ import javax.inject.Inject
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: IptvRepository,
-    private val searchHistoryManager: SearchHistoryManager
+    private val searchHistoryManager: SearchHistoryManager,
+    private val parental: ParentalLockManager
 ) : ViewModel() {
 
     private val _searchResults = MutableLiveData<List<SearchResult>>()
@@ -45,6 +49,9 @@ class SearchViewModel @Inject constructor(
     private val _recentSearches = MutableLiveData<List<String>>(emptyList())
     val recentSearches: LiveData<List<String>> = _recentSearches
 
+    private val _discover = MutableLiveData<List<SearchResult>>(emptyList())
+    val discover: LiveData<List<SearchResult>> = _discover
+    private var discoveryJob: Job? = null
     private var searchJob: Job? = null
 
     init {
@@ -57,11 +64,14 @@ class SearchViewModel @Inject constructor(
     fun search(query: String) {
         if (_searchQuery.value == query) return
         _searchQuery.value = query
+        discoveryJob?.cancel()
+        _discover.value = emptyList()
         searchJob?.cancel()
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             _resultsCount.value = 0
             _isLoading.value = false
+            discoverIfIdle()
             return
         }
 
@@ -85,6 +95,69 @@ class SearchViewModel @Inject constructor(
 
     private fun publishRecentSearches() {
         _recentSearches.value = searchHistoryManager.getCachedHistoryOrEmpty().take(8)
+        discoverIfIdle()
+    }
+
+    /** The history row takes priority. Sample bounded lists and rotate types so a large
+     * live package cannot push series off the first screen. Never save a suggestion as a query. */
+    private fun discoverIfIdle() {
+        discoveryJob?.cancel()
+        if (!_searchQuery.value.isNullOrBlank() || !_recentSearches.value.isNullOrEmpty()) return
+        val filter = _selectedFilter.value ?: SearchFilter.ALL
+        discoveryJob = viewModelScope.launch {
+            try {
+                _discover.value = withContext(Dispatchers.IO) {
+                    val server = repository.getActiveServerSync()?.id ?: return@withContext emptyList()
+                    val candidates = mutableListOf<List<SearchResult>>()
+                    if (filter == SearchFilter.ALL || filter == SearchFilter.SERIES) {
+                        candidates.add(repository.getRecentlyAddedSeries(server, 12).first().map { SearchResult.Series(it) })
+                    }
+                    if (filter == SearchFilter.ALL || filter == SearchFilter.MOVIES) {
+                        candidates.add(repository.getRecentlyAddedMovies(server, 12).first().map { SearchResult.Movie(it) })
+                    }
+                    if (filter == SearchFilter.ALL || filter == SearchFilter.CHANNELS) {
+                        candidates.add(repository.getRecentlyAddedChannels(server, 12).first().map { SearchResult.Channel(it) })
+                    }
+                    val mixed = (0 until 12).flatMap { row -> candidates.mapNotNull { it.getOrNull(row) } }
+                    visibleResults(server, mixed, suggestions = true).take(12)
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                // Optional, e.g. before the first sync. Keep the editor usable.
+                _discover.value = emptyList()
+            }
+        }
+    }
+
+    private suspend fun visibleResults(
+        serverId: Long,
+        results: List<SearchResult>,
+        suggestions: Boolean
+    ): List<SearchResult> {
+        if (results.isEmpty()) return results
+        val blocked = parental.blockedContentSnapshot(serverId)
+        val hideAdult = suggestions || parental.shouldHideAdultContent()
+        val hiddenGroups = if (hideAdult) {
+            val categories = buildList {
+                if (results.any { it is SearchResult.Channel }) addAll(repository.getLiveCategories(serverId).first())
+                if (results.any { it is SearchResult.Movie }) addAll(repository.getMovieCategories(serverId).first())
+                if (results.any { it is SearchResult.Series }) addAll(repository.getSeriesCategories(serverId).first())
+            }
+            categories.filter { isAdultCategoryName(it.name) }.mapTo(hashSetOf()) { it.categoryId }
+        } else emptySet()
+
+        fun visible(server: Long, type: String, id: String, name: String, group: String?, adult: Boolean) =
+            server == serverId && !blocked(type, id) &&
+                !(hideAdult && (adult || group in hiddenGroups || isAdultCategoryName(name)))
+
+        return results.filter { item ->
+            when (item) {
+                is SearchResult.Channel -> with(item.channel) { visible(this.serverId, "channel", channelId, name, categoryId, isAdult) }
+                is SearchResult.Movie -> with(item.movie) { visible(this.serverId, "movie", movieId, name, categoryId, isAdult) }
+                is SearchResult.Series -> with(item.series) { visible(this.serverId, "series", seriesId, name, categoryId, isAdult) }
+            }
+        }
     }
 
     private suspend fun performSearch(query: String) {
@@ -154,7 +227,8 @@ class SearchViewModel @Inject constructor(
                     fallback
                 }
 
-                results.sortedByDescending { result ->
+                val server = repository.getActiveServerSync()?.id ?: return@withContext emptyList()
+                visibleResults(server, results, suggestions = false).sortedByDescending { result ->
                     val name = when (result) {
                         is SearchResult.Channel -> result.channel.name
                         is SearchResult.Movie -> result.movie.name
@@ -184,6 +258,11 @@ class SearchViewModel @Inject constructor(
     fun setFilter(filter: SearchFilter) {
         if (_selectedFilter.value == filter) return
         _selectedFilter.value = filter
+        if (_searchQuery.value.isNullOrBlank()) {
+            _discover.value = emptyList()
+            discoverIfIdle()
+            return
+        }
         // Re-run search with new filter
         _searchQuery.value?.let { query ->
             if (query.isNotBlank()) {

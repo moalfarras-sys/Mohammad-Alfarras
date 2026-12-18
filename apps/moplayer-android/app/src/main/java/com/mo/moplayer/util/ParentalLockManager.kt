@@ -91,6 +91,12 @@ class ParentalLockManager @Inject constructor(
         }
     }
 
+    /** One immutable read per search batch, even when the provider returns a hundred matches. */
+    suspend fun blockedContentSnapshot(serverId: Long): (String, String) -> Boolean {
+        val blocked = blockedSet()
+        return { type, id -> blockKey(serverId, type, id) in blocked }
+    }
+
     suspend fun isContentBlocked(serverId: Long, contentType: String, contentId: String): Boolean {
         return blockedSet().contains(blockKey(serverId, contentType, contentId))
     }

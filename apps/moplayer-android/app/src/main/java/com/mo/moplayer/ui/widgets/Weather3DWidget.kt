@@ -104,6 +104,7 @@ class Weather3DWidget @JvmOverloads constructor(
 
         // Focus “wow” effect for TV.
         onFocusChangeListener = OnFocusChangeListener { _, hasFocus ->
+            updateNavigationHint(hasFocus)
             animateFocus(hasFocus)
         }
         
@@ -211,7 +212,7 @@ class Weather3DWidget @JvmOverloads constructor(
         val city = data.cityName.ifBlank { context.getString(R.string.weather_city_unavailable) }
         tvTemperature.text = normalizedTempText
         tvCity.text = city
-        tvCondition.text = data.condition
+        updateNavigationHint(hasFocus())
         contentDescription = context.getString(
             R.string.weather_widget_content_description,
             city,
@@ -273,6 +274,13 @@ class Weather3DWidget @JvmOverloads constructor(
         }
     }
     
+    private fun updateNavigationHint(focused: Boolean) {
+        val data = lastGoodData ?: return
+        if (widgetState !is WidgetUiState.Ready) return
+        tvCondition.text = if (focused && !isInTouchMode) context.getString(R.string.weather_remote_hint)
+            else data.condition
+    }
+
     private fun updateIconGlow(category: WeatherService.WeatherCategory, isDay: Boolean) {
         val glowColor = when (category) {
             WeatherService.WeatherCategory.CLEAR -> {

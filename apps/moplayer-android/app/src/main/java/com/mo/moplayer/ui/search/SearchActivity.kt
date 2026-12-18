@@ -45,6 +45,7 @@ class SearchActivity : BaseTvActivity() {
     private lateinit var binding: ActivitySearchBinding
     private val viewModel: SearchViewModel by viewModels()
     private lateinit var searchAdapter: SearchResultAdapter
+    private var showingDiscovery = false
     
     @Inject
     lateinit var repository: IptvRepository
@@ -325,11 +326,21 @@ class SearchActivity : BaseTvActivity() {
 
     /** The screen before typing: a clear prompt plus the last searches as remote-friendly chips. */
     private fun showIdleState() {
-        binding.rvSearchResults.isVisible = false
-        binding.emptyState.isVisible = true
+        val queries = viewModel.recentSearches.value.orEmpty()
+        val picks = viewModel.discover.value.orEmpty()
+        val discover = queries.isEmpty() && picks.isNotEmpty()
+        showingDiscovery = discover
+        binding.tvResultsCount.isVisible = discover
+        binding.rvSearchResults.isVisible = discover
+        binding.emptyState.isVisible = !discover
+        if (discover) {
+            binding.tvResultsCount.setText(R.string.search_discover)
+            searchAdapter.submitList(picks)
+            return
+        }
         binding.tvEmptyTitle.text = getString(R.string.search_empty_title)
         binding.tvEmptySubtitle.text = getString(R.string.search_empty_subtitle)
-        bindRecentSearches(viewModel.recentSearches.value.orEmpty())
+        bindRecentSearches(queries)
     }
 
     private fun bindRecentSearches(queries: List<String>) {
@@ -378,7 +389,18 @@ class SearchActivity : BaseTvActivity() {
     }
 
     private fun observeViewModel() {
-        viewModel.recentSearches.observe(this) { queries ->
+        viewModel.discover.observe(this) {
+            if (viewModel.searchQuery.value.isNullOrBlank()) {
+                showIdleState()
+            } else if (showingDiscovery) {
+                showingDiscovery = false
+                // Do not let OK open a suggestion during the debounce for a typed query.
+                binding.tvResultsCount.isVisible = false
+                binding.rvSearchResults.isVisible = false
+                searchAdapter.submitList(emptyList())
+            }
+        }
+        viewModel.recentSearches.observe(this) {
             if (viewModel.searchQuery.value.isNullOrBlank()) showIdleState()
         }
         viewModel.searchResults.observe(this) { results ->
@@ -401,8 +423,9 @@ class SearchActivity : BaseTvActivity() {
         }
 
         viewModel.resultsCount.observe(this) { count ->
+            if (viewModel.searchQuery.value.isNullOrBlank()) return@observe
             binding.tvResultsCount.isVisible = count > 0
-            binding.tvResultsCount.text = getString(R.string.search_results_count, count)
+            binding.tvResultsCount.text = resources.getQuantityString(R.plurals.search_matches, count, count)
         }
 
         viewModel.isLoading.observe(this) { isLoading ->
@@ -576,6 +599,6 @@ class SearchActivity : BaseTvActivity() {
     }
 
     private companion object {
-        const val SEARCH_POSTER_WIDTH_DP = 104
+        const val SEARCH_POSTER_WIDTH_DP = 124
     }
 }

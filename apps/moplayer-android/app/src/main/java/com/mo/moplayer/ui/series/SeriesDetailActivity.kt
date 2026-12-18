@@ -111,7 +111,9 @@ class SeriesDetailActivity : BaseTvActivity() {
         seasonAdapter =
                 SeasonAdapter(
                         onSeasonClick = { seasonNum -> viewModel.selectSeason(seasonNum) },
-                        getEpisodeCount = viewModel::episodeCountForSeason
+                        getEpisodeCount = viewModel::episodeCountForSeason,
+                        look = themeManager.appearance.value,
+                        accent = themeManager.currentAccentColor.value
                 )
 
         if (isTvMode) {
@@ -130,6 +132,7 @@ class SeriesDetailActivity : BaseTvActivity() {
     private fun setupEpisodeList() {
         episodeAdapter =
                 EpisodeAdapter(
+                        isTvMode = isTvMode,
                         onEpisodeClick = { episode -> playEpisode(episode) },
                         onEpisodeFocused = { episode ->
                             viewModel.setFocusedEpisode(episode)
@@ -434,12 +437,17 @@ class SeriesDetailActivity : BaseTvActivity() {
         }
 
         viewModel.episodes.observe(this) { episodes ->
-            episodeAdapter.submitList(episodes)
+            episodeAdapter.submitList(episodes) {
+                val list = tvBinding?.rvEpisodes ?: normalBinding?.rvEpisodes
+                val suggested = viewModel.suggestedInSeason()
+                val position = episodes.indexOfFirst { it.id == suggested?.id }
+                if (position >= 0 && list?.hasFocus() == false) list.scrollToPosition(position)
+            }
             updateEpisodeAction()
 
             val seasonNum = viewModel.currentSeason.value ?: 1
-            val headerText = getString(R.string.series_season_episodes_header, seasonNum, episodes.size)
-            val countText = getString(R.string.series_episode_count, episodes.size)
+            val headerText = getString(R.string.series_season_format, seasonNum)
+            val countText = resources.getQuantityString(R.plurals.series_episodes, episodes.size, episodes.size)
 
             if (isTvMode) {
                 tvBinding?.tvEpisodeHeader?.text = headerText
@@ -590,7 +598,7 @@ class SeriesDetailActivity : BaseTvActivity() {
     override fun applyThemeToViews(color: Int) {
         super.applyThemeToViews(color)
         if (::seasonAdapter.isInitialized) {
-            seasonAdapter.updateThemeColor(color)
+            seasonAdapter.updateTheme(themeManager.appearance.value, color)
         }
         tvBinding?.previewPanel?.tvEpisodeNumber?.apply {
             val l = paddingLeft

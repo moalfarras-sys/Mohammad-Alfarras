@@ -6,11 +6,54 @@ out of scope here. Read `apps/moplayer-android/AGENTS.md` before editing; it hol
 binding engineering rules. This file is the product plan: where 3.0 stands, what is next,
 and how to verify it.
 
-Last updated: 2026-12-18. **Classic 3.3.0 / code 57 is the published sideload release**.
-The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.3.0)
+Last updated: 2026-12-18. **Classic 3.3.1 / code 58 is the published sideload release**.
+The [GitHub release](https://github.com/moalfarras-sys/Mohammad-alfarras/releases/tag/moplayer-android-3.3.1)
 hosts the signed universal, arm64-v8a and armeabi-v7a APKs. Migration
-`supabase/migrations/20261218151846_moplayer_classic_330_release.sql` records the release
-and its three assets. The previous 3.2.4 / code 56 release remains available for recovery.
+`supabase/migrations/20261218160757_moplayer_classic_331_release.sql` records the release
+and its three assets. The previous 3.3.0 / code 57 release remains available for recovery.
+
+## Classic 3.3.1 discovery and detail pass
+
+When recent searches exist they take priority. With no query or search
+history the active local library supplies at most 12 candidates per type.
+Order within a type follows the existing provider date or import order.
+Round-robin selection keeps smaller series catalogs visible. Clearing
+history restores discovery. Typing cancels any in-flight discovery work.
+Discovery hides flagged adult items and categories. Explicit content
+blocks also apply to typed search. Unlabelled titles from a provider
+cannot be classified reliably. These controls are local to the device.
+
+Series group episodes once in display order. Both layouts use one
+season card, with the current season marked independently of remote
+focus. Check OK versus focus, the progress bar on handhelds and season
+navigation after returning from playback. Keep a single count by the
+episode header. Verify Arabic dual and plural forms and the four source
+totals on short screens. See [Android plural resources](https://developer.android.com/guide/topics/resources/string-resource)
+and [TV typography](https://developer.android.com/design/ui/tv/guides/styles/typography).
+
+### Next product milestones and acceptance criteria
+
+1. **Remote and playback reliability.** Keep first press, rapid reversal,
+   page boundary and resume tests in every release. Measure the 95th
+   percentile on the same TCL, with warm and cold poster caches. Profile
+   expensive series frames before enabling new motion. Record playback
+   startup and stalls in 30-minute legal test streams, including loss of
+   network and recovery. No provider URLs in traces.
+2. **Discovery and accessibility.** Preserve the compact Home layout
+   and dedicated favorites screen. Add optional local suggestions from
+   unfinished episodes, pinned channels and current guide slots. Show
+   the reason, allow dismissal, respect parental rules, and fall back to
+   the current library. Review every theme in Arabic and English with
+   long text, larger fonts, reduced motion and screen-reader labels.
+3. **Household profiles.** Design local isolation for history, searches,
+   recommendations, favorites and parental rules before enabling a
+   switcher. Upgrade an existing library into a default profile. Verify
+   PIN checks and isolation through deep links, recent searches and
+   Android TV recommendations. Provide a reversible migration.
+4. **Screen migration.** Move a screen to Compose only when focus,
+   startup and frame timing match the current view on older hardware.
+   Keep the working player surface and navigation contract. Validate
+   upgrades from both of the previous signed builds.
 
 ## Classic 3.3.0 guide, search and controls
 
@@ -354,15 +397,15 @@ Legend: Done = redesigned and verified; Polish = works, visual/UX debt listed; N
 | Login                    | Done   | Large brand mark and wordmark, Living Sky. Optional: poster wall or city photo behind the sky when the provider is known.                                                                                                                                                                                 |
 | Activation (QR)          | Done   | —                                                                                                                                                                                                                                                                                                         |
 | Living setup             | Done   | Add "Profiles" when multi-profile lands.                                                                                                                                                                                                                                                                  |
-| Player                   | Done   | Live chrome shows now/next and elapsed program time when guide data exists. The remaining player design work is a pause info card for the title, plot and end time.                                                                                                                                                                            |
+| Player                   | Done   | Pause shows remaining time and the available synopsis. Keep live guide data separate from VOD controls. |
 | Live TV                  | Done   | Shares the library backdrop; the Arabic UI uses Latin digits everywhere (`DisplayScale.appLocale`, `ar-u-nu-latn`).                                                                                                                                                                                       |
 | EPG / Archive            | Done   | Guide shares the library backdrop; Archive grammar fixed.                                                                                                                                                                                                                                                 |
 | Movies / Series grids    | Done   | Titles without artwork get a branded gradient poster (`PosterPlaceholderDrawable`), not a clapperboard icon.                                                                                                                                                                                              |
-| Movie / Series details   | Polish | Movie details keep the action group close to short plots and let long plots scroll. Series details still need a pass on the season and episode hierarchy.                                                                                                                                                                   |
-| Search                   | Done   | Keyboard waits for OK on TV; recent searches as chips. Next: suggestions from popular/new content.                                                                                                                                                                                                        |
+| Movie / Series details   | Done   | Movie actions stay available while long plots scroll. The season rail shares remote and touch styles. Count episodes once in the header and show the suggested episode in the selected season. |
+| Search                   | Done   | Recent searches are first. A screen with no history offers up to 12 items from this source, filtered by content type. |
 | Favorites                | Done   | Crash on open fixed; accent chips.                                                                                                                                                                                                                                                                        |
-| Settings                 | Polish | Sections open explicitly. The marker shows the active panel independently of focus. Next: merge "current server" and "saved servers" (the active server is listed twice), larger type (≥15 sp body on TV), move rarely used options (buffer, hardware acceleration, external player) under an "Advanced" group. |
-| Weather / match overlays | Polish | Weather details open on OK only; add a remote hint.                                                                                                                                                                                                                                                       |
+| Settings                 | Done   | Open sections explicitly. Keep the active server separate from other saved servers. Four totals replace the clipped count line. Advanced playback options expand independently. |
+| Weather / match overlays | Done   | Weather details require selection. Show a short OK hint on focus with data available. Ignore stale matches. |
 
 ## 4. Backlog by priority
 
@@ -379,19 +422,18 @@ P0 — correctness on real devices
    with `-gpu lavapipe`, including the Home and Login visual tests.
    [Android Emulator graphics modes](https://developer.android.com/studio/run/emulator-acceleration)
 
-P1 — the user-visible plan
+P1 — the next user-visible improvements
 
-1. Settings simplification (see table). Use existing preference stores only.
-2. Settings: move rarely used options under an "Advanced" group.
-3. Player: pause info card.
-4. Series details: refine the season and episode hierarchy.
+1. Profile the remaining slow series frames on the TCL during repeated presses.
+2. Keep delivery of guide entries independent of station changes and qualify extended playback.
+3. Validate larger text with every appearance and integrate optional discovery explanations.
 
 P2 — platform
 
 1. Continue the Compose for TV migration screen by screen (Settings and Search are the
    best next candidates). Keep XML playback and navigation until each replacement passes
    the D-pad tests in Arabic and English.
-2. Arabic plural forms for counts (`plurals` resources).
+2. Extend Arabic plural forms beyond library, guide, favorites, episode and search counts.
 3. Profiles and per-profile parental rules.
 
 ## 5. How to verify

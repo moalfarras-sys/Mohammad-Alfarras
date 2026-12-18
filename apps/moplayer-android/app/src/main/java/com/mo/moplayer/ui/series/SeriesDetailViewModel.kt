@@ -51,7 +51,9 @@ class SeriesDetailViewModel @Inject constructor(
     private var originalSeriesId: Int = 0
     private var cachedEpisodes: List<EpisodeEntity> = emptyList()
 
-    fun episodeCountForSeason(season: Int): Int = cachedEpisodes.count { it.seasonNumber == season }
+    private var episodesBySeason: Map<Int, List<EpisodeEntity>> = emptyMap()
+
+    fun episodeCountForSeason(season: Int): Int = episodesBySeason[season]?.size ?: 0
 
     fun loadSeriesDetails(seriesId: String) {
         this.seriesId = seriesId
@@ -107,11 +109,8 @@ class SeriesDetailViewModel @Inject constructor(
                     details?.series?.let { _series.value = it }
                     cachedEpisodes = details?.episodes.orEmpty()
                         .sortedWith(compareBy<EpisodeEntity> { it.seasonNumber }.thenBy { it.episodeNumber })
-                    val seasonsList = cachedEpisodes
-                        .map { it.seasonNumber }
-                        .filter { it > 0 }
-                        .distinct()
-                        .sorted()
+                    episodesBySeason = cachedEpisodes.groupBy { it.seasonNumber }
+                    val seasonsList = episodesBySeason.keys.filter { it > 0 }
                         .ifEmpty { listOf(1) }
                     
                     _seasons.value = seasonsList
@@ -159,7 +158,7 @@ class SeriesDetailViewModel @Inject constructor(
         _currentSeason.value = seasonNumber
 
         viewModelScope.launch {
-            val episodesForSeason = cachedEpisodes.filter { it.seasonNumber == seasonNumber }
+            val episodesForSeason = episodesBySeason[seasonNumber].orEmpty()
 
             if (episodesForSeason.isNotEmpty()) {
                 val episodeList = episodesForSeason.map { episode ->
@@ -174,7 +173,7 @@ class SeriesDetailViewModel @Inject constructor(
                         thumbnail = episode.cover ?: _series.value?.cover,
                         releaseDate = episode.releaseDate
                     )
-                }.sortedBy { it.episodeNumber }
+                }
                 
                 _episodes.value = episodeList
             } else {

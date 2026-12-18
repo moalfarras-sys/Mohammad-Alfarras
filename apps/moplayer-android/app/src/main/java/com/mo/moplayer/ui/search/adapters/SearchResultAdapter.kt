@@ -97,7 +97,7 @@ class SearchResultAdapter(
             val channel = result.channel
             binding.tvTitle.text = channel.name
             binding.tvType.setText(R.string.nav_live)
-            binding.tvType.setBackgroundResource(R.drawable.bg_type_badge_live)
+            binding.tvType.setTextColor(0xFFFFB6AC.toInt())
             binding.ratingBadge.visibility = View.GONE
 
             loadImage(channel.streamIcon, isLogo = true)
@@ -106,8 +106,8 @@ class SearchResultAdapter(
         private fun bindMovie(result: SearchResult.Movie) {
             val movie = result.movie
             binding.tvTitle.text = movie.name
-            binding.tvType.setText(R.string.nav_movies)
-            binding.tvType.setBackgroundResource(R.drawable.bg_type_badge)
+            binding.tvType.setText(R.string.spotlight_type_movie)
+            binding.tvType.setTextColor(0xFFADF4EF.toInt())
 
             if (movie.rating != null && movie.rating > 0) {
                 binding.tvRating.text = String.format("%.1f", movie.rating)
@@ -122,8 +122,8 @@ class SearchResultAdapter(
         private fun bindSeries(result: SearchResult.Series) {
             val series = result.series
             binding.tvTitle.text = series.name
-            binding.tvType.setText(R.string.nav_series)
-            binding.tvType.setBackgroundResource(R.drawable.bg_type_badge_series)
+            binding.tvType.setText(R.string.spotlight_type_series)
+            binding.tvType.setTextColor(0xFFDDCEFF.toInt())
 
             if (series.rating != null && series.rating > 0) {
                 binding.tvRating.text = String.format("%.1f", series.rating)

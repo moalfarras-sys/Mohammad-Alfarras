@@ -37,46 +37,45 @@
                     android:src="@drawable/ic_content_placeholder"
                     tools:ignore="ContentDescription" />
 
-            </androidx.cardview.widget.CardView>
-
-            <!-- Content Type Badge -->
-            <TextView
-                android:id="@+id/tvType"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|start"
-                android:layout_margin="6dp"
-                android:background="@drawable/bg_type_badge"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="2dp"
-                android:textColor="@color/htc_text_primary"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                tools:text="MOVIE" />
-
-            <!-- Rating Badge -->
-            <FrameLayout
-                android:id="@+id/ratingBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|end"
-                android:layout_margin="6dp"
-                android:background="@drawable/bg_rating_badge"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="2dp"
-                android:visibility="gone"
-                tools:visibility="visible">
-
+                <!-- Content Type Badge -->
                 <TextView
-                    android:id="@+id/tvRating"
+                    android:id="@+id/tvType"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_gravity="top|start"
+                    android:layout_margin="6dp"
+                    android:background="@drawable/bg_library_kind"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="2dp"
                     android:textColor="@color/htc_text_primary"
                     android:textSize="10sp"
                     android:textStyle="bold"
-                    tools:text="8.5" />
+                    tools:text="MOVIE" />
 
-            </FrameLayout>
+                <!-- Rating Badge -->
+                <FrameLayout
+                    android:id="@+id/ratingBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|end"
+                    android:layout_margin="6dp"
+                    android:background="@drawable/bg_rating_badge"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="2dp"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <TextView
+                        android:id="@+id/tvRating"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/htc_text_primary"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        tools:text="8.5" />
+
+                </FrameLayout>
+            </androidx.cardview.widget.CardView>
 
         </com.mo.moplayer.ui.common.AspectRatioFrameLayout>
 
@@ -93,7 +92,7 @@
             android:maxLines="2"
             android:lines="2"
             android:textColor="@color/htc_text_primary"
-            android:textSize="12sp"
+            android:textSize="13sp"
             android:shadowColor="#80000000"
             android:shadowDx="1"
             android:shadowDy="1"

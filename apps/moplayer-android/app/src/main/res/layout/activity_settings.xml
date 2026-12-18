@@ -206,20 +206,21 @@
                                 android:textStyle="bold"
                                 tools:text="Synced" />
 
-                            <TextView
-                                android:id="@+id/tvServerCounts"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="@dimen/spacing_sm"
-                                android:layout_weight="1"
-                                android:background="@drawable/bg_settings_stat_tile"
-                                android:ellipsize="end"
-                                android:maxLines="1"
-                                android:paddingHorizontal="@dimen/spacing_md"
-                                android:paddingVertical="@dimen/spacing_sm"
-                                android:textColor="@color/htc_text_secondary"
-                                android:textSize="14sp"
-                                tools:text="Live 1 - Movies 0 - Series 0 - Categories 1" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/serverCounts"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:visibility="gone">
+
+                            <include android:id="@+id/countLive" layout="@layout/item_library_stat" />
+                            <include android:id="@+id/countMovies" layout="@layout/item_library_stat" />
+                            <include android:id="@+id/countSeries" layout="@layout/item_library_stat" />
+                            <include android:id="@+id/countGroups" layout="@layout/item_library_stat" />
                         </LinearLayout>
 
                         <TextView

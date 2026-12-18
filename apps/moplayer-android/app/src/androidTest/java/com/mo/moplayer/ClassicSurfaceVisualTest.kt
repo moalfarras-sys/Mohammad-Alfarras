@@ -140,6 +140,14 @@ class ClassicSurfaceVisualTest {
                                     ready = ready && target.childCount > 0
                                     if (screen.wide) ready = ready && (target.getChildAt(0)?.width ?: 0) > target.width * 0.8f
                                 }
+                                if (screen.name == "search") {
+                                    // The editor and chips attach before the active library has been read.
+                                    val grid = activity.findViewById<RecyclerView>(R.id.rvSearchResults)
+                                    val recent = activity.findViewById<View>(R.id.recentSearchesHeader)
+                                    val badge = grid.getChildAt(0)?.findViewById<TextView>(R.id.tvType)
+                                    ready = ready && (recent.isShown ||
+                                        (grid.isShown && badge?.isShown == true && badge.text.isNotBlank()))
+                                }
                                 if (screen.name == "series-detail") ready = ready && (target as? RecyclerView)?.childCount == 2
                             }
                             if (!ready) SystemClock.sleep(50)
@@ -196,11 +204,44 @@ class ClassicSurfaceVisualTest {
                                 assertEquals(View.GONE, activity.findViewById<View>(R.id.movieMetadata).visibility)
                                 assertEquals(View.GONE, activity.findViewById<View>(R.id.movieInfoScroll).visibility)
                             }
-                            if (screen.name == "series-detail" &&
-                                (activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
-                                val second = activity.findViewById<RecyclerView>(R.id.rvSeasons).getChildAt(1).findViewById<TextView>(R.id.tvEpisodeCount)
-                                assertEquals(activity.getString(R.string.series_episode_count_short, 4), second.text.toString())
+                            if (screen.name == "settings-server") {
+                                val stats = activity.findViewById<View>(R.id.serverCounts)
+                                assertTrue("Active library counts are missing", stats.isShown)
+                                val movies = activity.findViewById<View>(R.id.countMovies)
+                                val value = movies.findViewById<TextView>(R.id.countValue)
+                                assertEquals("19", value.text.toString())
+                                assertTrue("Movie count clipped", value.width > 0 && value.layout.lineCount == 1)
                             }
+                            if (screen.name == "series-detail") {
+                                val second = activity.findViewById<RecyclerView>(R.id.rvSeasons).getChildAt(1).findViewById<TextView>(R.id.tvEpisodeCount)
+                                assertEquals(activity.resources.getQuantityString(R.plurals.series_episodes, 4, 4), second.text.toString())
+                                val header = activity.findViewById<TextView>(R.id.tvEpisodeHeader)
+                                assertEquals(activity.getString(R.string.series_season_format, 1), header.text.toString())
+                                val seasons = activity.findViewById<RecyclerView>(R.id.rvSeasons)
+                                assertTrue(seasons.getChildAt(0).isSelected)
+                                assertFalse(seasons.getChildAt(1).isSelected)
+                                assertTrue(seasons.getChildAt(1).requestFocus())
+                                assertEquals("Focus must not open another season",
+                                    activity.getString(R.string.series_season_format, 1), header.text.toString())
+                                assertTrue(seasons.getChildAt(1).performClick())
+                            }
+                        }
+                        if (screen.name == "series-detail") {
+                            val end = SystemClock.elapsedRealtime() + 5_000
+                            var changed = false
+                            while (!changed && SystemClock.elapsedRealtime() < end) {
+                                scenario.onActivity { activity ->
+                                    val seasons = activity.findViewById<RecyclerView>(R.id.rvSeasons)
+                                    val episodes = activity.findViewById<RecyclerView>(R.id.rvEpisodes)
+                                    val header = activity.findViewById<TextView>(R.id.tvEpisodeHeader)
+                                    changed = seasons.getChildAt(1)?.isSelected == true &&
+                                        seasons.getChildAt(0)?.isSelected == false &&
+                                        episodes.adapter?.itemCount == 4 &&
+                                        header.text == activity.getString(R.string.series_season_format, 2)
+                                }
+                                if (!changed) SystemClock.sleep(50)
+                            }
+                            assertTrue("Season change did not reach the episode list in $language", changed)
                         }
                     }
                 }
