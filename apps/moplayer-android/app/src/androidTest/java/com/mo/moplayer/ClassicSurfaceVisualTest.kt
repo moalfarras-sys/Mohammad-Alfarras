@@ -140,6 +140,14 @@ class ClassicSurfaceVisualTest {
                                     ready = ready && target.childCount > 0
                                     if (screen.wide) ready = ready && (target.getChildAt(0)?.width ?: 0) > target.width * 0.8f
                                 }
+                                if (screen.name == "search") {
+                                    // The editor and chips attach before the active library has been read.
+                                    val grid = activity.findViewById<RecyclerView>(R.id.rvSearchResults)
+                                    val recent = activity.findViewById<View>(R.id.recentSearchesHeader)
+                                    val badge = grid.getChildAt(0)?.findViewById<TextView>(R.id.tvType)
+                                    ready = ready && (recent.isShown ||
+                                        (grid.isShown && badge?.isShown == true && badge.text.isNotBlank()))
+                                }
                                 if (screen.name == "series-detail") ready = ready && (target as? RecyclerView)?.childCount == 2
                             }
                             if (!ready) SystemClock.sleep(50)
