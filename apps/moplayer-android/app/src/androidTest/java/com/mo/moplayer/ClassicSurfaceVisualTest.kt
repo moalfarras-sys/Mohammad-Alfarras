@@ -196,10 +196,22 @@ class ClassicSurfaceVisualTest {
                                 assertEquals(View.GONE, activity.findViewById<View>(R.id.movieMetadata).visibility)
                                 assertEquals(View.GONE, activity.findViewById<View>(R.id.movieInfoScroll).visibility)
                             }
-                            if (screen.name == "series-detail" &&
-                                (activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
+                            if (screen.name == "settings-server") {
+                                val stats = activity.findViewById<View>(R.id.serverCounts)
+                                assertTrue("Active library counts are missing", stats.isShown)
+                                val movies = activity.findViewById<View>(R.id.countMovies)
+                                val value = movies.findViewById<TextView>(R.id.countValue)
+                                assertEquals("19", value.text.toString())
+                                assertTrue("Movie count clipped", value.width > 0 && value.layout.lineCount == 1)
+                            }
+                            if (screen.name == "series-detail") {
                                 val second = activity.findViewById<RecyclerView>(R.id.rvSeasons).getChildAt(1).findViewById<TextView>(R.id.tvEpisodeCount)
-                                assertEquals(activity.getString(R.string.series_episode_count_short, 4), second.text.toString())
+                                assertEquals(activity.resources.getQuantityString(R.plurals.series_episodes, 4, 4), second.text.toString())
+                                val header = activity.findViewById<TextView>(R.id.tvEpisodeHeader)
+                                assertEquals(activity.getString(R.string.series_season_format, 1), header.text.toString())
+                                val seasons = activity.findViewById<RecyclerView>(R.id.rvSeasons)
+                                assertTrue(seasons.getChildAt(0).isSelected)
+                                assertFalse(seasons.getChildAt(1).isSelected)
                             }
                         }
                     }

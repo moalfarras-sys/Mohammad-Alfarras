@@ -132,6 +132,14 @@ class ClassicFormatsAndSearchTest {
             waitUntil("recent searches cleared") {
                 withActivity<SearchActivity> { activity -> !activity.findViewById<View>(R.id.recentSearchesHeader).isShown }
             }
+            waitUntil("series suggestions when there is no query or search history") {
+                withActivity<SearchActivity> { activity ->
+                    val label = activity.findViewById<TextView>(R.id.tvResultsCount)
+                    val grid = activity.findViewById<RecyclerView>(R.id.rvSearchResults)
+                    label.isShown && label.text == activity.getString(R.string.search_discover) &&
+                        grid.isShown && grid.getChildAt(0)?.findViewById<TextView>(R.id.tvTitle)?.text?.toString() == "The Late Signal"
+                }
+            }
         } finally {
             runBlocking {
                 repository.deleteServer(serverId)

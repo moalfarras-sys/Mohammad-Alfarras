@@ -273,15 +273,15 @@
     <dimen name="activation_privacy_text_size">8sp</dimen>
     
     <!-- TV-specific defaults -->
-    <dimen name="tv_episode_card_height">54dp</dimen>
-    <dimen name="tv_episode_thumbnail_width">82dp</dimen>
-    <dimen name="tv_episode_thumbnail_height">44dp</dimen>
-    <dimen name="tv_episode_card_margin">1dp</dimen>
+    <dimen name="tv_episode_card_height">70dp</dimen>
+    <dimen name="tv_episode_thumbnail_width">100dp</dimen>
+    <dimen name="tv_episode_thumbnail_height">56dp</dimen>
+    <dimen name="tv_episode_card_margin">3dp</dimen>
     <dimen name="tv_episode_card_padding">5dp</dimen>
     <dimen name="tv_season_card_width">84dp</dimen>
     <dimen name="tv_season_card_height">92dp</dimen>
     <dimen name="tv_season_badge_size">38dp</dimen>
-    <dimen name="tv_season_sidebar_width">120dp</dimen>
+    <dimen name="tv_season_sidebar_width">124dp</dimen>
     <dimen name="tv_preview_height">320dp</dimen>
     <dimen name="tv_preview_panel_padding">12dp</dimen>
     <dimen name="tv_series_poster_width">88dp</dimen>
@@ -295,9 +295,9 @@
     <dimen name="tv_text_caption">16sp</dimen>
     <dimen name="tv_text_small">14sp</dimen>
     <dimen name="tv_text_tiny">13sp</dimen>
-    <dimen name="tv_episode_title">12sp</dimen>
-    <dimen name="tv_episode_number">10sp</dimen>
-    <dimen name="tv_episode_meta">10sp</dimen>
+    <dimen name="tv_episode_title">15sp</dimen>
+    <dimen name="tv_episode_number">13sp</dimen>
+    <dimen name="tv_episode_meta">12sp</dimen>
     <dimen name="tv_episode_description">10sp</dimen>
     <dimen name="tv_spacing_xs">6dp</dimen>
     <dimen name="tv_spacing_sm">12dp</dimen>

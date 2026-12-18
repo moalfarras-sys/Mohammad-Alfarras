@@ -214,7 +214,7 @@ class EpgGuideActivity : BaseTvActivity() {
             binding.guideLoading.visibility = if (st.loading && st.rows.isEmpty()) View.VISIBLE else View.GONE
             binding.guideEmpty.visibility = if (!st.loading && st.rows.isEmpty()) View.VISIBLE else View.GONE
             binding.tvDayLabel.text = dayLabel(st.dayOffset)
-            binding.tvGuideChannelCount.text = getString(R.string.epg_channels_count, st.rows.size)
+            binding.tvGuideChannelCount.text = resources.getQuantityString(R.plurals.guide_channels, st.rows.size, st.rows.size)
 
             guideAdapter.submitRows(st.rows)
 

@@ -2235,6 +2235,7 @@ class SettingsActivity : BaseTvActivity() {
                 binding.tvServerName.text = getString(R.string.source_no_active)
                 binding.tvServerUrl.text = getString(R.string.source_add_to_start)
                 binding.serverStatusChips.visibility = View.GONE
+                binding.serverCounts.visibility = View.GONE
                 binding.tvServerLastRefresh.visibility = View.GONE
                 binding.tvServerExpiry.visibility = View.GONE
                 binding.btnRefreshServer.visibility = View.GONE
@@ -2264,21 +2265,25 @@ class SettingsActivity : BaseTvActivity() {
     private fun renderActiveSourceStatus(item: SourceStatusItem?) {
         if (item == null) {
             binding.serverStatusChips.visibility = View.GONE
+            binding.serverCounts.visibility = View.GONE
             binding.tvServerLastRefresh.visibility = View.GONE
             return
         }
 
         binding.serverStatusChips.visibility = View.VISIBLE
+        binding.serverCounts.visibility = View.VISIBLE
         binding.tvServerType.text = item.type.uppercase(Locale.US)
         binding.tvServerStatus.text = buildSourceStatusLabel(item)
         binding.tvServerStatus.setTextColor(sourceStatusColor(item))
-        binding.tvServerCounts.text = getString(
-            R.string.dashboard_counts_format,
-            item.channels,
-            item.movies,
-            item.series,
-            item.categories
-        )
+        val numbers = java.text.NumberFormat.getIntegerInstance(Locale.US)
+        fun bindCount(tile: com.mo.moplayer.databinding.ItemLibraryStatBinding, label: Int, count: Int) {
+            tile.countLabel.setText(label)
+            tile.countValue.text = numbers.format(count)
+        }
+        bindCount(binding.countLive, R.string.search_channels, item.channels)
+        bindCount(binding.countMovies, R.string.search_movies, item.movies)
+        bindCount(binding.countSeries, R.string.search_series, item.series)
+        bindCount(binding.countGroups, R.string.groups, item.categories)
         binding.tvServerLastRefresh.text = buildSourceLastRefresh(item)
         binding.tvServerLastRefresh.visibility = View.VISIBLE
     }

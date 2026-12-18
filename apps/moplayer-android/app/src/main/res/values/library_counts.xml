@@ -1,0 +1,20 @@
+<resources>
+    <string name="search_discover">New in your library</string>
+    <plurals name="series_episodes">
+        <item quantity="one">One episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="search_matches">
+        <item quantity="one">One result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="weather_remote_hint">OK · Details</string>
+    <plurals name="guide_channels">
+        <item quantity="one">One channel</item>
+        <item quantity="other">%1$d channels</item>
+    </plurals>
+    <plurals name="favorite_items">
+        <item quantity="one">One item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+</resources>

@@ -171,7 +171,7 @@ class FavoritesActivity : BaseTvActivity() {
         }
         favoritesAdapter.submitList(filtered)
         binding.tvFavoritesCount.isVisible = filtered.isNotEmpty()
-        binding.tvFavoritesCount.text = getString(R.string.favorites_count_format, filtered.size)
+        binding.tvFavoritesCount.text = resources.getQuantityString(R.plurals.favorite_items, filtered.size, filtered.size)
 
         if (filtered.isEmpty()) {
             binding.emptyState.visibility = View.VISIBLE

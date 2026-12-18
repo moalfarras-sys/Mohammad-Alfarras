@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Episode Card Dimensions - Optimized for 720p TV -->
-    <dimen name="tv_episode_card_height">56dp</dimen>
-    <dimen name="tv_episode_thumbnail_width">84dp</dimen>
-    <dimen name="tv_episode_thumbnail_height">46dp</dimen>
-    <dimen name="tv_episode_card_margin">1dp</dimen>
+    <dimen name="tv_episode_card_height">70dp</dimen>
+    <dimen name="tv_episode_thumbnail_width">100dp</dimen>
+    <dimen name="tv_episode_thumbnail_height">56dp</dimen>
+    <dimen name="tv_episode_card_margin">3dp</dimen>
     <dimen name="tv_episode_card_padding">5dp</dimen>
     
     <!-- Season Card Dimensions -->
     <dimen name="tv_season_card_width">80dp</dimen>
     <dimen name="tv_season_card_height">100dp</dimen>
     <dimen name="tv_season_badge_size">36dp</dimen>
-    <dimen name="tv_season_sidebar_width">90dp</dimen>
+    <dimen name="tv_season_sidebar_width">124dp</dimen>
     
     <!-- Preview Panel Dimensions -->
     <dimen name="tv_preview_height">220dp</dimen>
@@ -33,9 +33,9 @@
     <dimen name="tv_text_tiny">12sp</dimen>
     
     <!-- Episode Card Text Sizes -->
-    <dimen name="tv_episode_title">12sp</dimen>
-    <dimen name="tv_episode_number">11sp</dimen>
-    <dimen name="tv_episode_meta">11sp</dimen>
+    <dimen name="tv_episode_title">15sp</dimen>
+    <dimen name="tv_episode_number">13sp</dimen>
+    <dimen name="tv_episode_meta">12sp</dimen>
     <dimen name="tv_episode_description">11sp</dimen>
     
     <!-- Spacing for TV (larger for better readability) -->

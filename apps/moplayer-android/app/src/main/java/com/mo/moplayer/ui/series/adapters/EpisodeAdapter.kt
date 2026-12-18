@@ -1,8 +1,5 @@
 package com.mo.moplayer.ui.series.adapters
 
-import android.app.UiModeManager
-import android.content.Context
-import android.content.res.Configuration
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -17,21 +14,13 @@ import com.mo.moplayer.ui.common.design.TvCinematicTokens
 import com.mo.moplayer.ui.series.SeriesDetailViewModel
 
 class EpisodeAdapter(
+    private val isTvMode: Boolean,
     private val onEpisodeClick: (SeriesDetailViewModel.Episode) -> Unit,
     private val onEpisodeFocused: (SeriesDetailViewModel.Episode) -> Unit,
     private val getEpisodeProgress: ((String) -> Int)? = null
 ) : ListAdapter<SeriesDetailViewModel.Episode, RecyclerView.ViewHolder>(EpisodeDiffCallback()) {
 
-    companion object {
-    }
-
-    private var isTvMode = false
-
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        // Detect TV mode
-        val uiModeManager = parent.context.getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-        isTvMode = uiModeManager.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
-
         return if (isTvMode) {
             val binding = ItemEpisodeTvBinding.inflate(
                 LayoutInflater.from(parent.context), parent, false
@@ -71,7 +60,7 @@ class EpisodeAdapter(
             binding.tvDuration.visibility = binding.durationIcon.visibility
 
             // Load thumbnail
-            if (!episode.thumbnail.isNullOrEmpty() && com.mo.moplayer.util.GlideHelper.isValidContextForGlide(binding.root.context)) {
+            if (com.mo.moplayer.util.GlideHelper.isValidContextForGlide(binding.root.context)) {
                 Glide.with(binding.root.context)
                     .load(episode.thumbnail)
                     .placeholder(R.drawable.ic_content_placeholder)
@@ -150,7 +139,7 @@ class EpisodeAdapter(
             }
 
             // Load thumbnail
-            if (!episode.thumbnail.isNullOrEmpty() && com.mo.moplayer.util.GlideHelper.isValidContextForGlide(binding.root.context)) {
+            if (com.mo.moplayer.util.GlideHelper.isValidContextForGlide(binding.root.context)) {
                 Glide.with(binding.root.context)
                     .load(episode.thumbnail)
                     .placeholder(R.drawable.ic_content_placeholder)
@@ -160,6 +149,10 @@ class EpisodeAdapter(
             } else {
                 binding.ivThumbnail.setImageResource(R.drawable.ic_content_placeholder)
             }
+
+            val progress = getEpisodeProgress?.invoke(episode.id) ?: 0
+            binding.progressOverlay.visibility = if (progress > 0) View.VISIBLE else View.GONE
+            binding.progressBar.progress = progress
 
             binding.root.setOnClickListener {
                 onEpisodeClick(episode)
