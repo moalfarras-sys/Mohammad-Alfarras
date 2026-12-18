@@ -427,6 +427,11 @@ class SeriesActivity : BaseTvActivity() {
         // Add load state listener for paging
         seriesAdapter.addLoadStateListener { loadState ->
             val isRefreshing = loadState.refresh is LoadState.Loading
+            (binding.rvMovies.layoutManager as? AutoFitGridLayoutManager)?.updatePage(
+                binding.rvMovies,
+                canLoadMore = loadState.append !is LoadState.Error && !loadState.append.endOfPaginationReached,
+                refreshing = isRefreshing
+            )
             binding.loadingOverlay.visibility = if (isRefreshing && seriesAdapter.itemCount == 0) View.VISIBLE else View.GONE
 
             if (loadState.refresh is LoadState.NotLoading) {

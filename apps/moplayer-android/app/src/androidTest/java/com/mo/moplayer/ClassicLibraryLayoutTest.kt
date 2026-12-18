@@ -95,13 +95,14 @@ class ClassicLibraryLayoutTest {
             var expected = columns - 1
             repeat((itemCount - 1) / columns + 2) { row ->
                 // The TCL can receive several Downs before the next layout frame.
-                val presses = if (row == 2 && columns <= 6) 4 else 1
+                val crossesPage = row == 2 && columns <= 6
+                val presses = if (crossesPage) 60 / columns else 1
                 repeat(presses) {
                     if (expected / columns < (itemCount - 1) / columns) {
                         expected = (expected + columns).coerceAtMost(itemCount - 1)
                     }
                 }
-                waitForGrid {
+                if (!crossesPage) waitForGrid {
                     var loaded = false
                     scenario.onActivity { activity ->
                         val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
