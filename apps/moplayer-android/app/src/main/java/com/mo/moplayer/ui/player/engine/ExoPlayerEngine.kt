@@ -14,6 +14,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.LoadControl
@@ -391,7 +392,13 @@ class ExoPlayerEngine(
                 exoPlayer.prepare()
                 return
             }
-            val engineError = when (error.errorCode) {
+            // Android can wrap a 407 in ProtocolException before the HTTP data source
+            // gets a response. Do not interpret arbitrary digits in a URL as a status.
+            val accessChallenge = generateSequence<Throwable>(error) { it.cause }.take(8).any {
+                (it is HttpDataSource.InvalidResponseCodeException && it.responseCode == 407) ||
+                    isPlatformAccessChallenge(it)
+            }
+            val engineError = if (accessChallenge) PlayerEngine.PlaybackError.AccessChallenge else when (error.errorCode) {
                 PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
                 PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
                 PlaybackException.ERROR_CODE_TIMEOUT ->

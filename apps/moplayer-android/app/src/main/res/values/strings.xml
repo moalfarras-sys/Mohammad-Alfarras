@@ -650,6 +650,7 @@
     <string name="player_unavailable_use_external">Video player unavailable. Please use external player from settings.</string>
     <string name="player_not_available_restart">Video player not available. Please restart the app.</string>
     <string name="player_no_network_retry">No network connection. Check your internet and retry.</string>
+    <string name="player_access_challenge">Access required (HTTP 407). Check your network or contact your provider, then retry.</string>
     <string name="player_stream_error_after_retries">Stream error after %1$d attempts. Press Retry or use external player.</string>
     <string name="back">Back</string>
     <string name="player_opening_stream">Opening stream…</string>

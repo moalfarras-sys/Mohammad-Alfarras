@@ -238,6 +238,57 @@ class ClassicFormatsAndSearchTest {
     }
 
     @Test
+    fun accessChallengeStopsAutomaticRetriesAndAllowsManualRetry() {
+        val previous = runBlocking { preferences.getPlayerType() }
+        val host = java.net.InetAddress.getByName("127.0.0.1")
+        java.net.ServerSocket(0, 4, host).use { server ->
+            val requests = java.util.concurrent.atomic.AtomicInteger()
+            val worker = kotlin.concurrent.thread(isDaemon = true) {
+                while (!server.isClosed) {
+                    try {
+                        server.accept().use { socket ->
+                            socket.soTimeout = 2_000
+                            val input = socket.getInputStream().bufferedReader()
+                            while (!input.readLine().isNullOrEmpty()) { /* drain headers */ }
+                            requests.incrementAndGet()
+                            val response = "HTTP/1.1 407 Proxy Authentication Required\r\n" +
+                                "Content-Length: 0\r\nConnection: close\r\n\r\n"
+                            socket.getOutputStream().write(response.toByteArray())
+                        }
+                    } catch (_: java.io.IOException) {
+                        if (server.isClosed) break
+                    }
+                }
+            }
+            try {
+                runBlocking { preferences.setPlayerType(PlayerPreferences.PLAYER_INTERNAL_EXOPLAYER) }
+                startScreen(Intent(context, PlayerActivity::class.java).apply {
+                    putExtra(PlayerActivity.EXTRA_STREAM_URL, "http://127.0.0.1:${server.localPort}/channel.m3u8")
+                    putExtra(PlayerActivity.EXTRA_TITLE, "Access check")
+                    putExtra(PlayerActivity.EXTRA_TYPE, "CHANNEL")
+                })
+                fun showsChallenge() = withActivity<PlayerActivity> { player ->
+                    player.findViewById<View>(R.id.errorOverlay).isShown &&
+                        player.findViewById<TextView>(R.id.tvErrorMessage).text.toString() ==
+                            player.getString(R.string.player_access_challenge)
+                }
+                waitUntil("access message") { showsChallenge() }
+                val initial = requests.get()
+                assertTrue(initial > 0)
+                SystemClock.sleep(2_000)
+                assertEquals(initial, requests.get())
+                assertTrue(withActivity<PlayerActivity> { it.findViewById<View>(R.id.btnRetry).performClick() })
+                waitUntil("manual retry") { requests.get() > initial && showsChallenge() }
+            } finally {
+                server.close()
+                worker.join(2_500)
+                withActivity<PlayerActivity> { it.finish(); true }
+                runBlocking { preferences.setPlayerType(previous) }
+            }
+        }
+    }
+
+    @Test
     fun liveRtspAndRtmpDecodeVideo() {
         val args = InstrumentationRegistry.getArguments()
         val rtspPort = args.getString("rtspPort")

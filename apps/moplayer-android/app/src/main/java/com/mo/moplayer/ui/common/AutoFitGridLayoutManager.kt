@@ -66,7 +66,8 @@ class AutoFitGridLayoutManager(
     }
 
     fun handleLibraryKey(grid: RecyclerView, categories: RecyclerView, keyCode: Int): Boolean {
-        if (keyCode != KeyEvent.KEYCODE_DPAD_DOWN) {
+        val up = keyCode == KeyEvent.KEYCODE_DPAD_UP
+        if (!up && keyCode != KeyEvent.KEYCODE_DPAD_DOWN) {
             releaseLibraryFocus()
             return false
         }
@@ -90,28 +91,38 @@ class AutoFitGridLayoutManager(
         val from = (pendingFocus.takeIf { it != RecyclerView.NO_POSITION } ?: lastFocusedPosition)
             .coerceIn(0, itemCount - 1)
 
-        val lastRow = (itemCount - 1) / spanCount
-        val next = if (from / spanCount >= lastRow) from else (from + spanCount).coerceAtMost(itemCount - 1)
-        if (next == position && pendingFocus == RecyclerView.NO_POSITION) return true
-        grid.stopScroll()
-        pendingFocus = next
-        if (focusVisiblePoster(next)) return true
-        // A partly visible next row is already attached. Keep both rows alive by
-        // scrolling only the missing distance. A burst can coalesce into one layout.
-        val target = grid.findViewHolderForAdapterPosition(next)?.itemView
-        if (target != null && !grid.isComputingLayout && !grid.isLayoutRequested) {
-            val dy = target.bottom + paddingBottom - grid.height
-            if (dy > 0) grid.scrollBy(0, dy)
+        if (up && from < spanCount) {
+            // Let the header receive Up only after the first row is visible.
+            if (pendingFocus != RecyclerView.NO_POSITION) return true
+            releaseLibraryFocus()
+            return false
+        }
+        val next = when {
+            up -> from - spanCount
+            from / spanCount == (itemCount - 1) / spanCount -> from
+            else -> (from + spanCount).coerceAtMost(itemCount - 1)
+        }
+        if (next == from) return true
+        val awaitingLayout = pendingFocus != RecyclerView.NO_POSITION
+        if (!awaitingLayout) {
+            grid.stopScroll()
             if (focusVisiblePoster(next)) return true
         }
-        scrollToPositionWithOffset(next, 0)
+        // A remote can send many keys in one frame. Advance the logical cursor for
+        // every key, but let RecyclerView lay out only the final row of the burst.
+        // Keep the previous row visible when there is room for it.
+        pendingFocus = next
+        val rowHeight = (item ?: getChildAt(0))?.height ?: 0
+        val offset = if (up || rowHeight == 0) 0 else
+            (grid.height - paddingTop - paddingBottom - rowHeight).coerceAtLeast(0)
+        scrollToPositionWithOffset(next, offset)
         return true
     }
 
     override fun onRequestChildFocus(
         parent: RecyclerView, state: RecyclerView.State, child: View, focused: View?
     ): Boolean {
-        // Down already positioned the row. A second smooth scroll could recycle
+        // Vertical navigation already positioned the row. A second smooth scroll could recycle
         // the focused view half-way through the following key press.
         return parent === libraryGrid || super.onRequestChildFocus(parent, state, child, focused)
     }

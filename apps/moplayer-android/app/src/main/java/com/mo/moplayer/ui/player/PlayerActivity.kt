@@ -637,10 +637,15 @@ class PlayerActivity : BaseTvActivity() {
                 if (isPlaying) startProgressUpdate()
             }
             override fun onPlaybackError(error: PlayerEngine.PlaybackError) {
-                android.util.Log.w("PlayerActivity", "Playback engine error: ${error.message}")
+                android.util.Log.w("PlayerActivity", "Playback engine error: ${error.javaClass.simpleName}")
                 cancelPlaybackOpenTimeout()
                 setLoadingOverlayVisible(false)
-                if (isLiveStream) {
+                if (error === PlayerEngine.PlaybackError.AccessChallenge) {
+                    // Invalidate pending attempts. Retry remains an explicit viewer action.
+                    activePlaybackToken++
+                    liveRetryScheduled = false
+                    showPlaybackError(getString(R.string.player_access_challenge))
+                } else if (isLiveStream) {
                     handleLiveStreamError()
                 } else {
                     showPlaybackError(getString(R.string.player_stream_error_with_external_hint))

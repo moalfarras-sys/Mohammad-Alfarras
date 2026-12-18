@@ -114,6 +114,11 @@ class PlayerEngineManager internal constructor(
             override fun onBuffering(buffering: Boolean) = deliver { it.onBuffering(buffering) }
             override fun onPlaybackError(error: PlayerEngine.PlaybackError) {
                 if (!current()) return
+                // Changing decoders cannot satisfy an HTTP access challenge.
+                if (error === PlayerEngine.PlaybackError.AccessChallenge) {
+                    deliver { it.onPlaybackError(error) }
+                    return
+                }
                 val vlcMayPlay = vlcFallbackAllowed && !(isLive && LiveStreamRouting.needsMedia3(lastUrl, liveAllowedFormats))
                 if (exoDelegate.isInitialized() && source === exoDelegate.value && !fallbackActive &&
                     lastUrl.isNotEmpty() && vlcMayPlay

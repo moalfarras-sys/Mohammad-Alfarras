@@ -146,12 +146,29 @@ class ClassicLibraryLayoutTest {
                 }
             }
             assertEquals(itemCount - 1, expected)
+            // Burst upward and reverse direction before the next layout.
+            scenario.onActivity { activity ->
+                repeat(6) { i ->
+                    val code = if (i < 5) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                    activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+                }
+            }
+            val reversed = expected - 4 * columns
+            waitForGrid {
+                var retained = false
+                scenario.onActivity { activity ->
+                    val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                    retained = grid.findViewHolderForAdapterPosition(reversed)?.itemView?.hasFocus() == true
+                }
+                retained
+            }
             ClassicRemoteInput.press(KeyEvent.KEYCODE_DPAD_RIGHT, waitForIdle = false)
             scenario.onActivity { activity ->
                 val rail = activity.findViewById<RecyclerView>(R.id.rvCategories)
                 assertTrue(rail.descendantFocusability != ViewGroup.FOCUS_BLOCK_DESCENDANTS)
             }
-            verifyRecycledPoster(scenario, expected)
+            verifyRecycledPoster(scenario, reversed)
         }
     }
 

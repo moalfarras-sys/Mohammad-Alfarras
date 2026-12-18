@@ -646,6 +646,7 @@
     <string name="player_unavailable_use_external">مشغّل الفيديو غير متاح. الرجاء استخدام مشغّل خارجي من الإعدادات.</string>
     <string name="player_not_available_restart">مشغّل الفيديو غير متاح. الرجاء إعادة تشغيل التطبيق.</string>
     <string name="player_no_network_retry">لا يوجد اتصال بالشبكة. تحقّق من الإنترنت وأعد المحاولة.</string>
+    <string name="player_access_challenge">تعذّر الوصول إلى البث (HTTP 407). تحقّق من الشبكة أو تواصل مع مزوّد الخدمة، ثم أعد المحاولة.</string>
     <string name="player_stream_error_after_retries">خطأ في البث بعد %1$d محاولات. اضغط إعادة المحاولة أو استخدم مشغّلًا خارجيًا.</string>
     <string name="back">رجوع</string>
     <string name="player_opening_stream">جارٍ فتح البث…</string>
