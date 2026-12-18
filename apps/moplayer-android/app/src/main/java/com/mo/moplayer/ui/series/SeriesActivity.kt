@@ -419,7 +419,7 @@ class SeriesActivity : BaseTvActivity() {
                     if (layoutStyle == com.mo.moplayer.util.TvUiPreferences.LayoutStyle.GRID) {
                         posterGridLayoutManager(metrics.widthDp)
                     } else {
-                        androidx.recyclerview.widget.GridLayoutManager(this@SeriesActivity, 1)
+                        AutoFitGridLayoutManager(this@SeriesActivity, 1, minColumns = 1, maxColumns = 1)
                     }
             }
         }

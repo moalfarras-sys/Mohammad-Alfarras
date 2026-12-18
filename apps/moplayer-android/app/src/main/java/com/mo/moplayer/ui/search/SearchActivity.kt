@@ -8,6 +8,8 @@ import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.KeyEvent
+import android.view.MotionEvent
+import com.mo.moplayer.ui.common.AutoFitGridLayoutManager
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Toast
@@ -311,7 +313,7 @@ class SearchActivity : BaseTvActivity() {
             // Columns follow the grid's real width; each card fills its cell at poster ratio.
             val columnWidth = (SEARCH_POSTER_WIDTH_DP * resources.displayMetrics.density).toInt() +
                 resources.getDimensionPixelSize(com.mo.moplayer.R.dimen.card_margin) * 2
-            layoutManager = com.mo.moplayer.ui.common.AutoFitGridLayoutManager(
+            layoutManager = AutoFitGridLayoutManager(
                 this@SearchActivity, columnWidth, minColumns = 3, maxColumns = 10
             )
             adapter = searchAdapter
@@ -541,7 +543,24 @@ class SearchActivity : BaseTvActivity() {
         binding.animatedBackground.resumeAnimation()
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val grid = binding.rvSearchResults
+            val layout = grid.layoutManager as? AutoFitGridLayoutManager
+            if (layout?.handleLibraryKey(grid, null, event.keyCode) == true) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            (binding.rvSearchResults.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onPause() {
+        (binding.rvSearchResults.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
         super.onPause()
         binding.animatedBackground.pauseAnimation()
     }

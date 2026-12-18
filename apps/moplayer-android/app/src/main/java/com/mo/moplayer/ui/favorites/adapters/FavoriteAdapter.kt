@@ -1,6 +1,7 @@
 package com.mo.moplayer.ui.favorites.adapters
 
 import android.view.KeyEvent
+import com.mo.moplayer.ui.common.design.ClassicPosterStyle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -80,6 +81,7 @@ class FavoriteAdapter(
     inner class FavoriteViewHolder(
         private val binding: ItemContentCardBinding
     ) : RecyclerView.ViewHolder(binding.root) {
+        private val posterStyle = ClassicPosterStyle(binding.root, binding.contentLayout, binding.tvTitle, themeManager)
         
         private var remoteShortcutManager: RemoteShortcutManager? = null
         private val poster = PosterImageBinder(binding.ivPoster)
@@ -179,6 +181,7 @@ class FavoriteAdapter(
          * Update focus colors when theme changes
          */
         fun updateFocusColors(color: Int) {
+            posterStyle.refresh()
             if (binding.root.hasFocus()) {
                 binding.focusBorder?.background = FocusStyleHelper.createFocusBorder(color, binding.root.resources.displayMetrics.density)
                 binding.focusGlow?.background = FocusStyleHelper.createFocusGlow(color, binding.root.resources.displayMetrics.density)
@@ -186,6 +189,7 @@ class FavoriteAdapter(
         }
         
         fun bind(favorite: FavoriteEntity, @Suppress("UNUSED_PARAMETER") position: Int) {
+            posterStyle.refresh()
             // Reset all visible state so recycled views never show previous item data
             binding.tvTitle.text = favorite.name.ifBlank { binding.root.context.getString(R.string.unknown_title) }
             binding.ratingBadge.visibility = View.GONE

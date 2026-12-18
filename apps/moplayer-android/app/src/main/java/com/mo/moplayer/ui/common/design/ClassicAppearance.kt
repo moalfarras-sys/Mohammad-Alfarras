@@ -52,24 +52,24 @@ enum class ClassicAppearance(
 ) {
     CINEMA(
         R.string.appearance_cinema, R.string.appearance_cinema_desc,
-        background = 0xff090b12.toInt(), surface = 0xff202332.toInt(), photoShade = 0.54f, atmosphere = 0.32f,
+        background = 0xff0D0D16.toInt(), surface = 0xff292636.toInt(), photoShade = 0.54f, atmosphere = 0.32f,
         panelBackground = 0xDA0E111B.toInt(), cardBackground = 0xAD191D2B.toInt(),
         panelBorderAlpha = 0.24f, panelCornerDp = 14f, accentTintStrength = 0.05f,
-        showsSky = true, livingSky = false, decorative = true, spotlightWeight = 0.56f, glow = 0xFFEFA46E.toInt(), skyGrade = 0.14f, homeStyle = HomeStyle.BILLBOARD,
+        showsSky = true, livingSky = false, decorative = true, spotlightWeight = 0.56f, glow = 0xFFFFD095.toInt(), skyGrade = 0.14f, homeStyle = HomeStyle.BILLBOARD,
     ),
     LIVING(
         R.string.appearance_living, R.string.appearance_living_desc,
-        background = 0xff081625.toInt(), surface = 0xff172d43.toInt(), photoShade = 0.38f, atmosphere = 0.68f,
-        panelBackground = 0xCC0D1E32.toInt(), cardBackground = 0x9C152B42.toInt(),
+        background = 0xff050F1F.toInt(), surface = 0xff162F4B.toInt(), photoShade = 0.38f, atmosphere = 0.68f,
+        panelBackground = 0xE00A1C33.toInt(), cardBackground = 0xCB102843.toInt(),
         panelBorderAlpha = 0.28f, panelCornerDp = 18f, accentTintStrength = 0.08f,
-        showsSky = true, livingSky = true, decorative = true, spotlightWeight = 0.34f, glow = 0xFF6FB6FF.toInt(), skyGrade = 0f, homeStyle = HomeStyle.POSTER,
+        showsSky = true, livingSky = true, decorative = true, spotlightWeight = 0.34f, glow = 0xFF65D5FF.toInt(), skyGrade = 0f, homeStyle = HomeStyle.POSTER,
     ),
     GLASS(
         R.string.appearance_glass, R.string.appearance_glass_desc,
-        background = 0xff0a221f.toInt(), surface = 0xff1d403b.toInt(), photoShade = 0.28f, atmosphere = 0.58f,
-        panelBackground = 0xB8163231.toInt(), cardBackground = 0x8F1E423E.toInt(),
+        background = 0xff061D20.toInt(), surface = 0xff123D40.toInt(), photoShade = 0.28f, atmosphere = 0.58f,
+        panelBackground = 0xCC0B3037.toInt(), cardBackground = 0x8F1E423E.toInt(),
         panelBorderAlpha = 0.42f, panelCornerDp = 20f, accentTintStrength = 0.12f,
-        showsSky = true, livingSky = true, decorative = true, spotlightWeight = 0.42f, glow = 0xFF7EE8D6.toInt(), skyGrade = 0.16f, homeStyle = HomeStyle.COMPACT,
+        showsSky = true, livingSky = true, decorative = true, spotlightWeight = 0.42f, glow = 0xFF69F4D5.toInt(), skyGrade = 0.16f, homeStyle = HomeStyle.COMPACT,
     ),
     PURE(
         R.string.appearance_pure, R.string.appearance_pure_desc,
@@ -91,22 +91,32 @@ enum class ClassicAppearance(
     /** Warm amber and wood tones with soft, generous corners and a living sky. */
     SUNSET(
         R.string.appearance_sunset, R.string.appearance_sunset_desc,
-        background = 0xff170d0a.toInt(), surface = 0xff3d2419.toInt(), photoShade = 0.42f, atmosphere = 0.62f,
-        panelBackground = 0xCC26150F.toInt(), cardBackground = 0xA8361F16.toInt(),
+        background = 0xff1B0E18.toInt(), surface = 0xff452438.toInt(), photoShade = 0.42f, atmosphere = 0.62f,
+        panelBackground = 0xDE2A1321.toInt(), cardBackground = 0xC93D1D28.toInt(),
         panelBorderAlpha = 0.30f, panelCornerDp = 24f, accentTintStrength = 0.11f,
-        showsSky = true, livingSky = true, decorative = true, spotlightWeight = 0.40f, glow = 0xFFFF9F5A.toInt(), skyGrade = 0.58f, homeStyle = HomeStyle.POSTER,
+        showsSky = true, livingSky = true, decorative = true, spotlightWeight = 0.40f, glow = 0xFFFFB874.toInt(), skyGrade = 0.58f, homeStyle = HomeStyle.POSTER,
     ),
 
     /** Deep violet with sharp corners and glowing accent edges. */
     NEON(
         R.string.appearance_neon, R.string.appearance_neon_desc,
-        background = 0xff0a0614.toInt(), surface = 0xff24133d.toInt(), photoShade = 0.50f, atmosphere = 0.50f,
+        background = 0xff09081C.toInt(), surface = 0xff281B4C.toInt(), photoShade = 0.50f, atmosphere = 0.50f,
         panelBackground = 0xD1130B26.toInt(), cardBackground = 0xAD1D1032.toInt(),
         panelBorderAlpha = 0.58f, panelCornerDp = 8f, accentTintStrength = 0.18f,
-        showsSky = true, livingSky = true, decorative = true, spotlightWeight = 0.42f, glow = 0xFFFF4FD8.toInt(), skyGrade = 0.62f, homeStyle = HomeStyle.POSTER,
+        showsSky = true, livingSky = true, decorative = true, spotlightWeight = 0.42f, glow = 0xFFDE79FF.toInt(), skyGrade = 0.62f, homeStyle = HomeStyle.POSTER,
     );
 
     companion object {
         fun fromStorage(value: String?): ClassicAppearance = entries.firstOrNull { it.name == value } ?: LIVING
     }
 }
+
+/** Retain the selected accent while giving each look its own light temperature. */
+internal fun ClassicAppearance.highlight(accent: Int): Int =
+    androidx.core.graphics.ColorUtils.blendARGB(accent, glow, when (this) {
+        ClassicAppearance.NOIR -> 0.88f
+        ClassicAppearance.PURE -> 0.62f
+        ClassicAppearance.LIVING -> 0.46f
+        ClassicAppearance.GLASS, ClassicAppearance.SUNSET -> 0.72f
+        ClassicAppearance.CINEMA, ClassicAppearance.NEON -> 0.58f
+    })

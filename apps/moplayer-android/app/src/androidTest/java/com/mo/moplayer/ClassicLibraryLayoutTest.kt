@@ -79,6 +79,19 @@ class ClassicLibraryLayoutTest {
                 columns > 0
             }
 
+            // Reproduce the TCL boundary: leave only a strip of the following
+            // row attached. One isolated press must land on the next title.
+            scenario.onActivity { activity ->
+                val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                val first = requireNotNull(grid.findViewHolderForAdapterPosition(columns - 1)).itemView
+                val margin = (first.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+                (grid.layoutParams as android.widget.LinearLayout.LayoutParams).also { params ->
+                    params.weight = 0f
+                    params.height = (first.bottom + margin + grid.paddingBottom + 3).coerceAtMost(grid.height)
+                    grid.layoutParams = params
+                }
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             var expected = columns - 1
             repeat((itemCount - 1) / columns + 2) { row ->
                 // The TCL can receive several Downs before the next layout frame.
@@ -116,6 +129,23 @@ class ClassicLibraryLayoutTest {
                     focused == expected
                 }
                 if (row == 0) {
+                    scenario.onActivity { activity ->
+                        val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                        (grid.layoutParams as android.widget.LinearLayout.LayoutParams).also { params ->
+                            params.weight = 1f
+                            params.height = 0
+                            grid.layoutParams = params
+                        }
+                    }
+                    waitForGrid {
+                        var ready = false
+                        scenario.onActivity { activity ->
+                            val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                            ready = !grid.isLayoutRequested &&
+                                grid.findViewHolderForAdapterPosition(expected)?.itemView?.hasFocus() == true
+                        }
+                        ready
+                    }
                     // Leaving for playback must not restore the first attached
                     // poster just because it has the same layout ID.
                     scenario.moveToState(Lifecycle.State.CREATED)

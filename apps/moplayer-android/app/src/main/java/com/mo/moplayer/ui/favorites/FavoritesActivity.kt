@@ -3,6 +3,8 @@ package com.mo.moplayer.ui.favorites
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
+import com.mo.moplayer.ui.common.AutoFitGridLayoutManager
 import android.view.View
 import android.widget.Toast
 import androidx.activity.viewModels
@@ -137,7 +139,7 @@ class FavoritesActivity : BaseTvActivity() {
             val density = resources.displayMetrics.density
             val columnWidth = (FAVORITE_POSTER_WIDTH_DP * density).toInt() +
                 resources.getDimensionPixelSize(com.mo.moplayer.R.dimen.card_margin) * 2
-            layoutManager = com.mo.moplayer.ui.common.AutoFitGridLayoutManager(
+            layoutManager = AutoFitGridLayoutManager(
                 this@FavoritesActivity, columnWidth, minColumns = 3, maxColumns = 10
             )
             adapter = favoritesAdapter
@@ -284,7 +286,24 @@ class FavoritesActivity : BaseTvActivity() {
         binding.animatedBackground.resumeAnimation()
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            val grid = binding.rvFavorites
+            val layout = grid.layoutManager as? AutoFitGridLayoutManager
+            if (layout?.handleLibraryKey(grid, null, event.keyCode) == true) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            (binding.rvFavorites.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     override fun onPause() {
+        (binding.rvFavorites.layoutManager as? AutoFitGridLayoutManager)?.releaseLibraryFocus()
         super.onPause()
         binding.animatedBackground.pauseAnimation()
     }

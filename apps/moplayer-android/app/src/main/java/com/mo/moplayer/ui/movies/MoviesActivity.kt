@@ -9,7 +9,6 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
 import com.mo.moplayer.ui.common.AutoFitGridLayoutManager
@@ -467,7 +466,7 @@ class MoviesActivity : BaseTvActivity() {
                     if (layoutStyle == com.mo.moplayer.util.TvUiPreferences.LayoutStyle.GRID) {
                         posterGridLayoutManager(metrics.widthDp)
                     } else {
-                        GridLayoutManager(this@MoviesActivity, 1)
+                        AutoFitGridLayoutManager(this@MoviesActivity, 1, minColumns = 1, maxColumns = 1)
                     }
             }
         }

@@ -13,10 +13,11 @@ internal class LibraryReturnFocus(private val keyAt: (Int) -> String?) {
 
     fun remember(grid: RecyclerView) {
         cancel()
-        val item = grid.findFocus()?.let(grid::findContainingItemView) ?: return
-        val position = grid.getChildAdapterPosition(item)
+        val cursor = (grid.layoutManager as? AutoFitGridLayoutManager)?.remotePosition(grid)
+        val position = cursor ?: grid.findFocus()?.let(grid::findContainingItemView)
+            ?.let(grid::getChildAdapterPosition) ?: return
         if (position == RecyclerView.NO_POSITION) return
-        saved = Poster(position, keyAt(position) ?: return, !grid.isInTouchMode)
+        saved = Poster(position, keyAt(position) ?: return, cursor != null || !grid.isInTouchMode)
     }
 
     fun restore(grid: RecyclerView) {
@@ -42,7 +43,9 @@ internal class LibraryReturnFocus(private val keyAt: (Int) -> String?) {
                 }
                 val item = grid.findViewHolderForAdapterPosition(poster.position)?.itemView
                 val layout = grid.layoutManager
-                if (item == null && poster.remote && canReposition && layout is LinearLayoutManager) {
+                val clipped = item == null || item.bottom <= grid.paddingTop ||
+                    item.top >= grid.height - grid.paddingBottom
+                if (clipped && poster.remote && canReposition && layout is LinearLayoutManager) {
                     // A narrower window can move the selected title beyond the attached rows.
                     // Bring it back once and let the next layout attach its view before focusing.
                     layout.scrollToPositionWithOffset(poster.position, 0)
