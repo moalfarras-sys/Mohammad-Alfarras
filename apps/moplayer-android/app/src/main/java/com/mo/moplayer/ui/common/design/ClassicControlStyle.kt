@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils.blendARGB
@@ -34,6 +35,19 @@ class ClassicControlStyle(private val look: ClassicAppearance, accent: Int) {
             }
             is TextView -> view.setTextColor(text)
         }
+    }
+
+    /** One focus owner for the row. Labels follow its state, switches retain their checked tint. */
+    fun applyRow(row: View) {
+        applyTo(row)
+        fun syncLabels(group: ViewGroup) {
+            for (index in 0 until group.childCount) {
+                val child = group.getChildAt(index)
+                if (child is android.widget.CompoundButton || child.isFocusable) continue
+                if (child is ViewGroup) syncLabels(child) else foreground(child)
+            }
+        }
+        if (row is ViewGroup) syncLabels(row)
     }
 
     fun applyTo(view: View, pill: Boolean = false) {

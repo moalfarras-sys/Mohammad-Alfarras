@@ -95,7 +95,6 @@ class LoginActivity : AppCompatActivity() {
     
     // Animation Sets
     private var logoAnimatorSet: AnimatorSet? = null
-    private var loadingAnimatorSet: AnimatorSet? = null
 
     private val exitHelper: ExitHelper by lazy { ExitHelper(this) }
 
@@ -139,19 +138,6 @@ class LoginActivity : AppCompatActivity() {
         uri?.let { handleM3uFile(it) }
     }
     
-    // Marketing Text for Loading
-    private val marketingMessages = arrayOf(
-        R.string.marketing_connecting,
-        R.string.marketing_4k,
-        R.string.marketing_thousands,
-        R.string.marketing_professional,
-        R.string.marketing_passion,
-        R.string.marketing_unlimited,
-        R.string.marketing_premium,
-        R.string.marketing_smart
-    )
-    private var currentMarketingIndex = 0
-    private val marketingHandler = Handler(Looper.getMainLooper())
     private var animationTime = 0f
     @Volatile
     private var startupResolved = false
@@ -484,6 +470,15 @@ class LoginActivity : AppCompatActivity() {
 
     private fun setupKeyboard() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        val handheld = !isTvDevice()
+        binding.keyboardAction.setOnClickListener {
+            when (currentFocus) {
+                binding.etServerUrlClean -> binding.etUsernameClean.requestFocus()
+                binding.etUsernameClean -> binding.etPasswordClean.requestFocus()
+                binding.etPasswordClean -> if (binding.btnConnectClean.isEnabled) binding.btnConnectClean.performClick()
+                binding.etM3uUrlClean -> if (binding.btnImportM3uClean.isEnabled) binding.btnImportM3uClean.performClick()
+            }
+        }
         val scroll = binding.loginScroll
         // NestedScrollView otherwise starts a second smooth scroll on resize,
         // moving the active field above its label on a short landscape screen.
@@ -492,6 +487,16 @@ class LoginActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             if ((scroll.layoutParams as MarginLayoutParams).bottomMargin != base + keyboard) {
+                if (handheld) {
+                    val compact = keyboard > 0 && binding.viewFlipperLoginClean.isVisible
+                    binding.loginBrand.isVisible = !compact
+                    binding.weatherWidget.alpha = if (compact) 0f else 0.88f
+                    binding.loginSplit.setGuidelinePercent(if (compact) 0.32f else 0.46f)
+                    binding.keyboardAction.updateLayoutParams<MarginLayoutParams> { bottomMargin = keyboard }
+                    binding.keyboardAction.isVisible = compact && currentFocus is EditText
+                    binding.btnConnectClean.isVisible = !compact
+                    binding.btnImportM3uClean.isVisible = !compact
+                }
                 scroll.updateLayoutParams<MarginLayoutParams> { bottomMargin = base + keyboard }
                 scroll.doOnPreDraw {
                     if (keyboard > 0) alignEditor()
@@ -507,6 +512,14 @@ class LoginActivity : AppCompatActivity() {
         val scroll = binding.loginScroll
         val field = currentFocus as? EditText ?: return
         if (!field.isShown) return
+        if (!binding.loginBrand.isVisible) {
+            binding.keyboardAction.setText(when (field) {
+                binding.etPasswordClean -> R.string.login_connect_account
+                binding.etM3uUrlClean -> R.string.login_import_link
+                else -> R.string.living_setup_next
+            })
+            binding.keyboardAction.isVisible = true
+        }
         val bounds = Rect()
         field.getDrawingRect(bounds)
         scroll.offsetDescendantRectToMyCoords(field, bounds)
@@ -1068,17 +1081,18 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun observeViewModel() {
+        viewModel.loadingMessage.observe(this) { message ->
+            binding.importStatus.text = message
+        }
         viewModel.isLoading.observe(this) { isLoading ->
             binding.loadingOverlayClean.isVisible = isLoading
+            binding.keyboardAction.isEnabled = !isLoading
 
+            // Keep the form stable while the provider response and local import are in flight.
             if (isLoading) {
-                startLoadingAnimations()
-                startMarketingTextRotation()
-            } else {
-                stopLoadingAnimations()
-                stopMarketingTextRotation()
+                hideKeyboard()
+                binding.loadingOverlayClean.requestFocus()
             }
-
             binding.btnPasteSource.isEnabled = remoteSetupEnabled && !isLoading
             binding.btnConnectClean.isEnabled = remoteSetupEnabled && !isLoading
             binding.btnImportM3uClean.isEnabled = remoteSetupEnabled && !isLoading
@@ -1141,77 +1155,6 @@ class LoginActivity : AppCompatActivity() {
         } else {
             message
         }
-    }
-
-    private fun startMarketingTextRotation() {
-        currentMarketingIndex = 0
-        rotateMarketingText()
-    }
-
-    private fun rotateMarketingText() {
-        if (binding.loadingOverlayClean.isVisible) {
-            binding.tvMarketingTextClean.animate()
-                .alpha(0f)
-                .setDuration(400)
-                .withEndAction {
-                    currentMarketingIndex = (currentMarketingIndex + 1) % marketingMessages.size
-                    binding.tvMarketingTextClean.setText(marketingMessages[currentMarketingIndex])
-                    
-                    binding.tvMarketingTextClean.animate()
-                        .alpha(1f)
-                        .setDuration(400)
-                        .start()
-                }
-                .start()
-
-            marketingHandler.postDelayed({
-                rotateMarketingText()
-            }, 3000)
-        }
-    }
-
-    private fun stopMarketingTextRotation() {
-        marketingHandler.removeCallbacksAndMessages(null)
-    }
-
-    private fun startLoadingAnimations() {
-        val logoPulse = ObjectAnimator.ofFloat(
-            binding.loadingLogoClean, "alpha", 1f, 0.6f, 1f
-        ).apply {
-            duration = 900
-            repeatCount = 1
-            interpolator = AccelerateDecelerateInterpolator()
-        }
-
-        val logoScale = ObjectAnimator.ofFloat(
-            binding.loadingLogoClean, "scaleX", 1f, 1.05f, 1f
-        ).apply {
-            duration = 900
-            repeatCount = 1
-            interpolator = AccelerateDecelerateInterpolator()
-        }
-
-        val logoScaleY = ObjectAnimator.ofFloat(
-            binding.loadingLogoClean, "scaleY", 1f, 1.05f, 1f
-        ).apply {
-            duration = 900
-            repeatCount = 1
-            interpolator = AccelerateDecelerateInterpolator()
-        }
-
-        loadingAnimatorSet = AnimatorSet().apply {
-            playTogether(logoPulse, logoScale, logoScaleY)
-            start()
-        }
-    }
-
-    private fun stopLoadingAnimations() {
-        loadingAnimatorSet?.cancel()
-        loadingAnimatorSet = null
-        
-        binding.loadingLogoClean.alpha = 1f
-        binding.loadingLogoClean.scaleX = 1f
-        binding.loadingLogoClean.scaleY = 1f
     }
 
     private fun attemptXtreamConnect() {
@@ -1393,10 +1336,8 @@ class LoginActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (!::binding.isInitialized) return
-        marketingHandler.removeCallbacksAndMessages(null)
         websiteSourceHandler.removeCallbacksAndMessages(null)
         logoAnimatorSet?.cancel()
-        loadingAnimatorSet?.cancel()
         focusIconAnimators.values.forEach { it.cancel() }
         focusIconAnimators.clear()
         exitHelper.dismissDialog()
@@ -1545,7 +1486,7 @@ class LoginActivity : AppCompatActivity() {
 
         // Primary & secondary CTA buttons synchronized with ThemeManager + ButtonStyleHelper
         val primaryForeground = buttonStyleHelper.createThemedButtonTextColors()
-        listOf(binding.btnConnectClean, binding.btnImportM3uClean).forEach { cta ->
+        listOf(binding.btnConnectClean, binding.btnImportM3uClean, binding.keyboardAction).forEach { cta ->
             cta.backgroundTintList = null
             setBackgroundPreservingPadding(cta, buttonStyleHelper.createThemedButtonBackground(this))
             cta.setTextColor(primaryForeground)

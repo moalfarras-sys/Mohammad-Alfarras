@@ -106,6 +106,7 @@ class SeriesDetailViewModel @Inject constructor(
                     val details = result.data
                     details?.series?.let { _series.value = it }
                     cachedEpisodes = details?.episodes.orEmpty()
+                        .sortedWith(compareBy<EpisodeEntity> { it.seasonNumber }.thenBy { it.episodeNumber })
                     val seasonsList = cachedEpisodes
                         .map { it.seasonNumber }
                         .filter { it > 0 }
@@ -115,7 +116,8 @@ class SeriesDetailViewModel @Inject constructor(
                     
                     _seasons.value = seasonsList
                     
-                    selectSeason(seasonsList.firstOrNull() ?: 1)
+                    val target = suggestedEpisode()
+                    selectSeason(target?.seasonNumber?.takeIf { it in seasonsList } ?: seasonsList.first())
                 }
                 is Resource.Error -> {
                     // Fallback لموسم واحد في حالة الخطأ
@@ -135,7 +137,25 @@ class SeriesDetailViewModel @Inject constructor(
         }
     }
 
+    /** History is newest first. Respect the viewer's season choice when browsing manually. */
+    private fun suggestedEpisode(): EpisodeEntity? {
+        val history = _episodeProgress.value.orEmpty()
+        if (history.isEmpty()) return null
+        val ids = cachedEpisodes.mapTo(hashSetOf()) { it.episodeId }
+        val last = history.keys.firstOrNull { it in ids } ?: return null
+        val index = cachedEpisodes.indexOfFirst { it.episodeId == last }
+        if (getEpisodeProgress(last) < 95) return cachedEpisodes[index]
+        return cachedEpisodes.asSequence().drop(index + 1).firstOrNull { getEpisodeProgress(it.episodeId) < 95 }
+    }
+
+    fun suggestedInSeason(): Episode? {
+        val list = _episodes.value.orEmpty()
+        val target = suggestedEpisode()?.episodeId
+        return list.firstOrNull { it.id == target } ?: list.firstOrNull { getEpisodeProgress(it.id) < 95 } ?: list.firstOrNull()
+    }
+
     fun selectSeason(seasonNumber: Int) {
+        if (_currentSeason.value != seasonNumber) _focusedEpisode.value = null
         _currentSeason.value = seasonNumber
 
         viewModelScope.launch {

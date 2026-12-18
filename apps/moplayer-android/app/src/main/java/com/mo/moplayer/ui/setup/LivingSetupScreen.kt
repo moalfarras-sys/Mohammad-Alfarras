@@ -182,7 +182,7 @@ private fun StepRail(current: SetupStep, modifier: Modifier) {
     val colors = LocalLivingColors.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("MoPlayer", color = LivingTokens.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.living_setup_edition), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.living_setup_edition, com.mo.moplayer.BuildConfig.VERSION_NAME.substringBefore("-")), color = colors.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(14.dp))
         SetupStep.entries.forEach { s ->
             val done = s.ordinal < current.ordinal

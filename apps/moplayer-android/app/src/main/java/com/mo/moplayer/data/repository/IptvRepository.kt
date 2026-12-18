@@ -441,7 +441,8 @@ class IptvRepository @Inject constructor(
         query: String,
         filters: UnifiedSearchFilters = UnifiedSearchFilters(),
         serverScope: ServerScope = ServerScope.ACTIVE,
-        limit: Int = 100
+        limit: Int = 100,
+        recoverMisses: Boolean = false
     ): List<UnifiedSearchHit> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         if (cleanQuery.isEmpty()) return@withContext emptyList()
@@ -472,7 +473,12 @@ class IptvRepository @Inject constructor(
             val matches = if (rows.size < limit) {
                 rows + contentSearchDao.searchLikeByServer(serverId, cleanQuery, limit, contentTypes)
             } else rows
-            indexedResults += matches.mapNotNull { row ->
+            val prefixes = if (recoverMisses && matches.isEmpty()) TitleRecovery.prefixQuery(cleanQuery) else ""
+            val titles = if (prefixes.isEmpty()) matches else {
+                contentSearchDao.recoveryCandidates(serverId, contentTypes, prefixes)
+                    .filter { TitleRecovery.matches(cleanQuery, it.title) }
+            }
+            indexedResults += titles.mapNotNull { row ->
                 val type = row.contentType.toUnifiedTypeOrNull() ?: return@mapNotNull null
                 UnifiedSearchHit(
                     serverId = row.serverId,

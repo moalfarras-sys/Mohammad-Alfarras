@@ -95,6 +95,7 @@
         app:layout_constraintGuide_percent="0.46" />
 
     <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/loginBrand"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="28dp"
@@ -191,6 +192,24 @@
             app:layout_constraintTop_toBottomOf="@id/tvLoginTitle" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- When a phone IME leaves a single row of space, keep its action beside the editor. -->
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/keyboardAction"
+        style="@style/LoginAction"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:paddingHorizontal="8dp"
+        android:layout_marginHorizontal="12dp"
+        android:focusable="false"
+        android:visibility="gone"
+        android:textSize="16sp"
+        app:layout_constraintWidth_max="204dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/loginSplit"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/loginScroll"
@@ -625,7 +644,7 @@
         android:id="@+id/loadingOverlayClean"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/classic_cinema_plate"
+        android:background="#EF060E1B"
         android:clickable="true"
         android:elevation="10dp"
         android:focusable="true"
@@ -639,45 +658,44 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
+            android:layout_marginHorizontal="24dp"
             android:gravity="center"
             android:orientation="vertical">
 
-            <FrameLayout
-                android:id="@+id/loadingLogoClean"
-                android:layout_width="@dimen/login_clean_loading_logo_size"
-                android:layout_height="@dimen/login_clean_loading_logo_size"
-                android:background="@android:color/transparent">
-
-                <ImageView
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:layout_gravity="center"
-                    android:contentDescription="@string/cd_logo"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/classic_launch_logo" />
-            </FrameLayout>
-
-            <ProgressBar
-                android:id="@+id/loadingProgressClean"
-                style="?android:attr/progressBarStyleLarge"
-                android:layout_width="72dp"
+            <ImageView
+                android:layout_width="156dp"
                 android:layout_height="72dp"
-                android:layout_marginTop="26dp"
-                android:indeterminateTint="#28358D" />
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/moplayer_brand_mark" />
 
             <TextView
-                android:id="@+id/tvMarketingTextClean"
+                android:id="@+id/importStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="24dp"
-                android:shadowColor="@color/login_white_subtle"
-                android:shadowDx="0"
-                android:shadowDy="0"
-                android:shadowRadius="10"
-                android:text="@string/marketing_connecting"
-                android:textAlignment="center"
-                android:textColor="#192656"
-                android:textSize="@dimen/login_marketing_text_size" />
+                android:layout_marginTop="16dp"
+                android:fontFamily="@font/ui_body_bold"
+                android:gravity="center"
+                android:text="@string/login_connecting"
+                android:textColor="@android:color/white"
+                android:textSize="21sp" />
+
+            <ProgressBar
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="248dp"
+                android:layout_height="8dp"
+                android:layout_marginTop="14dp"
+                android:indeterminate="true"
+                android:indeterminateTint="#8CBCFF" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:gravity="center"
+                android:text="@string/import_library_hint"
+                android:textColor="#BCD0EE"
+                android:textSize="15sp" />
         </LinearLayout>
     </FrameLayout>
 

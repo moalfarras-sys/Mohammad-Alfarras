@@ -138,41 +138,9 @@ class FootballService @Inject constructor(
     
     suspend fun fetchLiveMatch(forceRefresh: Boolean = false): Result<LiveMatchData?> {
         val result = fetchFootballData(forceRefresh)
-        return result.map { data ->
-            // Prioritize useful TV information:
-            // 1. Live top competition
-            // 2. Recently finished top match/result
-            // 3. Next upcoming top match
-            
-            val matches = data.matches
-            if (matches.isEmpty()) return@map null
-            
-            val ranked = matches.sortedWith(
-                compareByDescending<LiveMatchData> { it.competitionPriority }
-                    .thenByDescending { if (it.isLive) 1 else 0 }
-                    .thenBy { it.timestamp }
-            )
-
-            val live = ranked.firstOrNull { it.isLive }
-            if (live != null) return@map live
-
-            val nowSeconds = System.currentTimeMillis() / 1000L
-            val twoDaysAgo = nowSeconds - (2L * 24L * 60L * 60L)
-            val finished = ranked
-                .filter { it.isFinished && it.timestamp >= twoDaysAgo }
-                .maxWithOrNull(compareBy<LiveMatchData> { it.competitionPriority }.thenBy { it.timestamp })
-            if (finished != null) return@map finished
-
-            val upcoming = ranked.filter { it.isUpcoming }.minByOrNull { it.timestamp }
-            if (upcoming != null) return@map upcoming
-
-            val anyRecent = ranked.maxByOrNull { it.timestamp }
-            if (anyRecent != null) return@map anyRecent
-
-            null
-        }
+        return result.map { it.homeFixture(System.currentTimeMillis() / 1000L) }
     }
-    
+
     private fun parseProxyFootballData(root: JSONObject): FootballData {
         val responseArray = root.optJSONArray("matches") ?: JSONArray()
         val matches = parseProxyMatchArray(responseArray)
@@ -353,6 +321,17 @@ data class FootballData(
     val nextDay: List<LiveMatchData> = emptyList(),
     val importantMatches: List<LiveMatchData> = emptyList()
 )
+
+/** The feed can mix a historical tournament with this week's fixtures, even in the live slot. */
+internal fun FootballData.homeFixture(nowSeconds: Long): LiveMatchData? {
+    val schedule = matches + today + nextDay + previousDay + importantMatches
+    val live = schedule.filter { it.isLive && it.timestamp in (nowSeconds - 4 * 3600)..(nowSeconds + 300) }
+    if (live.isNotEmpty()) return live.maxByOrNull { it.competitionPriority }
+    val upcoming = schedule.filter { it.isUpcoming && it.timestamp in nowSeconds..(nowSeconds + 48 * 3600) }
+    return upcoming.minByOrNull { it.timestamp }
+        ?: schedule.filter { it.isFinished && it.timestamp in (nowSeconds - 48 * 3600)..nowSeconds }
+            .maxByOrNull { it.timestamp }
+}
 
 data class LiveMatchData(
     val leagueName: String?,

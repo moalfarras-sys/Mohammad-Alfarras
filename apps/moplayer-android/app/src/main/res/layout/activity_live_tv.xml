@@ -19,13 +19,6 @@
         android:alpha="0.62"
         android:background="@drawable/bg_live_cinematic_base" />
 
-    <!-- VLC Player Surface (Full Screen Background) -->
-    <org.videolan.libvlc.util.VLCVideoLayout
-        android:id="@+id/vlcVideoLayout"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@android:color/transparent" />
-
     <LinearLayout
         android:id="@+id/liveIdleBackdrop"
         android:layout_width="match_parent"
@@ -45,7 +38,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="12dp"
             android:fontFamily="@font/ui_body_medium"
             android:text="@string/live_tv_channel_list"
             android:textColor="@color/cinematic_text_primary"
@@ -90,10 +83,10 @@
             android:id="@+id/leftPanel"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="26"
-            android:layout_marginStart="18dp"
-            android:layout_marginTop="18dp"
-            android:layout_marginBottom="18dp"
+            android:layout_weight="23"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
             android:background="@drawable/bg_panel_floating_glass"
             android:orientation="vertical"
             android:paddingTop="16dp">
@@ -180,9 +173,9 @@
             android:id="@+id/centerPanel"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="47"
-            android:layout_marginTop="18dp"
-            android:layout_marginBottom="18dp"
+            android:layout_weight="43"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
             android:background="@drawable/bg_panel_floating_glass"
             android:orientation="vertical"
             android:paddingTop="16dp">
@@ -377,13 +370,13 @@
             android:id="@+id/previewPanel"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="27"
-            android:layout_marginTop="18dp"
-            android:layout_marginEnd="18dp"
-            android:layout_marginBottom="18dp"
+            android:layout_weight="34"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="12dp"
             android:background="@drawable/bg_panel_floating_glass"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="10dp">
 
             <!-- Mini Video Preview Container: always 16:9; shows the channel logo when no video -->
             <com.mo.moplayer.ui.common.AspectRatioFrameLayout
@@ -407,7 +400,7 @@
                     android:layout_height="match_parent"
                     app:cardBackgroundColor="@color/color_black"
                     app:cardCornerRadius="12dp"
-                    app:cardElevation="8dp">
+                    app:cardElevation="0dp">
 
                     <org.videolan.libvlc.util.VLCVideoLayout
                         android:id="@+id/miniPreviewVlcLayout"
@@ -455,6 +448,7 @@
                 <!-- "LIVE" Badge -->
                 <TextView
                     android:id="@+id/tvLiveBadge"
+                    android:visibility="gone"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_gravity="top|end"
@@ -465,7 +459,7 @@
                     android:paddingVertical="4dp"
                     android:text="@string/badge_live"
                     android:textColor="@android:color/white"
-                    android:textSize="10sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
             </com.mo.moplayer.ui.common.AspectRatioFrameLayout>
@@ -498,7 +492,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="16dp">
+                    android:padding="10dp">
 
                     <!-- Channel Logo + Name Row -->
                     <LinearLayout
@@ -555,9 +549,8 @@
                                 android:maxLines="2"
                                 android:textDirection="locale"
                                 android:textAlignment="viewStart"
-                                android:tag="accent_text"
                                 android:textColor="@color/liquid_text_primary"
-                                android:textSize="15sp"
+                                android:textSize="17sp"
                                 android:textStyle="bold"
                                 tools:text="Discovery Channel HD" />
 
@@ -660,6 +653,7 @@
 
                     <!-- Divider -->
                     <View
+                        android:id="@+id/nextDivider"
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
                         android:layout_marginVertical="12dp"
@@ -667,15 +661,17 @@
 
                     <!-- Next Program Header -->
                     <TextView
+                        android:id="@+id/nextHeader"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/next_program"
                         android:textColor="@color/liquid_text_tertiary"
-                        android:textSize="10sp"
+                        android:textSize="12sp"
                         android:textStyle="bold" />
 
                     <!-- Next Program -->
                     <LinearLayout
+                        android:id="@+id/nextLine"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
@@ -746,7 +742,7 @@
                             android:paddingHorizontal="8dp"
                             android:paddingVertical="2dp"
                             android:textColor="@color/liquid_accent_primary"
-                            android:textSize="10sp"
+                            android:textSize="12sp"
                             android:textStyle="bold"
                             android:visibility="gone"
                             tools:text="Catch-up 7d"
@@ -795,7 +791,7 @@
                                 android:maxLines="1"
                                 android:text="@string/live_tv_action_favorite"
                                 android:textColor="@color/liquid_text_primary"
-                                android:textSize="10sp"
+                                android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
@@ -835,7 +831,7 @@
                                 android:maxLines="1"
                                 android:text="@string/archive_title"
                                 android:textColor="@color/liquid_text_primary"
-                                android:textSize="10sp"
+                                android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
@@ -872,7 +868,7 @@
                                 android:maxLines="1"
                                 android:text="@string/live_tv_action_guide"
                                 android:textColor="@color/liquid_text_primary"
-                                android:textSize="10sp"
+                                android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
@@ -907,7 +903,7 @@
                                 android:maxLines="1"
                                 android:text="@string/live_tv_action_options"
                                 android:textColor="@color/liquid_text_primary"
-                                android:textSize="10sp"
+                                android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
 
@@ -936,7 +932,7 @@
                     android:fontFamily="@font/ui_body_regular"
                     android:tag="accent_text"
                     android:textColor="@color/liquid_accent_primary"
-                    android:textSize="34sp"
+                    android:textSize="23sp"
                     android:textStyle="bold"
                     tools:text="14:35" />
 
@@ -945,6 +941,35 @@
         </LinearLayout>
 
     </LinearLayout>
+
+    <!-- Keep one attached video surface. The frame docks above the browser during playback. -->
+    <FrameLayout
+        android:id="@+id/liveVideoFrame"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <org.videolan.libvlc.util.VLCVideoLayout
+            android:id="@+id/vlcVideoLayout"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@android:color/transparent" />
+
+        <TextView
+            android:id="@+id/dockedChannelName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="#B0071220"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="5dp"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- ======================= -->
     <!-- Channel Info Bar (Top)  -->

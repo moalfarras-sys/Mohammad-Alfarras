@@ -1421,6 +1421,7 @@ class PlayerActivity : BaseTvActivity() {
         val changed = lastBufferingUiVisible == null || lastBufferingUiVisible != visible
         if (changed || now - lastBufferingUiUpdateAtMs >= BUFFERING_UI_THROTTLE_MS) {
             binding.loadingOverlay.visibility = if (visible) View.VISIBLE else View.GONE
+            if (!playbackRequested || binding.pauseSummary.isVisible) updatePauseSummary()
             lastBufferingUiVisible = visible
             lastBufferingUiUpdateAtMs = now
         }
@@ -1438,7 +1439,11 @@ class PlayerActivity : BaseTvActivity() {
         val change = playbackRequested != playing || pausedForLifecycle
         playbackRequested = playing
         pausedForLifecycle = false
-        if (!playing) resumeVodOnForeground = false
+        if (!playing) {
+            resumeVodOnForeground = false
+            if (!controlsVisible && !isLiveStream && !isInPipMode && !isScreenLocked) showControls()
+        }
+        updatePauseSummary()
         if (BuildConfig.DEBUG) android.util.Log.d("ClassicPlayback", "request playing=$playing change=$change")
         if (change) {
             if (playing) engineManager?.resume() ?: mediaPlayer?.play()
@@ -2058,12 +2063,12 @@ class PlayerActivity : BaseTvActivity() {
     private fun showOptionSheet(title: String, items: List<OptionItem>, summary: String = "", focusedIndex: Int? = null) {
         if (!optionSheetVisible) optionSheetAnchorId = currentFocus?.id ?: View.NO_ID
         optionSheetVisible = true
+        updatePauseSummary()
         handler.removeCallbacks(hideControlsRunnable)
         binding.tvOptionSheetTitle.text = title
         binding.tvOptionSheetSummary.text = summary
         binding.tvOptionSheetSummary.isVisible = summary.isNotEmpty()
         binding.optionSheetContent.removeAllViews()
-        val rowInk = getColor(R.color.cinematic_text_primary)
         val accent = themeManager.currentAccentColor.value
         val appearance = themeManager.appearance.value
         val dp = resources.displayMetrics.density
@@ -2077,8 +2082,7 @@ class PlayerActivity : BaseTvActivity() {
                     lp.topMargin = if (index == 0) 0 else (6 * dp).toInt()
                 }
                 // Living rows: selection is an accent wash, focus adds the ring, so both stay readable.
-                background = FocusStyleHelper.createLivingControl(this@PlayerActivity, accent, appearance)
-                backgroundTintList = null
+                com.mo.moplayer.ui.common.design.ClassicControlStyle(appearance, accent).applyTo(this)
                 isSelected = item.selected
                 stateListAnimator = null
                 text = if (item.selected) "✓  ${item.label}" else item.label
@@ -2086,7 +2090,6 @@ class PlayerActivity : BaseTvActivity() {
                 gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
                 setPadding((16 * dp).toInt(), (11 * dp).toInt(), (16 * dp).toInt(), (11 * dp).toInt())
                 isAllCaps = false
-                setTextColor(rowInk)
                 setOnClickListener { item.onClick.invoke() }
             }
             binding.optionSheetContent.addView(button)
@@ -2402,6 +2405,7 @@ class PlayerActivity : BaseTvActivity() {
             return
         }
         controlsVisible = true
+        updatePauseSummary()
         if (isLiveStream) updateLiveProgramProgress()
         binding.topScrim.visibility = View.VISIBLE
         binding.bottomScrim.visibility = View.VISIBLE
@@ -2460,7 +2464,41 @@ class PlayerActivity : BaseTvActivity() {
         }
     }
 
+    private var pausePlotId: String? = null
+    private var pausePlot: String? = null
+
+    /** This is an explicit pause, never an engine buffering or lifecycle event. */
+    private fun updatePauseSummary() {
+        val show = !playbackRequested && hasStartedPlayback && controlsVisible && !pausedForLifecycle &&
+            !isLiveStream && !isInPipMode && !isScreenLocked && !optionSheetVisible &&
+            !binding.errorOverlay.isVisible && !binding.loadingOverlay.isVisible &&
+            !binding.externalPlayerDialog.isVisible && !binding.nextEpisodeCard.isVisible
+        binding.pauseSummary.isVisible = show
+        binding.tvSubtitle.isVisible = !isLiveStream && !show
+        if (!show) return
+        val id = contentId
+        if (pausePlotId != id) {
+            pausePlotId = id
+            pausePlot = null
+            val episode = seriesId != null
+            if (id.isNotBlank() && id != streamUrl) activityScope.launch {
+                val plot = runCatching {
+                    if (episode) repository.getEpisodeById(id)?.plot else repository.getMovieById(id)?.plot
+                }.getOrNull()
+                if (contentId != id || isFinishing || isDestroying || pausePlotId != id) return@launch
+                pausePlot = plot?.trim()?.take(320)?.takeIf { it.isNotBlank() && !it.contains("://") }
+                updatePauseSummary()
+            }
+        }
+        val remaining = currentPlaybackDurationMs() - currentPlaybackPositionMs()
+        val speed = playbackSpeeds.getOrElse(currentSpeedIndex) { 1f }.coerceAtLeast(0.25f)
+        val label = if (remaining > 0) getString(R.string.player_paused_remaining, formatTime((remaining / speed).toLong()))
+            else getString(R.string.transport_pause)
+        binding.pauseSummary.text = listOfNotNull(label, pausePlot).joinToString("\n")
+    }
+
     private fun renderPlayPause(playing: Boolean) {
+        updatePauseSummary()
         binding.btnPlayPause.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         val action = getString(if (playing) R.string.transport_pause else R.string.transport_play)
         binding.btnPlayPause.contentDescription = action
@@ -2480,6 +2518,7 @@ class PlayerActivity : BaseTvActivity() {
                 ?.takeUnless { isCurrentlyUsingVlc() }?.coerceIn(0, 100) ?: 0
         }
         updateEndsAt(currentTime, duration)
+        if (!playbackRequested) updatePauseSummary()
     }
 
     /** "Ends at 23:41" for movies and episodes, adjusted for the current playback speed. */
@@ -2674,6 +2713,7 @@ class PlayerActivity : BaseTvActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         isInPipMode = isInPictureInPictureMode
+        updatePauseSummary()
         
         if (isInPictureInPictureMode) {
             // Hide controls in PIP mode

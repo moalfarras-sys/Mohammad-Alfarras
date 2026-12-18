@@ -97,6 +97,7 @@
     <string name="or_divider">Or</string>
     
     
+    <string name="import_library_hint">Large libraries may take a few minutes. Keep MoPlayer open.</string>
     <string name="login_connecting">Connecting to server…</string>
     <string name="login_please_wait">Please wait</string>
     <string name="login_loading">Connecting to server…</string>
@@ -312,7 +313,7 @@
     <string name="settings_player_buffer">Buffer Size</string>
     <string name="settings_player_playback_profile">Playback Profile</string>
     <string name="settings_player_live_preview">Live Preview</string>
-    <string name="settings_player_pip_mode">Background Playback (PIP)</string>
+    <string name="settings_player_pip_mode">Picture in picture</string>
     <string name="playback_profile_balanced">Balanced</string>
     <string name="playback_profile_performance">Performance</string>
     <string name="playback_profile_quality">Quality</string>
@@ -758,7 +759,9 @@
     <string name="action_resume">Resume</string>
     <string name="player_live_badge">● LIVE</string>
     <string name="player_external_other">Other</string>
-    <string name="settings_player_intro">Tune playback for smooth channel switching, weaker Android TV boxes and an external player fallback.</string>
+    <string name="settings_player_intro">Choose how you watch. Balanced suits most devices.</string>
+    <string name="player_advanced_show">＋   Advanced playback settings</string>
+    <string name="player_advanced_hide">−   Hide advanced settings</string>
     <string name="settings_ui_intro">Choose the background, city wallpaper, your own image, accent color, language and interface size.</string>
     <string name="settings_background_animation_desc">Turn the moving background on or off</string>
     <string name="settings_poster_size">Poster size</string>
@@ -1033,7 +1036,7 @@
     <string name="search_clear">Clear search</string>
 
     <!-- MoPlayer Classic 3.0 Living setup -->
-    <string name="living_setup_edition">Classic 3.0 · Living</string>
+    <string name="living_setup_edition">Classic %1$s · Living</string>
     <string name="living_setup_entry">Run the guided setup again</string>
     <string name="living_setup_back">Back</string>
     <string name="living_setup_next">Next</string>
@@ -1122,6 +1125,7 @@
     <string name="living_on">On</string>
     <string name="living_off">Off</string>
     <string name="living_preview_title">Home preview</string>
+    <string name="player_paused_remaining">Paused  ·  %1$s left</string>
     <string name="player_ends_at">Ends at %1$s</string>
     <string name="pack_title">Theme packs</string>
     <string name="pack_custom">Or build your own</string>
@@ -1136,6 +1140,7 @@
     <string name="pack_synth">Neon night</string>
     <string name="search_clear_recent">Clear history</string>
     <string name="search_loading">Searching</string>
+    <string name="search_resume_prompt">Search again</string>
     <string name="search_recent_title">Recent searches</string>
     <string name="source_import_summary">%1$s · %2$d live · %3$d movies · %4$d series</string>
     <string name="transport_play">Play</string>

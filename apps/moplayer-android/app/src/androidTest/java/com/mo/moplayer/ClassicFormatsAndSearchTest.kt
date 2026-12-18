@@ -62,6 +62,13 @@ class ClassicFormatsAndSearchTest {
                 ))
             }
             assertEquals(listOf("The Late Signal"), series.map { it.title })
+            val corrected = runBlocking {
+                repository.searchUnified("Late Singal", UnifiedSearchFilters(
+                    includeLive = false, includeMovies = false, includeEpisodes = false,
+                    includeFavorites = false, includeHistory = false
+                ), recoverMisses = true)
+            }
+            assertEquals(listOf("The Late Signal"), corrected.map { it.title })
             startScreen(Intent(context, SearchActivity::class.java))
             waitUntil("series filter and search field") {
                 withActivity<SearchActivity> { activity ->

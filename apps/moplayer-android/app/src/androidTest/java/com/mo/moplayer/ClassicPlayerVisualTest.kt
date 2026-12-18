@@ -23,6 +23,7 @@ import com.mo.moplayer.util.DisplayScale
 import com.mo.moplayer.util.PlayerPreferences
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -164,6 +165,13 @@ class ClassicPlayerVisualTest {
                 waitForVideo(scenario)
                 revealControls(scenario)
                 capture("$language-movie-controls", 900)
+                scenario.onActivity { it.findViewById<View>(R.id.btnPlayPause).performClick() }
+                capture("$language-movie-pause", 500)
+                scenario.onActivity {
+                    assertTrue(it.findViewById<View>(R.id.pauseSummary).isShown)
+                    it.findViewById<View>(R.id.btnPlayPause).performClick()
+                    assertFalse(it.findViewById<View>(R.id.pauseSummary).isShown)
+                }
                 scenario.onActivity { it.findViewById<View>(R.id.btnAudio).performClick() }
                 capture("$language-movie-audio-sheet", 900)
                 ClassicRemoteInput.press(KeyEvent.KEYCODE_BACK)

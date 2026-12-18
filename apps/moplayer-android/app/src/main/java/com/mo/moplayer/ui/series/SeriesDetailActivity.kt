@@ -167,13 +167,31 @@ class SeriesDetailActivity : BaseTvActivity() {
         }
     }
 
+    private fun episodeAction(episode: SeriesDetailViewModel.Episode): String {
+        val progress = viewModel.getEpisodeProgress(episode.id)
+        val label = if (progress in 1..94) getString(R.string.spotlight_cta_resume, progress)
+            else getString(R.string.movie_play)
+        return label + "  ·  " + getString(R.string.series_season_episode_short_format, episode.seasonNumber, episode.episodeNumber)
+    }
+
+    private fun updateEpisodeAction() {
+        val suggested = viewModel.suggestedInSeason()
+        val target = if (isTvMode) viewModel.focusedEpisode.value ?: suggested else suggested
+        val button = if (isTvMode) tvBinding?.previewPanel?.btnPlayPreview else normalBinding?.btnPlay
+        button?.isEnabled = target != null
+        if (target != null) button?.text = episodeAction(target)
+    }
+
     private fun updatePreviewPanel(episode: SeriesDetailViewModel.Episode) {
         tvBinding?.previewPanel?.apply {
             // Update episode info
             tvEpisodeNumber.text = getString(R.string.series_season_episode_short_format, episode.seasonNumber, episode.episodeNumber)
             tvEpisodeTitle.text = episode.title
+            tvEpisodeTitle.visibility = if (episode.title.trim().equals(viewModel.series.value?.name?.trim(), true)) View.GONE else View.VISIBLE
+            btnPlayPreview.text = episodeAction(episode)
             tvEpisodePlot.text = episode.plot ?: ""
-            tvDuration.text = episode.duration ?: ""
+            tvDuration.text = episode.duration.orEmpty()
+            tvDuration.visibility = if (episode.duration.isNullOrBlank()) View.GONE else View.VISIBLE
 
             // Update series info
             viewModel.series.value?.let { series ->
@@ -209,7 +227,7 @@ class SeriesDetailActivity : BaseTvActivity() {
                                 onShortPress = {
                                     val episode =
                                             viewModel.focusedEpisode.value
-                                                    ?: viewModel.episodes.value?.firstOrNull()
+                                                    ?: viewModel.suggestedInSeason()
                                     episode?.let { playEpisode(it) }
                                 }
                         )
@@ -217,7 +235,7 @@ class SeriesDetailActivity : BaseTvActivity() {
                 btnPlayPreview.setOnClickListener {
                     val episode =
                             viewModel.focusedEpisode.value
-                                    ?: viewModel.episodes.value?.firstOrNull()
+                                    ?: viewModel.suggestedInSeason()
                     episode?.let { playEpisode(it) }
                 }
 
@@ -246,13 +264,13 @@ class SeriesDetailActivity : BaseTvActivity() {
                         com.mo.moplayer.ui.common.LongPressDetector(
                                 onLongPress = { showContextMenu() },
                                 onShortPress = {
-                                    val firstEpisode = viewModel.episodes.value?.firstOrNull()
+                                    val firstEpisode = viewModel.suggestedInSeason()
                                     firstEpisode?.let { playEpisode(it) }
                                 }
                         )
 
                 btnPlay.setOnClickListener {
-                    val firstEpisode = viewModel.episodes.value?.firstOrNull()
+                    val firstEpisode = viewModel.suggestedInSeason()
                     firstEpisode?.let { playEpisode(it) }
                 }
 
@@ -322,9 +340,9 @@ class SeriesDetailActivity : BaseTvActivity() {
                             val episode =
                                     if (isTvMode) {
                                         viewModel.focusedEpisode.value
-                                                ?: viewModel.episodes.value?.firstOrNull()
+                                                ?: viewModel.suggestedInSeason()
                                     } else {
-                                        viewModel.episodes.value?.firstOrNull()
+                                        viewModel.suggestedInSeason()
                                     }
                             episode?.let { playEpisode(it) }
                         },
@@ -417,6 +435,7 @@ class SeriesDetailActivity : BaseTvActivity() {
 
         viewModel.episodes.observe(this) { episodes ->
             episodeAdapter.submitList(episodes)
+            updateEpisodeAction()
 
             val seasonNum = viewModel.currentSeason.value ?: 1
             val headerText = getString(R.string.series_season_episodes_header, seasonNum, episodes.size)
@@ -428,7 +447,7 @@ class SeriesDetailActivity : BaseTvActivity() {
 
                 // Update preview panel with first episode if focused episode is null
                 if (viewModel.focusedEpisode.value == null && episodes.isNotEmpty()) {
-                    updatePreviewPanel(episodes.first())
+                    viewModel.suggestedInSeason()?.let(::updatePreviewPanel)
                 }
             } else {
                 normalBinding?.tvEpisodeHeader?.text = headerText
@@ -478,6 +497,7 @@ class SeriesDetailActivity : BaseTvActivity() {
         }
 
         viewModel.episodeProgress.observe(this) {
+            updateEpisodeAction()
             if (episodeAdapter.itemCount > 0) {
                 episodeAdapter.notifyItemRangeChanged(0, episodeAdapter.itemCount)
             }

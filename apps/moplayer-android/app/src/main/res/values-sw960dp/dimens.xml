@@ -83,7 +83,7 @@
     <dimen name="settings_header_logo_size">40dp</dimen>
     <dimen name="settings_title_size">21sp</dimen>
     <dimen name="settings_section_title_size">18sp</dimen>
-    <dimen name="settings_category_text_size">13sp</dimen>
+    <dimen name="settings_category_text_size">13.5sp</dimen>
     <dimen name="settings_button_height">44dp</dimen>
     <dimen name="settings_source_min_height">88dp</dimen>
 

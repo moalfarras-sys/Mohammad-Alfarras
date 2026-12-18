@@ -107,7 +107,8 @@ class SearchViewModel @Inject constructor(
                     query = cleanQuery,
                     filters = filters,
                     serverScope = ServerScope.ACTIVE,
-                    limit = 100
+                    limit = 100,
+                    recoverMisses = true
                 )
 
                 val results = if (hits.isNotEmpty()) {

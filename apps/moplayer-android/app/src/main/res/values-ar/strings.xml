@@ -31,6 +31,7 @@
     <string name="btn_import_m3u">استيراد قائمة M3U</string>
     
     
+    <string name="import_library_hint">قد تستغرق المكتبات الكبيرة بضع دقائق. أبقِ التطبيق مفتوحًا.</string>
     <string name="login_connecting">جارٍ الاتصال بالسيرفر...</string>
     <string name="login_please_wait">يرجى الانتظار</string>
     <string name="login_loading">جارٍ الاتصال بالسيرفر...</string>
@@ -552,7 +553,7 @@
     <string name="quality_auto_actual">تلقائي (%s)</string>
     <string name="settings_server_refreshing">جارٍ التحديث بصمت…</string>
     <string name="settings_server_refreshed_silent">تم تحديث مكتبة الخادم</string>
-    <string name="settings_player_pip_mode">التشغيل في الخلفية (PIP)</string>
+    <string name="settings_player_pip_mode">صورة داخل صورة</string>
     <string name="verify">تحقّق</string>
     <string name="search_voice_prompt">قل ما تريد البحث عنه</string>
     <string name="search_voice_unavailable">البحث الصوتي غير متاح على هذا الجهاز</string>
@@ -736,7 +737,9 @@
     <string name="action_resume">متابعة</string>
     <string name="player_live_badge">● مباشر</string>
     <string name="player_external_other">أخرى</string>
-    <string name="settings_player_intro">اضبط التشغيل لتنقّل سلس بين القنوات، وللأجهزة الضعيفة، ولاستخدام مشغّل خارجي عند الحاجة.</string>
+    <string name="settings_player_intro">اختر طريقة المشاهدة. الوضع المتوازن يناسب معظم الأجهزة.</string>
+    <string name="player_advanced_show">＋   إعدادات التشغيل المتقدّمة</string>
+    <string name="player_advanced_hide">−   إخفاء الإعدادات المتقدّمة</string>
     <string name="settings_ui_intro">اختر الخلفية، أو صورة المدينة، أو صورتك الخاصة، ولون التمييز، واللغة، وحجم الواجهة.</string>
     <string name="settings_background_animation_desc">تشغيل أو إيقاف حركة الخلفية</string>
     <string name="settings_poster_size">حجم البوستر</string>
@@ -1011,7 +1014,7 @@
     <string name="search_clear">مسح البحث</string>
 
     <!-- MoPlayer Classic 3.0 Living setup -->
-    <string name="living_setup_edition">الإصدار 3.0 · Living</string>
+    <string name="living_setup_edition">الإصدار %1$s · Living</string>
     <string name="living_setup_entry">أعد الإعداد الموجّه</string>
     <string name="living_setup_back">رجوع</string>
     <string name="living_setup_next">التالي</string>
@@ -1100,6 +1103,7 @@
     <string name="living_on">تشغيل</string>
     <string name="living_off">إيقاف</string>
     <string name="living_preview_title">معاينة الرئيسية</string>
+    <string name="player_paused_remaining">إيقاف مؤقت  ·  المتبقّي %1$s</string>
     <string name="player_ends_at">ينتهي عند %1$s</string>
     <string name="pack_title">حزم الثيمات</string>
     <string name="pack_custom">أو صمّم مظهرك</string>
@@ -1114,6 +1118,7 @@
     <string name="pack_synth">ليل النيون</string>
     <string name="search_clear_recent">مسح السجل</string>
     <string name="search_loading">جارٍ البحث</string>
+    <string name="search_resume_prompt">ابحث من جديد</string>
     <string name="search_recent_title">عمليات البحث الأخيرة</string>
     <string name="source_import_summary">%1$s · %2$d مباشر · %3$d فيلم · %4$d مسلسل</string>
     <string name="transport_play">تشغيل</string>

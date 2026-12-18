@@ -66,7 +66,9 @@ class EpisodeAdapter(
         fun bind(episode: SeriesDetailViewModel.Episode) {
             binding.tvEpisodeNumber.text = binding.root.context.getString(R.string.series_episode_short_format, episode.episodeNumber)
             binding.tvEpisodeTitle.text = episode.title
-            binding.tvDuration.text = episode.duration ?: ""
+            binding.tvDuration.text = episode.duration.orEmpty()
+            binding.durationIcon.visibility = if (episode.duration.isNullOrBlank()) View.GONE else View.VISIBLE
+            binding.tvDuration.visibility = binding.durationIcon.visibility
 
             // Load thumbnail
             if (!episode.thumbnail.isNullOrEmpty() && com.mo.moplayer.util.GlideHelper.isValidContextForGlide(binding.root.context)) {
