@@ -220,7 +220,28 @@ class ClassicSurfaceVisualTest {
                                 val seasons = activity.findViewById<RecyclerView>(R.id.rvSeasons)
                                 assertTrue(seasons.getChildAt(0).isSelected)
                                 assertFalse(seasons.getChildAt(1).isSelected)
+                                assertTrue(seasons.getChildAt(1).requestFocus())
+                                assertEquals("Focus must not open another season",
+                                    activity.getString(R.string.series_season_format, 1), header.text.toString())
+                                assertTrue(seasons.getChildAt(1).performClick())
                             }
+                        }
+                        if (screen.name == "series-detail") {
+                            val end = SystemClock.elapsedRealtime() + 5_000
+                            var changed = false
+                            while (!changed && SystemClock.elapsedRealtime() < end) {
+                                scenario.onActivity { activity ->
+                                    val seasons = activity.findViewById<RecyclerView>(R.id.rvSeasons)
+                                    val episodes = activity.findViewById<RecyclerView>(R.id.rvEpisodes)
+                                    val header = activity.findViewById<TextView>(R.id.tvEpisodeHeader)
+                                    changed = seasons.getChildAt(1)?.isSelected == true &&
+                                        seasons.getChildAt(0)?.isSelected == false &&
+                                        episodes.adapter?.itemCount == 4 &&
+                                        header.text == activity.getString(R.string.series_season_format, 2)
+                                }
+                                if (!changed) SystemClock.sleep(50)
+                            }
+                            assertTrue("Season change did not reach the episode list in $language", changed)
                         }
                     }
                 }
