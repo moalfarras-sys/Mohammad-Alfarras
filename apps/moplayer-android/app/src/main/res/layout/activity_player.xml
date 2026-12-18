@@ -177,13 +177,18 @@
 
             <TextView
                 android:id="@+id/tvUpcomingProgram"
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
+                android:background="@drawable/bg_player_information"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textAlignment="viewStart"
-                android:textColor="@color/cinematic_text_secondary"
+                android:textColor="#F0F6FF"
                 android:textSize="13sp"
                 android:visibility="gone"
                 tools:text="Next • Northern Glow" />
@@ -434,10 +439,15 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end"
-            android:layout_marginTop="-6dp"
+            android:layout_marginTop="-2dp"
+            android:background="@drawable/bg_player_information"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
             android:fontFeatureSettings="tnum"
-            android:textColor="@color/cinematic_text_secondary"
-            android:textSize="12sp"
+            android:textColor="#F0F6FF"
+            android:textSize="13sp"
             android:visibility="gone"
             tools:text="Ends at 23:41"
             tools:visibility="visible" />
@@ -592,8 +602,9 @@
             android:importantForAccessibility="no"
             android:maxLines="1"
             android:minHeight="19dp"
-            android:textColor="@color/cinematic_text_secondary"
-            android:textSize="12sp" />
+            android:textColor="#F0F6FF"
+            android:textSize="14sp"
+            android:fontFamily="@font/ui_body_medium" />
     </LinearLayout>
 
     <!-- ══════════════════ UP NEXT EPISODE CARD ══════════════════ -->

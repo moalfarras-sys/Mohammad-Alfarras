@@ -107,10 +107,11 @@ class ContentItemAdapter(
             applyMetrics()
             applyAppearance()
             binding.tvTitle.text = item.title.ifBlank { binding.root.context.getString(R.string.unknown_title) }
-            binding.root.contentDescription = binding.tvTitle.text
             val progress = item.progress ?: 0
             binding.progressWatch.visibility = if (progress in 1..94) View.VISIBLE else View.GONE
             binding.progressWatch.progress = progress
+            binding.tvCardInfo.text = compactInfo(item)
+            updateCaption()
             // A watch-progress/rating update must not clear and reload the same poster.
             if (boundId != item.id || boundPoster != item.posterUrl) {
                 boundId = item.id
@@ -152,6 +153,42 @@ class ContentItemAdapter(
             applyFocus(binding.root.hasFocus(), false)
         }
 
+        private fun compactInfo(item: ContentItem): String {
+            val context = binding.root.context
+            val progress = item.progress ?: 0
+            if (progress in 1..94) return context.getString(R.string.spotlight_cta_resume, progress)
+            val season = item.seasonNumber
+            val episode = item.episodeNumber
+            if (season != null && episode != null) {
+                return context.getString(R.string.series_season_episode_short_format, season, episode)
+            }
+            val year = item.year?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+            val rating = item.rating?.takeIf { it > 0 && it <= 10 }
+                ?.let { "★ " + (it * 10).roundToInt() / 10.0 }
+            return when {
+                year != null && rating != null -> "$year  ·  $rating"
+                else -> year ?: rating.orEmpty()
+            }
+        }
+
+        /** Keep the title intact on short shelves and when the user enlarges text. */
+        private fun updateCaption() {
+            val height = lastAppliedHeightPx
+            val caption = binding.captionBlock
+            val title = binding.tvTitle
+            val info = binding.tvCardInfo
+            val capacity = height - caption.paddingTop - caption.paddingBottom
+            title.maxLines = if (capacity >= title.lineHeight * 2) 2 else 1
+            val available = binding.root.layoutParams.width - binding.ivPoster.layoutParams.width -
+                caption.paddingLeft - caption.paddingRight
+            val showInfo = info.text.isNotEmpty() && height < 96 * density &&
+                capacity >= title.lineHeight + info.lineHeight + 4 * density &&
+                (capacity >= title.lineHeight * 2 + info.lineHeight + 4 * density ||
+                    title.paint.measureText(title.text.toString()) + 4 * density <= available)
+            info.visibility = if (showInfo) View.VISIBLE else View.GONE
+            binding.root.contentDescription = if (showInfo) "${title.text}, ${info.text}" else title.text
+        }
+
         fun applyMetrics() {
             val heightPx = cardHeightPx.takeIf { it > 0 } ?: (72 * density).roundToInt()
             if (lastAppliedHeightPx == heightPx && lastAppliedPosterSize == posterSize) return
@@ -176,27 +213,27 @@ class ContentItemAdapter(
                 cardParams.height = heightPx
                 binding.root.layoutParams = cardParams
             }
-            binding.tvTitle.maxLines = if (heightPx < binding.tvTitle.lineHeight * 2 + (12 * density).roundToInt()) 1 else 2
             val imageWidth = if (posterLayout) ViewGroup.LayoutParams.MATCH_PARENT else (heightPx * 2f / 3f).roundToInt()
             if (binding.ivPoster.layoutParams.width != imageWidth) {
                 binding.ivPoster.layoutParams = binding.ivPoster.layoutParams.apply { this.width = imageWidth }
             }
-            val titleParams = binding.tvTitle.layoutParams as FrameLayout.LayoutParams
+            val titleParams = binding.captionBlock.layoutParams as FrameLayout.LayoutParams
             val start = if (posterLayout) 0 else imageWidth
             val gravity = if (posterLayout) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
             if (titleParams.marginStart != start || titleParams.gravity != gravity) {
                 titleParams.marginStart = start
                 titleParams.gravity = gravity
-                binding.tvTitle.layoutParams = titleParams
-                binding.tvTitle.setBackgroundResource(if (posterLayout) R.drawable.living_caption else 0)
+                binding.captionBlock.layoutParams = titleParams
+                binding.captionBlock.setBackgroundResource(if (posterLayout) R.drawable.living_caption else 0)
                 lastStrokeColor = Int.MIN_VALUE
             }
             val verticalPad = if (heightPx < (56 * density).roundToInt()) (3 * density).roundToInt() else (6 * density).roundToInt()
             val horizontalPad = (10 * density).roundToInt()
-            if (binding.tvTitle.paddingLeft != horizontalPad || binding.tvTitle.paddingTop != verticalPad) {
-                binding.tvTitle.setPadding(horizontalPad, verticalPad, horizontalPad, verticalPad)
+            if (binding.captionBlock.paddingLeft != horizontalPad || binding.captionBlock.paddingTop != verticalPad) {
+                binding.captionBlock.setPadding(horizontalPad, verticalPad, horizontalPad, verticalPad)
             }
             binding.tvTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (posterSize == TvUiPreferences.PosterSize.LARGE) 13.5f else 13f)
+            updateCaption()
         }
 
         fun applyFocus(focused: Boolean, animate: Boolean) {
@@ -224,12 +261,14 @@ class ContentItemAdapter(
                 binding.root.strokeColor = targetStrokeColor
                 val surface = themeManager.appearance.value.cardBackground
                 val fill = ColorUtils.setAlphaComponent(surface, maxOf(android.graphics.Color.alpha(surface), 0xE6))
-                val lightCaption = focused && binding.tvTitle.background == null
+                val lightCaption = focused && binding.captionBlock.background == null
                 binding.root.setCardBackgroundColor(when {
                     lightCaption -> ColorUtils.blendARGB(android.graphics.Color.WHITE, tone, 0.20f)
                     focused -> ColorUtils.blendARGB(fill, tone, 0.26f)
                     else -> fill
                 })
+                binding.tvCardInfo.setTextColor(if (lightCaption) 0xff243c55.toInt()
+                    else ColorUtils.blendARGB(tone, android.graphics.Color.WHITE, 0.58f))
                 binding.tvTitle.setTextColor(if (lightCaption) 0xff081525.toInt() else android.graphics.Color.WHITE)
             }
             if (lastStrokeWidth != targetStrokeWidth) {

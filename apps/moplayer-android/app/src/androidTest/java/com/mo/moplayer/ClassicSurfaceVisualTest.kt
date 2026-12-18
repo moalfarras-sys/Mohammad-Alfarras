@@ -181,6 +181,13 @@ class ClassicSurfaceVisualTest {
                             assertTrue("Action outside screen: ${screen.name}/$language", focus.getGlobalVisibleRect(rect))
                             assertTrue("Action clipped: ${screen.name}/$language (${rect.height()}/${focus.height})", rect.height() >= focus.height - 1)
                             assertTrue(rect.left >= 0 && rect.right <= activity.window.decorView.width)
+                            if (screen.name == "live" || screen.name == "settings-interface") {
+                                val id = if (screen.name == "live") R.id.tvPreviewHint else R.id.settingsRailHint
+                                val hint = activity.findViewById<TextView>(id).text
+                                val mode = activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK
+                                assertEquals("Wrong input hint: ${screen.name}/$language • $hint",
+                                    mode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION, hint.contains("OK"))
+                            }
                             if (screen.wide) {
                                 val list = activity.findViewById<RecyclerView>(R.id.rvMovies)
                                 val card = list.getChildAt(0)

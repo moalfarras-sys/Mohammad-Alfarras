@@ -351,6 +351,7 @@ class ChannelTiviMateAdapter(
                         })
                         .into(binding.ivChannelLogo)
                 } else {
+                    Glide.with(binding.ivChannelLogo.context.applicationContext).clear(binding.ivChannelLogo)
                     binding.ivChannelLogo.setImageResource(R.drawable.ic_placeholder_channel)
                 }
 

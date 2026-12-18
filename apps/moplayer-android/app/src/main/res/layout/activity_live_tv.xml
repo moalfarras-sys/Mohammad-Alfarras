@@ -421,7 +421,7 @@
                         android:id="@+id/noPreviewPlaceholder"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:background="@color/color_surface_dark"
+                        android:background="@drawable/bg_channel_idle"
                         android:gravity="center"
                         android:orientation="vertical"
                         android:visibility="visible">
@@ -429,7 +429,7 @@
                         <ImageView
                             android:id="@+id/ivPreviewLogo"
                             android:layout_width="120dp"
-                            android:layout_height="68dp"
+                            android:layout_height="54dp"
                             android:scaleType="fitCenter"
                             android:src="@drawable/ic_placeholder_channel"
                             tools:ignore="ContentDescription" />
@@ -438,9 +438,10 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="8dp"
-                            android:text="@string/live_preview_ok_to_watch"
-                            android:textColor="@color/liquid_text_tertiary"
-                            android:textSize="12sp" />
+                            android:id="@+id/tvPreviewHint"
+                            android:text="@string/live_preview_watch_hint"
+                            android:textColor="#E4F0FF"
+                            android:textSize="14sp" />
                     </LinearLayout>
 
                 </androidx.cardview.widget.CardView>
@@ -1178,7 +1179,7 @@
         android:paddingHorizontal="24dp"
         android:paddingVertical="12dp"
         android:tag="accent_text"
-        android:text="@string/live_tv_press_ok"
+        android:text="@string/live_tv_channels_hint"
         android:textColor="@color/liquid_text_secondary"
         android:textSize="14sp"
         android:visibility="gone" />

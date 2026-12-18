@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_preview_watch_hint">Press OK to watch</string>
+    <string name="live_tv_channels_hint">Press OK for channels</string>
+    <string name="live_tv_hint">Press OK to open the channel browser, use Up and Down to zap channels, and Back to return.</string>
+    <string name="settings_open_hint">Press OK to open</string>
+    <string name="epg_guide_hint">OK watch · ◀▶ time · ▲▼ channel</string>
+    <string name="living_layout_rows_desc">Horizontal shelves, quick to browse with the remote</string>
+    <string name="screensaver_hint_return">Any other key returns to MoPlayer</string>
+</resources>

@@ -25,6 +25,7 @@ import com.bumptech.glide.request.transition.Transition
 import com.mo.moplayer.R
 import com.mo.moplayer.data.repository.IptvRepository
 import com.mo.moplayer.databinding.ActivityHomeBinding
+import com.mo.moplayer.ui.common.PosterPlaceholderDrawable
 import com.mo.moplayer.ui.common.focus.LiquidFocusDelegate
 import com.mo.moplayer.ui.home.ContentItem
 import com.mo.moplayer.ui.home.ContentType
@@ -51,6 +52,7 @@ class HomeSpotlightController(
 
     private var appearance = themeManager.appearance.value
     private var currentItem: ContentItem? = null
+    private var resumeItems: List<ContentItem> = emptyList()
     private var defaultSpotlightItem: ContentItem? = null
     private var userBrowsingItem: Boolean = false
     private var animationsEnabled: Boolean = true
@@ -182,6 +184,23 @@ class HomeSpotlightController(
         }
     }
 
+    // History can change while focus is on the dock. Update playback without
+    // requesting focus, starting a transition or dropping the artwork's Glide owner.
+    fun updateResumeItems(items: List<ContentItem>) {
+        resumeItems = items
+        val selected = currentItem ?: return
+        val updated = selected.withLatestPosition()
+        if (updated === selected) return
+        currentItem = updated
+        if (debounceJob?.isActive != true) bindPlaybackAction(updated)
+    }
+
+    private fun ContentItem.withLatestPosition(): ContentItem {
+        val resume = resumeItems.firstOrNull { it.type == type && it.id == id }
+        if (progress == resume?.progress && savedPosition == resume?.savedPosition) return this
+        return copy(progress = resume?.progress, savedPosition = resume?.savedPosition)
+    }
+
     fun onContentFocused(item: ContentItem) {
         userBrowsingItem = true
         scheduleUpdate(item, fromUserFocus = true, delayMs = if (shouldUseReducedStartupVisuals()) 165L else 75L)
@@ -208,7 +227,8 @@ class HomeSpotlightController(
         releaseSpotlightArt()
     }
 
-    private fun scheduleUpdate(item: ContentItem?, fromUserFocus: Boolean, delayMs: Long) {
+    private fun scheduleUpdate(selection: ContentItem?, fromUserFocus: Boolean, delayMs: Long) {
+        val item = selection?.withLatestPosition()
         onArtwork?.invoke(item?.takeIf { appearance.decorative })
         if (!appearance.decorative || item == null || activity.resources.configuration.screenWidthDp < 560) {
             activeRequestSeq += 1L
@@ -237,6 +257,7 @@ class HomeSpotlightController(
             previous.id == item.id &&
             previous.type == item.type &&
             previous.progress == item.progress &&
+            previous.savedPosition == item.savedPosition &&
             previous.title == item.title &&
             previous.posterUrl == item.posterUrl &&
             !wasHidden
@@ -252,7 +273,7 @@ class HomeSpotlightController(
             debounceJob = activity.lifecycleScope.launch {
                 delay(delayMs)
                 if (!activity.isFinishing && !activity.isDestroyed) {
-                    renderSpotlight(item, fromUserFocus, seq)
+                    currentItem?.let { renderSpotlight(it, fromUserFocus, seq) }
                 }
             }
         }
@@ -308,19 +329,7 @@ class HomeSpotlightController(
             binding.spotlightPlot.isVisible = false
         }
 
-        val progress = item.progress ?: 0
-        val hasResume = progress in 1..94
-        binding.spotlightProgress.isVisible = hasResume
-        if (hasResume) {
-            binding.spotlightProgress.progress = progress
-        }
-
-        binding.spotlightActionLabel.text = when {
-            hasResume -> activity.getString(R.string.spotlight_cta_resume, progress)
-            item.type == ContentType.SERIES -> activity.getString(R.string.spotlight_cta_details)
-            item.type == ContentType.CHANNEL -> activity.getString(R.string.spotlight_cta_live)
-            else -> activity.getString(R.string.spotlight_cta_watch)
-        }
+        bindPlaybackAction(item)
 
         if (animateText && canAnimate()) {
             binding.spotlightMetaContainer.animate().cancel()
@@ -336,6 +345,22 @@ class HomeSpotlightController(
             binding.spotlightMetaContainer.animate().cancel()
             binding.spotlightMetaContainer.alpha = 1f
             binding.spotlightMetaContainer.translationY = 0f
+        }
+    }
+
+    private fun bindPlaybackAction(item: ContentItem) {
+        val progress = item.progress ?: 0
+        val hasResume = progress in 1..94
+        binding.spotlightProgress.isVisible = hasResume
+        if (hasResume) {
+            binding.spotlightProgress.progress = progress
+        }
+
+        binding.spotlightActionLabel.text = when {
+            hasResume -> activity.getString(R.string.spotlight_cta_resume, progress)
+            item.type == ContentType.SERIES -> activity.getString(R.string.spotlight_cta_details)
+            item.type == ContentType.CHANNEL -> activity.getString(R.string.spotlight_cta_live)
+            else -> activity.getString(R.string.spotlight_cta_watch)
         }
     }
 
@@ -378,7 +403,7 @@ class HomeSpotlightController(
         activeGlideTarget = null
 
         if (url == null) {
-            val fallback = ContextCompat.getDrawable(activity, R.drawable.living_spotlight_landscape)
+            val fallback = PosterPlaceholderDrawable(item.title)
             applyArtWithTransition(fallback, item.type, null, owner = null)
             return
         }
@@ -404,7 +429,7 @@ class HomeSpotlightController(
                 if (activeGlideTarget === this) activeGlideTarget = null
                 releaseGlideTarget(this)
                 if (seq != activeRequestSeq || activity.isFinishing || activity.isDestroyed) return
-                val fallback = ContextCompat.getDrawable(activity, R.drawable.living_spotlight_landscape)
+                val fallback = PosterPlaceholderDrawable(item.title)
                 applyArtWithTransition(fallback, item.type, null, owner = null)
             }
 
@@ -568,10 +593,11 @@ class HomeSpotlightController(
             }
 
             if (seq != activeRequestSeq || activity.isFinishing || activity.isDestroyed) return@launch
-            currentItem = enriched
-            bindMetadata(enriched, fromUserFocus = userBrowsingItem, animateText = false)
+            val latest = enriched.withLatestPosition()
+            currentItem = latest
+            bindMetadata(latest, fromUserFocus = userBrowsingItem, animateText = false)
             if (lastLoadedPosterUrl.isNullOrBlank() && !enriched.posterUrl.isNullOrBlank()) {
-                loadPosterArtwork(enriched, seq)
+                loadPosterArtwork(latest, seq)
             }
         }
     }

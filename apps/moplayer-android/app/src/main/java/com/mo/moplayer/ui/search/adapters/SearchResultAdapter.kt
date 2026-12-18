@@ -14,7 +14,7 @@ import com.mo.moplayer.databinding.ItemSearchResultBinding
 import com.mo.moplayer.ui.common.RemoteShortcutManager
 import com.mo.moplayer.ui.common.design.TvCinematicTokens
 import com.mo.moplayer.ui.search.SearchViewModel.SearchResult
-import com.mo.moplayer.util.FocusStyleHelper
+import com.mo.moplayer.ui.common.PosterImageBinder
 
 class SearchResultAdapter(
     private val onItemClick: (SearchResult) -> Unit,
@@ -36,11 +36,18 @@ class SearchResultAdapter(
         holder.bind(getItem(position))
     }
 
+    override fun onViewRecycled(holder: SearchResultViewHolder) {
+        holder.recycle()
+        super.onViewRecycled(holder)
+    }
+
     inner class SearchResultViewHolder(
         private val binding: ItemSearchResultBinding
     ) : RecyclerView.ViewHolder(binding.root) {
         private val posterStyle = ClassicPosterStyle(binding.root, binding.root, binding.tvTitle, themeManager)
 
+        private val poster = PosterImageBinder(binding.ivPoster)
+        private var showingLogo = false
         private var remoteShortcutManager: RemoteShortcutManager? = null
 
         fun bind(result: SearchResult) {
@@ -53,6 +60,7 @@ class SearchResultAdapter(
 
             binding.root.setOnClickListener { onItemClick(result) }
 
+            remoteShortcutManager?.reset()
             remoteShortcutManager = RemoteShortcutManager(
                 onShortOk = { onItemClick(result) },
                 onTripleOk = { onFavoriteShortcut?.invoke(result) },
@@ -100,7 +108,7 @@ class SearchResultAdapter(
             binding.tvType.setTextColor(0xFFFFB6AC.toInt())
             binding.ratingBadge.visibility = View.GONE
 
-            loadImage(channel.streamIcon, isLogo = true)
+            bindLogo(channel.streamIcon)
         }
 
         private fun bindMovie(result: SearchResult.Movie) {
@@ -116,7 +124,7 @@ class SearchResultAdapter(
                 binding.ratingBadge.visibility = View.GONE
             }
 
-            loadImage(movie.streamIcon)
+            bindCover("movie:" + movie.movieId, movie.streamIcon, movie.name)
         }
 
         private fun bindSeries(result: SearchResult.Series) {
@@ -132,35 +140,47 @@ class SearchResultAdapter(
                 binding.ratingBadge.visibility = View.GONE
             }
 
-            loadImage(series.cover)
+            bindCover("series:" + series.seriesId, series.cover, series.name)
         }
 
-        /**
-         * Posters fill the 2:3 frame; channel logos are shown whole on a dark plate (cropping a
-         * wide logo into a poster shape cut most channel names off).
-         */
-        private fun loadImage(url: String?, isLogo: Boolean = false) {
-            val context = binding.root.context
-            val pad = if (isLogo) (context.resources.displayMetrics.density * 14).toInt() else 0
-            binding.ivPoster.setPadding(pad, pad, pad, pad)
-            binding.ivPoster.scaleType =
-                if (isLogo) android.widget.ImageView.ScaleType.FIT_CENTER else android.widget.ImageView.ScaleType.CENTER_CROP
-            binding.ivPoster.setBackgroundColor(
-                if (isLogo) android.graphics.Color.parseColor("#0E1A2E") else android.graphics.Color.TRANSPARENT
-            )
-            if (!url.isNullOrEmpty() && com.mo.moplayer.util.GlideHelper.isValidContextForGlide(context)) {
-                val request = Glide.with(context)
-                    .load(url)
-                    .override(240, 360)
-                    .diskCacheStrategy(com.bumptech.glide.load.engine.DiskCacheStrategy.ALL)
-                    .placeholder(if (isLogo) R.drawable.ic_placeholder_channel else R.drawable.ic_content_placeholder)
-                    .error(if (isLogo) R.drawable.ic_placeholder_channel else R.drawable.ic_content_placeholder)
-                (if (isLogo) request.fitCenter() else request.centerCrop()).into(binding.ivPoster)
-            } else {
-                binding.ivPoster.setImageResource(
-                    if (isLogo) R.drawable.ic_placeholder_channel else R.drawable.ic_content_placeholder
-                )
+        private fun clearLogo() {
+            if (!showingLogo) return
+            val image = binding.ivPoster
+            Glide.with(image.context.applicationContext).clear(image)
+            image.setPadding(0, 0, 0, 0)
+            image.scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            image.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            showingLogo = false
+        }
+
+        private fun bindCover(id: String, url: String?, title: String) {
+            clearLogo()
+            poster.bind(id, url, title)
+        }
+
+        private fun bindLogo(url: String?) {
+            // A recycled holder must never let a late logo replace a film, or vice versa.
+            clearLogo()
+            poster.clear()
+            showingLogo = true
+            val image = binding.ivPoster
+            val pad = (image.resources.displayMetrics.density * 14).toInt()
+            image.setPadding(pad, pad, pad, pad)
+            image.scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            image.setBackgroundColor(0xFF0E1A2E.toInt())
+            image.setImageResource(R.drawable.ic_placeholder_channel)
+            if (!url.isNullOrBlank() && com.mo.moplayer.util.GlideHelper.isValidContextForGlide(image.context)) {
+                Glide.with(image.context).load(url).override(240, 360).fitCenter().dontAnimate()
+                    .placeholder(R.drawable.ic_placeholder_channel)
+                    .error(R.drawable.ic_placeholder_channel)
+                    .into(image)
             }
+        }
+
+        fun recycle() {
+            remoteShortcutManager?.reset()
+            clearLogo()
+            poster.clear()
         }
 
         private fun animateFocus(view: View, hasFocus: Boolean) {

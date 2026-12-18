@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Deep cinema fade: the control dock floats over the picture without a boxed panel. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient
         android:angle="90"
-        android:startColor="#F2040609"
-        android:centerColor="#9C040609"
-        android:centerY="0.42"
-        android:endColor="#00040609" />
+        android:startColor="#F4060E1E"
+        android:centerColor="#CE060E1E"
+        android:centerY="0.46"
+        android:endColor="#00060E1E" />
 </shape>

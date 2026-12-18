@@ -229,6 +229,12 @@ class LiveTvActivity : BaseTvActivity() {
     private lateinit var fadeInAnimation: Animation
     private lateinit var fadeOutAnimation: Animation
 
+    /** A late logo from the previous station must not overwrite this station's fallback. */
+    private fun clearChannelLogo(image: android.widget.ImageView) {
+        Glide.with(applicationContext).clear(image)
+        image.setImageResource(R.drawable.ic_placeholder_channel)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         performanceTier = DevicePerformance.tier(this)
@@ -1313,8 +1319,8 @@ class LiveTvActivity : BaseTvActivity() {
                     .error(R.drawable.ic_placeholder_channel)
                     .into(binding.ivChannelLogo)
         } else {
-            binding.ivPreviewLogo.setImageResource(R.drawable.ic_placeholder_channel)
-            binding.ivChannelLogo.setImageResource(R.drawable.ic_placeholder_channel)
+            clearChannelLogo(binding.ivPreviewLogo)
+            clearChannelLogo(binding.ivChannelLogo)
         }
 
         // Update channel number and name
@@ -1702,9 +1708,9 @@ class LiveTvActivity : BaseTvActivity() {
                     .error(R.drawable.ic_placeholder_channel)
                     .into(binding.ivPreviewLogo)
         } else {
-            binding.ivChannelLogo.setImageResource(R.drawable.ic_placeholder_channel)
-            binding.ivInfoBarLogo.setImageResource(R.drawable.ic_placeholder_channel)
-            binding.ivPreviewLogo.setImageResource(R.drawable.ic_placeholder_channel)
+            clearChannelLogo(binding.ivChannelLogo)
+            clearChannelLogo(binding.ivInfoBarLogo)
+            clearChannelLogo(binding.ivPreviewLogo)
         }
     }
 

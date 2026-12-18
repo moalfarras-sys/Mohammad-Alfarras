@@ -1,5 +1,6 @@
 package com.mo.moplayer.ui.living.screensaver
 
+import android.content.res.Configuration
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
@@ -279,7 +280,8 @@ fun LivingScreensaver(state: ScreensaverState) {
 
             if (state.showHints) Spacer(Modifier.height(30.dp))
             if (state.showHints) Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.current != null) {
+                val mode = LocalConfiguration.current.uiMode and Configuration.UI_MODE_TYPE_MASK
+                if (state.current != null && mode == Configuration.UI_MODE_TYPE_TELEVISION) {
                     KeyHint(stringResource(R.string.screensaver_key_ok), stringResource(R.string.screensaver_hint_open), accent, body)
                     Spacer(Modifier.width(22.dp))
                 }

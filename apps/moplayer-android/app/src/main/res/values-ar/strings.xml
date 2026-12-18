@@ -74,8 +74,8 @@
     <string name="live_tv_up_next">التالي</string>
     <string name="live_tv_channel_list">قائمة القنوات</string>
     <string name="live_tv_categories">الأقسام</string>
-    <string name="live_tv_press_ok">اضغط OK للقنوات</string>
-    <string name="live_tv_hint">اضغط OK لفتح متصفح القنوات، واستخدم أعلى وأسفل للتنقل بين القنوات، وزر الرجوع للعودة.</string>
+    <string name="live_tv_channels_hint">اضغط لعرض القنوات</string>
+    <string name="live_tv_hint">اضغط على الشاشة لفتح القائمة ثم اختر قناة للمشاهدة.</string>
     
     
     <string name="football_widget_live">مباشر</string>
@@ -393,7 +393,7 @@
     <string name="settings_weather_title">ودجت الطقس</string>
     <string name="settings_weather_description">إعداد الطقس ليظهر على الشاشة الرئيسية</string>
     <string name="settings_weather_management_title">إدارة الطقس</string>
-    <string name="settings_weather_management_desc">تحكم بودجت الطقس، مصدر الموقع، المؤثرات، وتجربة حالات الطقس من الريموت.</string>
+    <string name="settings_weather_management_desc">خصّص طقس الرئيسية ومصدر الموقع والمؤثرات، وجرّب حالات الطقس المختلفة.</string>
     <string name="settings_weather_lab_title">فتح مختبر الطقس</string>
     <string name="settings_weather_lab_desc">جرّب الشمس والمطر والعاصفة والثلج والرياح والغيوم والليل/النهار بجهاز التحكم.</string>
     <string name="settings_weather_enable_widget">تفعيل ودجت الطقس</string>
@@ -490,7 +490,7 @@
     <string name="activation_code_placeholder">MO-····</string>
     <string name="activation_expired_renewing">انتهت صلاحية الرمز. جارٍ إنشاء رمز جديد…</string>
     <string name="error_stream_unavailable">لا يوجد رابط تشغيل لهذه الحلقة من المزوّد.</string>
-    <string name="live_preview_ok_to_watch">اضغط OK للمشاهدة</string>
+    <string name="live_preview_watch_hint">اضغط على قناة للمشاهدة</string>
     <string name="activation_refresh">فحص الحالة</string>
     <string name="activation_add_source">إضافة مصدر</string>
     <string name="activation_privacy">معرّف جهاز خاص بالتطبيق. لا يتم استخدام معرّفات الجهاز الحقيقية.</string>
@@ -723,7 +723,7 @@
     <string name="epg_no_information">لا توجد معلومات</string>
     <string name="epg_no_program">لم يتم اختيار برنامج</string>
     <string name="epg_empty">لا توجد قنوات للعرض</string>
-    <string name="epg_guide_hint">OK للمشاهدة · ◀▶ الوقت · ▲▼ القناة</string>
+    <string name="epg_guide_hint">اضغط على قناة للمشاهدة</string>
     <string name="epg_reminder_set">تم ضبط تذكير: %1$s</string>
     <string name="epg_catchup_open">جارٍ فتح الإعادة…</string>
     <string name="epg_catchup_unavailable">الإعادة غير متاحة لهذه القناة</string>
@@ -1071,7 +1071,7 @@
     <string name="living_library_title">مكتبتك</string>
     <string name="living_library_subtitle">اختر ترتيب الأفلام والمسلسلات والقنوات وحجم الملصقات.</string>
     <string name="living_layout_rows">صفوف</string>
-    <string name="living_layout_rows_desc">رفوف أفقية سريعة التصفح بالريموت</string>
+    <string name="living_layout_rows_desc">اسحب لتصفّح الصفوف الأفقية</string>
     <string name="living_layout_grid">شبكة</string>
     <string name="living_layout_grid_desc">جدار ملصقات يعرض عناوين أكثر دفعة واحدة</string>
     <string name="living_poster_size">حجم الملصق</string>
@@ -1133,7 +1133,7 @@
     <string name="screensaver_eyebrow">جديد في مكتبتك</string>
     <string name="screensaver_key_ok">OK</string>
     <string name="screensaver_hint_open">فتح</string>
-    <string name="screensaver_hint_return">أي زر آخر يعيدك إلى MoPlayer</string>
+    <string name="screensaver_hint_return">المس الشاشة للعودة إلى MoPlayer</string>
     <string name="settings_screensaver">شاشة التوقف الحية</string>
     <string name="settings_screensaver_off">متوقفة</string>
     <string name="settings_screensaver_system">استخدامها كشاشة توقف للتلفزيون</string>
@@ -1154,7 +1154,7 @@
         <item quantity="many">%s عنوانًا</item>
         <item quantity="other">%s عنوان</item>
     </plurals>
-    <string name="settings_open_hint">اضغط OK لفتح القسم</string>
+    <string name="settings_open_hint">اضغط لفتح القسم</string>
     <string name="login_paste_source">لصق الرابط والتعرّف عليه</string>
     <string name="login_xtream_help">أدخل بيانات حسابك أو الصق الرابط الكامل في حقل عنوان الخادم.</string>
     <string name="login_playlist_help">الصق رابط القائمة أو اختر ملفاً محفوظاً على الجهاز.</string>

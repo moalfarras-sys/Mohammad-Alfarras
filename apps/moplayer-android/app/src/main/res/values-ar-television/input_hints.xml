@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="live_preview_watch_hint">اضغط OK للمشاهدة</string>
+    <string name="live_tv_channels_hint">اضغط OK للقنوات</string>
+    <string name="live_tv_hint">اضغط OK لفتح متصفح القنوات، واستخدم أعلى وأسفل للتنقل بين القنوات، وزر الرجوع للعودة.</string>
+    <string name="settings_open_hint">اضغط OK لفتح القسم</string>
+    <string name="epg_guide_hint">OK للمشاهدة · ◀▶ الوقت · ▲▼ القناة</string>
+    <string name="living_layout_rows_desc">رفوف أفقية سريعة التصفح بالريموت</string>
+    <string name="screensaver_hint_return">أي زر آخر يعيدك إلى MoPlayer</string>
+</resources>

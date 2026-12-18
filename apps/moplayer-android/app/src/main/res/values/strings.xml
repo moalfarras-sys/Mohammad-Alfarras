@@ -68,7 +68,7 @@
     <string name="activation_code_placeholder">MO-····</string>
     <string name="activation_expired_renewing">Code expired. Creating a new one…</string>
     <string name="error_stream_unavailable">This episode has no stream link from the provider.</string>
-    <string name="live_preview_ok_to_watch">Press OK to watch</string>
+    <string name="live_preview_watch_hint">Tap a channel to watch</string>
     <string name="activation_refresh">Check status</string>
     <string name="activation_add_source">Add source</string>
     <string name="activation_privacy">Private app device ID. Hardware identifiers are not used.</string>
@@ -140,8 +140,8 @@
     <string name="live_tv_up_next">Up Next</string>
     <string name="live_tv_channel_list">Channel List</string>
     <string name="live_tv_categories">Categories</string>
-    <string name="live_tv_press_ok">Press OK for channels</string>
-    <string name="live_tv_hint">Press OK to open the channel browser, use Up and Down to zap channels, and Back to return.</string>
+    <string name="live_tv_channels_hint">Tap to show channels</string>
+    <string name="live_tv_hint">Tap the screen to open the channel list. Tap a channel to watch.</string>
     <plurals name="live_channel_count">
         <item quantity="one">%d channel</item>
         <item quantity="other">%d channels</item>
@@ -745,7 +745,7 @@
     <string name="epg_no_information">No information</string>
     <string name="epg_no_program">No program selected</string>
     <string name="epg_empty">No channels to show</string>
-    <string name="epg_guide_hint">OK watch · ◀▶ time · ▲▼ channel</string>
+    <string name="epg_guide_hint">Tap a channel to watch</string>
     <string name="epg_reminder_set">Reminder set: %1$s</string>
     <string name="epg_catchup_open">Opening catch-up…</string>
     <string name="epg_catchup_unavailable">Catch-up isn\'t available for this channel</string>
@@ -1093,7 +1093,7 @@
     <string name="living_library_title">Your library</string>
     <string name="living_library_subtitle">Choose how movies, series and channels are arranged and how large posters appear.</string>
     <string name="living_layout_rows">Rows</string>
-    <string name="living_layout_rows_desc">Horizontal shelves, quick to browse with the remote</string>
+    <string name="living_layout_rows_desc">Swipe to browse horizontal shelves</string>
     <string name="living_layout_grid">Grid</string>
     <string name="living_layout_grid_desc">A poster wall that shows more titles at once</string>
     <string name="living_poster_size">Poster size</string>
@@ -1155,7 +1155,7 @@
     <string name="screensaver_eyebrow">NEW IN YOUR LIBRARY</string>
     <string name="screensaver_key_ok">OK</string>
     <string name="screensaver_hint_open">Open</string>
-    <string name="screensaver_hint_return">Any other key returns to MoPlayer</string>
+    <string name="screensaver_hint_return">Tap to return to MoPlayer</string>
     <string name="settings_screensaver">Living screensaver</string>
     <string name="settings_screensaver_off">Off</string>
     <string name="settings_screensaver_system">Use as TV screensaver</string>
@@ -1168,7 +1168,7 @@
         <item quantity="one">%s title</item>
         <item quantity="other">%s titles</item>
     </plurals>
-    <string name="settings_open_hint">Press OK to open</string>
+    <string name="settings_open_hint">Tap a section to open</string>
     <string name="login_paste_source">Paste and detect link</string>
     <string name="login_xtream_help">Enter your account details or paste the full link into the server field.</string>
     <string name="login_playlist_help">Paste your playlist link or choose a saved file.</string>

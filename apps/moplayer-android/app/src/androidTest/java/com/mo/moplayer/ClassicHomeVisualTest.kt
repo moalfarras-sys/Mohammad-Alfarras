@@ -87,6 +87,7 @@ class ClassicHomeVisualTest {
                 seriesId = "${sourceId}_qa_series_$index", serverId = sourceId,
                 originalSeriesId = index, name = "Series • مسلسل ${index + 1}",
                 cover = android.net.Uri.fromFile(File(files, "poster-$index.jpg")).toString(),
+                rating = 7.0 + index / 5.0, releaseDate = "2026-03-01",
                 lastModified = System.currentTimeMillis() + index) })
             repository.getRecentlyAddedMovies(sourceId, 6).first().forEachIndexed { index, movie ->
                 val id = "${movie.movieId}_MOVIE"
@@ -285,12 +286,20 @@ class ClassicHomeVisualTest {
                             scenario.onActivity { activity ->
                                 val rows = activity.findViewById<RecyclerView>(R.id.rvContent)
                                 val row = (rows.adapter as ContentRowAdapter).currentList.first { it.id == "continue_watching" }
-                                updated = row.items.first { it.id == resume.contentId }.progress == 50
+                                val updatedItem = row.items.first { it.id == resume.contentId }
+                                val spotlight = activity.findViewById<View>(R.id.btnSpotlightPill)
+                                val spotlightUpdated = !spotlight.isShown || (
+                                    activity.findViewById<android.widget.TextView>(R.id.spotlightTitle).text == updatedItem.title &&
+                                        activity.findViewById<android.widget.ProgressBar>(R.id.spotlightProgress).progress == 50 &&
+                                        activity.findViewById<android.widget.TextView>(R.id.spotlightActionLabel).text ==
+                                        activity.getString(R.string.spotlight_cta_resume, 50)
+                                    )
+                                updated = updatedItem.progress == 50 && spotlightUpdated
                                 assertEquals("A progress update stole remote focus", R.id.dockHome, activity.currentFocus?.id)
                             }
                             if (!updated) SystemClock.sleep(50)
                         }
-                        assertTrue("Existing resume progress was discarded because its content id did not change", updated)
+                        assertTrue("Resume shelf and spotlight must both reflect updated watch progress", updated)
                     }
                     val direction = if (language == "ar") KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
                     repeat(6) {
