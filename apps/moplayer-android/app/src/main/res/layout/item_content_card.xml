@@ -25,6 +25,7 @@
         android:background="@drawable/bg_liquid_focus_glow" />
 
     <LinearLayout
+        android:duplicateParentState="true"
         android:id="@+id/contentLayout"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -149,6 +150,7 @@
 
         <TextView
             android:id="@+id/tvTitle"
+            android:duplicateParentState="true"
         android:textDirection="locale"
         android:textAlignment="viewStart"
             android:layout_width="match_parent"

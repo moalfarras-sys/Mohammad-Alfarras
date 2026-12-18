@@ -91,6 +91,21 @@ class DeviceActivationActivity : BaseThemedActivity() {
         binding.btnCheckStatus.requestFocus()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::binding.isInitialized) restoreMissingFocus()
+    }
+
+    private fun restoreMissingFocus() {
+        binding.btnCheckStatus.post {
+            if (!isFinishing && !isDestroyed && hasWindowFocus() && currentFocus == null &&
+                binding.btnCheckStatus.isShown
+            ) {
+                binding.btnCheckStatus.requestFocus()
+            }
+        }
+    }
+
     override fun getAnimatedBackground(): AnimatedBackground = binding.activationBackground
 
     override fun applyThemeToViews(color: Int) {
@@ -117,6 +132,7 @@ class DeviceActivationActivity : BaseThemedActivity() {
         binding.btnAddSource.isEnabled = enabled
         binding.btnAddSource.isFocusable = enabled
         binding.btnAddSource.alpha = if (enabled) 1f else 0.45f
+        if (hasWindowFocus() && currentFocus == null) restoreMissingFocus()
     }
 
     private fun createActivationCode() {

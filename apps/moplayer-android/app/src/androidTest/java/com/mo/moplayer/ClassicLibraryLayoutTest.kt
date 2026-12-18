@@ -125,6 +125,11 @@ class ClassicLibraryLayoutTest {
                         val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
                         val current = activity.currentFocus?.let(grid::findContainingItemView)
                         focused = current?.let(grid::getChildAdapterPosition) ?: RecyclerView.NO_POSITION
+                        if (focused == expected) {
+                            val title = requireNotNull(current).findViewById<android.widget.TextView>(R.id.tvTitle)
+                            assertEquals("The caption must follow the actual focused poster",
+                                0xff081525.toInt(), title.currentTextColor)
+                        }
                     }
                     focused == expected
                 }

@@ -24,11 +24,8 @@ internal class ClassicPosterStyle(
     private var lastAccent: Int? = null
 
     init {
-        var child: View? = title
-        while (child != null && child !== root) {
-            child.isDuplicateParentStateEnabled = true
-            child = child.parent as? View
-        }
+        // The caption and its parent opt into duplicateParentState in XML.
+        // ViewGroup records that relationship when it attaches each child.
         title.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         title.alpha = 1f
         title.setTextColor(ColorStateList(
