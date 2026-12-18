@@ -23,6 +23,12 @@ class AutoFitGridLayoutManager(
     private val maxColumns: Int = 10
 ) : GridLayoutManager(context, max(1, minColumns)) {
 
+    // Every host assigns the grid a fixed viewport (match width, weighted height).
+    // AutoMeasure lays out children during speculative AT_MOST passes. Artwork on
+    // a 1080p TCL produced widths up to 5000 px, changed six columns to ten and
+    // then recycled the just-focused row when the real width returned.
+    override fun isAutoMeasureEnabled(): Boolean = false
+
     private var lastWidth = -1
     private var pendingFocus = RecyclerView.NO_POSITION
     private var lastFocusedPosition = RecyclerView.NO_POSITION
@@ -92,9 +98,9 @@ class AutoFitGridLayoutManager(
                     alignmentAttempts = 0
                     queueMove(grid)
                 }
-            } else if (item == null || !isVisiblePoster(item)) {
-                // An unchanged viewport must never start another scrolling cycle.
-                // Reattach focus only within the existing visible window.
+            } else if (item == null) {
+                // Never replace a focused title with its neighbour just because
+                // the bottom of its card is temporarily clipped.
                 restoreVisibleCursor(grid)
             }
         }

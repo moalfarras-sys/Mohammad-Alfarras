@@ -102,11 +102,14 @@ class ClassicLibraryLayoutTest {
                         expected = (expected + columns).coerceAtMost(itemCount - 1)
                     }
                 }
-                if (!crossesPage) waitForGrid {
+                // Inject only once the window that received the previous press is
+                // ready for input again after activity recreation / system bars.
+                waitForGrid {
                     var loaded = false
                     scenario.onActivity { activity ->
                         val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
-                        loaded = (grid.adapter?.itemCount ?: 0) > expected
+                        loaded = activity.hasWindowFocus() && grid.isLaidOut && !grid.isLayoutRequested &&
+                            (crossesPage || (grid.adapter?.itemCount ?: 0) > expected)
                     }
                     loaded
                 }
@@ -166,6 +169,31 @@ class ClassicLibraryLayoutTest {
                     }
                 }
                 if (row == 1) {
+                    // Simulate the intermediate artwork measurement observed on TCL.
+                    // A tentative upper bound is not a change to the grid viewport.
+                    scenario.onActivity { activity ->
+                        val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                        val layout = grid.layoutManager as GridLayoutManager
+                        val priorColumns = layout.spanCount
+                        val width = grid.width
+                        val height = grid.height
+                        grid.measure(
+                            View.MeasureSpec.makeMeasureSpec(5_000, View.MeasureSpec.AT_MOST),
+                            View.MeasureSpec.makeMeasureSpec(1_676, View.MeasureSpec.AT_MOST)
+                        )
+                        assertEquals(priorColumns, layout.spanCount)
+                        grid.measure(
+                            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+                        )
+                        grid.requestLayout()
+                    }
+                    InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                    scenario.onActivity { activity ->
+                        val grid = activity.findViewById<RecyclerView>(R.id.rvMovies)
+                        assertTrue("Poster changed after measuring artwork",
+                            grid.findViewHolderForAdapterPosition(expected)?.itemView?.hasFocus() == true)
+                    }
                     // Paging can move Android focus to the header when a card is temporarily detached.
                     scenario.onActivity { activity ->
                         assertTrue(activity.findViewById<View>(R.id.btnBack).requestFocus())
