@@ -240,6 +240,17 @@ class LiveTvActivity : BaseTvActivity() {
         performanceTier = DevicePerformance.tier(this)
         binding = ActivityLiveTvBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        // A wide phone can otherwise spend almost half the panel on video. Bound the
+        // width once per panel size so the 16:9 video stays still when guide data changes.
+        binding.previewPanel.addOnLayoutChangeListener { panel, _, _, _, _, _, _, _, _ ->
+            val width = panel.width - panel.paddingLeft - panel.paddingRight
+            val height = panel.height - panel.paddingTop - panel.paddingBottom
+            val preview = binding.miniPreviewContainer
+            val target = minOf(width, (height / (3f * preview.ratio)).toInt())
+            if (target > 0 && preview.layoutParams.width != target) {
+                preview.layoutParams = preview.layoutParams.apply { this.width = target }
+            }
+        }
         binding.miniPreviewContainer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (overlayVisible && currentChannel != null) placeLiveVideo()
         }
@@ -2177,32 +2188,6 @@ class LiveTvActivity : BaseTvActivity() {
                     // Don't consume - let RecyclerView handle navigation
                 }
             }
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (isOverlayInteractive()) {
-                    resetOverlayTimeout()
-                    val isRtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
-                    val towardChannels = if (isRtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
-                    val towardGroups = if (isRtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
-                    when {
-                        keyCode == towardGroups && isFocusInside(binding.rvChannels) -> {
-                            return focusSelectedGroup()
-                        }
-                        keyCode == towardGroups && isFocusInside(binding.channelActionsCard) -> {
-                            val idx = focusedOrCurrentChannel?.let { ch ->
-                                viewModel.filteredChannels.value?.indexOfFirst { it.channelId == ch.channelId }
-                            }?.takeIf { it >= 0 } ?: 0
-                            return focusChannelAt(idx)
-                        }
-                        keyCode == towardChannels && (isFocusInside(binding.rvGroups) || currentFocus?.id == R.id.btnOpenGuide) -> {
-                            return returnToChannelList()
-                        }
-                        keyCode == towardChannels && isFocusInside(binding.rvChannels) -> {
-                            return binding.btnQuickFavorite.requestFocus()
-                        }
-                    }
-                    // Don't consume - let focus system handle panel navigation
-                }
-            }
             KeyEvent.KEYCODE_CHANNEL_UP -> {
                 viewModel.adjacentChannel(-1)?.let { tune(it, debounce = true) }
                 showChannelInfoBriefly()
@@ -2277,29 +2262,21 @@ class LiveTvActivity : BaseTvActivity() {
             val isRtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
             val towardChannels = if (isRtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
             val towardGroups = if (isRtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            // Own horizontal panel crossings here once. Intercepting the same key again
+            // in onKeyDown used to leave the action row before focus could move one step.
             when (event.keyCode) {
                 towardChannels -> {
+                    resetOverlayTimeout()
                     if (isFocusInside(binding.rvGroups) || currentFocus?.id == R.id.btnOpenGuide) {
-                        resetOverlayTimeout()
                         return returnToChannelList()
                     }
-                    if (isFocusInside(binding.rvChannels)) {
-                        resetOverlayTimeout()
-                        return binding.btnQuickFavorite.requestFocus()
-                    }
+                    if (isFocusInside(binding.rvChannels)) return binding.btnQuickFavorite.requestFocus()
+                    if (currentFocus?.id == R.id.btnQuickOptions) return true
                 }
                 towardGroups -> {
-                    if (isFocusInside(binding.rvChannels)) {
-                        resetOverlayTimeout()
-                        return focusSelectedGroup()
-                    }
-                    if (currentFocus?.id == R.id.btnQuickFavorite) {
-                        resetOverlayTimeout()
-                        val idx = focusedOrCurrentChannel?.let { ch ->
-                            viewModel.filteredChannels.value?.indexOfFirst { it.channelId == ch.channelId }
-                        }?.takeIf { it >= 0 } ?: 0
-                        return focusChannelAt(idx)
-                    }
+                    resetOverlayTimeout()
+                    if (isFocusInside(binding.rvChannels)) return focusSelectedGroup()
+                    if (currentFocus?.id == R.id.btnQuickFavorite) return returnToChannelList()
                 }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                     if (currentFocus == null && channelAdapter.itemCount > 0) {
@@ -2516,17 +2493,14 @@ class LiveTvActivity : BaseTvActivity() {
 
     private fun updateQuickActionsFocusIds(catchupVisible: Boolean) {
         val rtl = binding.root.layoutDirection == View.LAYOUT_DIRECTION_RTL
-        if (rtl) {
-            binding.btnQuickFavorite.nextFocusLeftId = if (catchupVisible) R.id.btnQuickCatchup else R.id.btnQuickGuide
-            binding.btnQuickFavorite.nextFocusRightId = R.id.btnSearchChannels
-            binding.btnQuickGuide.nextFocusRightId = if (catchupVisible) R.id.btnQuickCatchup else R.id.btnQuickFavorite
-            binding.btnQuickGuide.nextFocusLeftId = R.id.btnQuickOptions
-        } else {
-            binding.btnQuickFavorite.nextFocusLeftId = R.id.btnSearchChannels
-            binding.btnQuickFavorite.nextFocusRightId = if (catchupVisible) R.id.btnQuickCatchup else R.id.btnQuickGuide
-            binding.btnQuickGuide.nextFocusLeftId = if (catchupVisible) R.id.btnQuickCatchup else R.id.btnQuickFavorite
-            binding.btnQuickGuide.nextFocusRightId = R.id.btnQuickOptions
+        fun View.link(previous: Int, next: Int) {
+            nextFocusLeftId = if (rtl) next else previous
+            nextFocusRightId = if (rtl) previous else next
         }
+        binding.btnQuickFavorite.link(R.id.btnSearchChannels, if (catchupVisible) R.id.btnQuickCatchup else R.id.btnQuickGuide)
+        binding.btnQuickCatchup.link(R.id.btnQuickFavorite, R.id.btnQuickGuide)
+        binding.btnQuickGuide.link(if (catchupVisible) R.id.btnQuickCatchup else R.id.btnQuickFavorite, R.id.btnQuickOptions)
+        binding.btnQuickOptions.link(R.id.btnQuickGuide, View.NO_ID)
     }
 
     private fun openArchiveForChannel(channel: ChannelEntity?) {

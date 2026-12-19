@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
@@ -202,6 +203,36 @@ class ClassicStoreScreenshotsTest {
                 waitFor(live) { a -> (a.findViewById<RecyclerView>(R.id.rvChannels)?.childCount ?: 0) > 0 }
                 SystemClock.sleep(2_500)
                 shot(device, language, "04-live")
+                lateinit var station: View
+                live.onActivity { activity ->
+                    val bounds = android.graphics.Rect()
+                    for (id in listOf(R.id.tvNowPlaying, R.id.tvNextProgram, R.id.btnQuickFavorite,
+                        R.id.btnQuickGuide, R.id.btnQuickOptions, R.id.tvClock)) {
+                        val view = activity.findViewById<View>(id)
+                        check(view.getGlobalVisibleRect(bounds) && bounds.height() >= view.height - 1) {
+                            "Live panel clipped ${activity.resources.getResourceEntryName(id)} on $device/$language"
+                        }
+                    }
+                    station = checkNotNull(activity.findViewById<RecyclerView>(R.id.rvChannels).findFocus())
+                }
+                val forward = if (ar) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+                val back = if (ar) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+                fun move(key: Int, id: Int) {
+                    ClassicRemoteInput.press(key)
+                    live.onActivity { activity ->
+                        check(activity.currentFocus?.id == id) {
+                            "Expected ${activity.resources.getResourceEntryName(id)} after one key on $device/$language"
+                        }
+                    }
+                }
+                move(forward, R.id.btnQuickFavorite)
+                move(forward, R.id.btnQuickGuide)
+                move(forward, R.id.btnQuickOptions)
+                move(forward, R.id.btnQuickOptions)
+                move(back, R.id.btnQuickGuide)
+                move(back, R.id.btnQuickFavorite)
+                ClassicRemoteInput.press(back)
+                waitFor(live) { it.currentFocus === station }
             }
 
             ActivityScenario.launch<Activity>(Intent(context, SeriesDetailActivity::class.java)
